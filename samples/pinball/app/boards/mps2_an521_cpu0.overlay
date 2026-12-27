@@ -1,0 +1,159 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Takuma Hayashi
+ *
+ * This file is part of ZenSim.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+ * General Public License as published by the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+ * implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License along with this program. If not, see
+ * <https://www.gnu.org/licenses/>.
+ */
+
+/* The node on Renode's mps2-an521: the servos are on the fake PWM and the
+ * buttons and the bumpers' sensors on the emulated GPIO, linked to the backend */
+
+#include <renode_mps2_an521.dtsi>
+#include <zephyr/dt-bindings/gpio/gpio.h>
+#include <zephyr/dt-bindings/pwm/pwm.h>
+/* Generated from the machine (scripts/gen_servos.py) */
+#include <servos.h>
+
+/ {
+	fake_pwm: fake-pwm {
+		compatible = "zephyr,fake-pwm";
+		#pwm-cells = <2>;
+		frequency = <1000000>;
+	};
+
+	sim_gpio: sim-gpio {
+		compatible = "zephyr,gpio-emul";
+		rising-edge;
+		falling-edge;
+		high-level;
+		low-level;
+		gpio-controller;
+		#gpio-cells = <2>;
+		ngpios = <5>;
+	};
+
+	button_left: button-left {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 0 GPIO_ACTIVE_HIGH>;
+	};
+
+	button_right: button-right {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 1 GPIO_ACTIVE_HIGH>;
+	};
+
+	bumper_sensor_top: bumper-sensor-top {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 2 GPIO_ACTIVE_HIGH>;
+	};
+
+	bumper_sensor_left: bumper-sensor-left {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 3 GPIO_ACTIVE_HIGH>;
+	};
+
+	bumper_sensor_right: bumper-sensor-right {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 4 GPIO_ACTIVE_HIGH>;
+	};
+
+	servo0: servo-0 {
+		compatible = "zen,servo";
+		pwms = <&fake_pwm 0 PWM_MSEC(20)>;
+		min-pulse-ns = <SERVO_0_MIN_PULSE_NS>;
+		max-pulse-ns = <SERVO_0_MAX_PULSE_NS>;
+		max-angle = <SERVO_0_MAX_ANGLE>;
+	};
+
+	servo1: servo-1 {
+		compatible = "zen,servo";
+		pwms = <&fake_pwm 1 PWM_MSEC(20)>;
+		min-pulse-ns = <SERVO_1_MIN_PULSE_NS>;
+		max-pulse-ns = <SERVO_1_MAX_PULSE_NS>;
+		max-angle = <SERVO_1_MAX_ANGLE>;
+	};
+
+	flipper-left {
+		compatible = "zen,flipper";
+		servo = <&servo0>;
+		button = <&button_left>;
+		rest-decidegrees = <SERVO_0_LOWER>;
+		strike-decidegrees = <SERVO_0_UPPER>;
+	};
+
+	flipper-right {
+		compatible = "zen,flipper";
+		servo = <&servo1>;
+		button = <&button_right>;
+		rest-decidegrees = <SERVO_1_LOWER>;
+		strike-decidegrees = <SERVO_1_UPPER>;
+	};
+
+	bumper-top {
+		compatible = "zen,bumper";
+		sensor = <&bumper_sensor_top>;
+		points = <100>;
+	};
+
+	bumper-left {
+		compatible = "zen,bumper";
+		sensor = <&bumper_sensor_left>;
+		points = <50>;
+	};
+
+	bumper-right {
+		compatible = "zen,bumper";
+		sensor = <&bumper_sensor_right>;
+		points = <50>;
+	};
+
+	sim-backend {
+		compatible = "zen,sim-backend";
+
+		servo-left {
+			device = <&servo0>;
+			device-ids = <0>;
+		};
+
+		servo-right {
+			device = <&servo1>;
+			device-ids = <1>;
+		};
+
+		button-left {
+			device = <&button_left>;
+			device-ids = <2>;
+		};
+
+		button-right {
+			device = <&button_right>;
+			device-ids = <3>;
+		};
+
+		bumper-top {
+			device = <&bumper_sensor_top>;
+			device-ids = <4>;
+		};
+
+		bumper-left {
+			device = <&bumper_sensor_left>;
+			device-ids = <5>;
+		};
+
+		bumper-right {
+			device = <&bumper_sensor_right>;
+			device-ids = <6>;
+		};
+	};
+};

@@ -1,0 +1,24 @@
+[submodule "modules/cerebri"]
+	path = modules/cerebri
+	url = https://github.com/CogniPilot/cerebri
+	shallow = true
+[submodule "modules/zros"]
+	path = modules/zros
+	url = https://github.com/CogniPilot/zros
+	shallow = true
+[submodule "modules/zros_drivers"]
+	path = modules/zros_drivers
+	url = https://github.com/CogniPilot/zros_drivers
+	shallow = true
+[submodule "modules/synapse_pb"]
+	path = modules/synapse_pb
+	url = https://github.com/CogniPilot/synapse_pb
+	shallow = true
+[submodule "modules/cyecca"]
+	path = modules/cyecca
+	url = https://github.com/CogniPilot/cyecca
+	shallow = true
+[submodule "modules/nanopb"]
+	path = modules/nanopb
+	url = https://github.com/zephyrproject-rtos/nanopb
+	shallow = true

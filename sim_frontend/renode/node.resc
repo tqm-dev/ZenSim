@@ -1,0 +1,36 @@
+:name: One node: a mps2-an521 with the application, on the switch "switch"
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Takuma Hayashi
+#
+# This file is part of ZenSim.
+#
+# This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+# General Public License as published by the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+# implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+# License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License along with this program. If not, see
+# <https://www.gnu.org/licenses/>.
+
+# $name, $mac and $elf (global.*) are set by the script that includes this one (run_nodes.sh)
+
+mach create $name
+machine LoadPlatformDescription $ORIGIN/mps2_an521.repl
+
+# Not in the platform, and not used: the drivers only set them up at boot (the GPIO ports, the watchdog, the
+# LEDs and buttons)
+sysbus SilenceRange <0x50100000 0x4000>
+sysbus SilenceRange <0x50081000 0x1000>
+sysbus SilenceRange <0x50302000 0x1000>
+
+# Before the firmware reads it. The node's IPv4 address may come from it
+sysbus.eth0 MAC $mac
+connector Connect sysbus.eth0 switch
+
+# The console goes to the log, with the node's name and the virtual time
+showAnalyzer sysbus.uart0 Antmicro.Renode.Analyzers.LoggingUartAnalyzer
+
+sysbus LoadELF $elf

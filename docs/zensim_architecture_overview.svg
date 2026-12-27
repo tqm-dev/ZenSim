@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Architecture overview. To change it, edit this file directly -->
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="505" viewBox="0 95 780 505" role="img" aria-labelledby="t d"><title id="t">Hardware and Simulator Architecture</title><desc id="d">Below the shared App and API layers, the diagram splits into hardware on the left and the simulator on the right. The simulator has three containers side by side: Zephyr on Renode (Cortex-M33 nodes, mps2-an521; the project sets how many), Backend (physics by MuJoCo), and Frontend. The Backend's simulation time drives Renode's virtual time (Clock). The Backend's 3D model (URDF+STL) is exported from Solid Craft, which runs outside the container. The same 3D model is 3D-printed to make the real machine, shown below the hardware parts.</desc>
+<style>
+:root {
+  --bg: #fbfaf7;
+  --fg: #2c2c2a;
+  --muted: #5f5e5a;
+  --line: #b4b2a9;
+  --gray-fill: #f1efe8; --gray-stroke: #5f5e5a; --gray-th: #444441; --gray-ts: #5f5e5a;
+  --teal-fill: #e1f5ee; --teal-stroke: #0f6e56; --teal-th: #085041; --teal-ts: #0f6e56;
+  --coral-fill: #faece7; --coral-stroke: #993c1d; --coral-th: #712b13; --coral-ts: #993c1d;
+  --font: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1f1e1c; --fg: #e8e6dc; --muted: #b4b2a9; --line: #6b6a64;
+    --gray-fill: #444441; --gray-stroke: #b4b2a9; --gray-th: #d3d1c7; --gray-ts: #b4b2a9;
+    --teal-fill: #085041; --teal-stroke: #5dcaa5; --teal-th: #9fe1cb; --teal-ts: #5dcaa5;
+    --coral-fill: #712b13; --coral-stroke: #f0997b; --coral-th: #f5c4b3; --coral-ts: #f0997b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1f1e1c; --fg: #e8e6dc; --muted: #b4b2a9; --line: #6b6a64;
+  --gray-fill: #444441; --gray-stroke: #b4b2a9; --gray-th: #d3d1c7; --gray-ts: #b4b2a9;
+  --teal-fill: #085041; --teal-stroke: #5dcaa5; --teal-th: #9fe1cb; --teal-ts: #5dcaa5;
+  --coral-fill: #712b13; --coral-stroke: #f0997b; --coral-th: #f5c4b3; --coral-ts: #f0997b;
+  color-scheme: dark;
+}
+svg { font-family: var(--font); }
+svg text { fill: var(--fg); }
+.th { font-size: 14px; font-weight: 500; }
+.ts { font-size: 12px; fill: var(--muted); }
+.arr { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.c-gray > rect, rect.c-gray { fill: var(--gray-fill); stroke: var(--gray-stroke); }
+.c-teal > rect, rect.c-teal { fill: var(--teal-fill); stroke: var(--teal-stroke); }
+.c-coral > rect, rect.c-coral { fill: var(--coral-fill); stroke: var(--coral-stroke); }
+.c-gray > .th { fill: var(--gray-th); }
+.c-gray > .ts { fill: var(--gray-ts); }
+.c-teal > .th { fill: var(--teal-th); }
+.c-teal > .ts { fill: var(--teal-ts); }
+.c-coral > .th { fill: var(--coral-th); }
+.c-coral > .ts { fill: var(--coral-ts); }
+</style>
+<rect width="780" height="600" fill="var(--bg)"/>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+
+<text class="th" x="10" y="118" dominant-baseline="central">Hardware</text>
+<line x1="10" y1="130" x2="190" y2="130" stroke="var(--line)" stroke-width="0.5"/>
+<text class="th" x="224" y="118" dominant-baseline="central">Simulator (Docker)</text>
+<line x1="224" y1="130" x2="772" y2="130" stroke="var(--line)" stroke-width="0.5"/>
+
+<rect x="10" y="140" width="180" height="276" rx="12" fill="none" stroke="var(--line)" stroke-width="0.5" stroke-dasharray="4 4"/>
+<text class="th" x="24" y="154" dominant-baseline="central">Zephyr on MCU ×N</text>
+
+<g class="c-coral">
+<rect x="22" y="350" width="156" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="100" y="376" text-anchor="middle" dominant-baseline="central">Device driver</text>
+</g>
+<g class="c-coral">
+<rect x="22" y="440" width="156" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="100" y="457" text-anchor="middle" dominant-baseline="central">Hardware parts</text>
+<text class="ts" x="100" y="477" text-anchor="middle" dominant-baseline="central">Motor, servo, sensor</text>
+</g>
+<line x1="100" y1="314" x2="100" y2="348" class="arr" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<line x1="100" y1="404" x2="100" y2="438" class="arr" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<g class="c-coral">
+<rect x="22" y="530" width="156" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="100" y="547" text-anchor="middle" dominant-baseline="central">Machine</text>
+<text class="ts" x="100" y="567" text-anchor="middle" dominant-baseline="central">3D-printed parts</text>
+</g>
+<line x1="100" y1="494" x2="100" y2="528" class="arr" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+
+<rect x="224" y="140" width="224" height="276" rx="12" fill="none" stroke="var(--line)" stroke-width="0.5" stroke-dasharray="4 4"/>
+<text class="th" x="238" y="154" dominant-baseline="central">Zephyr on Renode ×N</text>
+
+<rect x="482" y="140" width="130" height="278" rx="12" fill="none" stroke="var(--line)" stroke-width="0.5" stroke-dasharray="4 4"/>
+<text class="th" x="494" y="154" dominant-baseline="central">Backend</text>
+<rect x="477" y="190" width="10" height="12" fill="var(--bg)"/>
+<rect x="607" y="190" width="10" height="12" fill="var(--bg)"/>
+<rect x="541" y="412" width="12" height="12" fill="var(--bg)"/>
+
+<rect x="674" y="140" width="98" height="102" rx="12" fill="none" stroke="var(--line)" stroke-width="0.5" stroke-dasharray="4 4"/>
+<text class="th" x="686" y="154" dominant-baseline="central">Frontend</text>
+
+<g class="c-gray">
+<rect x="22" y="170" width="300" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="172" y="187" text-anchor="middle" dominant-baseline="central">App</text>
+<text class="ts" x="172" y="207" text-anchor="middle" dominant-baseline="central">Each project's control code</text>
+</g>
+<g class="c-gray">
+<rect x="22" y="260" width="300" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="172" y="277" text-anchor="middle" dominant-baseline="central">API</text>
+<text class="ts" x="172" y="297" text-anchor="middle" dominant-baseline="central">stepper, pwm, gpio, sensor</text>
+</g>
+<g class="c-teal">
+<rect x="330" y="170" width="106" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="383" y="187" text-anchor="middle" dominant-baseline="central">sim_frontend</text>
+<text class="ts" x="383" y="207" text-anchor="middle" dominant-baseline="central">WS client</text>
+</g>
+<g class="c-teal">
+<rect x="236" y="350" width="200" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="336" y="376" text-anchor="middle" dominant-baseline="central">Device driver (fake, emul)</text>
+</g>
+<g class="c-teal">
+<rect x="492" y="170" width="110" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="547" y="187" text-anchor="middle" dominant-baseline="central">sim_backend</text>
+<text class="ts" x="547" y="207" text-anchor="middle" dominant-baseline="central">FastAPI</text>
+</g>
+<g class="c-teal">
+<rect x="492" y="260" width="110" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="547" y="277" text-anchor="middle" dominant-baseline="central">Physics Engine</text>
+<text class="ts" x="547" y="297" text-anchor="middle" dominant-baseline="central">MuJoCo</text>
+</g>
+<g class="c-gray">
+<rect x="492" y="350" width="110" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="547" y="367" text-anchor="middle" dominant-baseline="central">3D model</text>
+<text class="ts" x="547" y="387" text-anchor="middle" dominant-baseline="central">(URDF+STL)</text>
+</g>
+<g class="c-teal">
+<rect x="684" y="170" width="78" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="723" y="196" text-anchor="middle" dominant-baseline="central">Node.js</text>
+</g>
+<g class="c-teal">
+<rect x="684" y="440" width="78" height="52" rx="8" stroke-width="0.5"/>
+<text class="th" x="723" y="457" text-anchor="middle" dominant-baseline="central">Browser</text>
+<text class="ts" x="723" y="477" text-anchor="middle" dominant-baseline="central">(WebGL)</text>
+</g>
+
+<rect x="492" y="440" width="110" height="52" rx="8" fill="var(--bg)" stroke="var(--line)" stroke-width="1"/>
+<text class="th" x="547" y="466" text-anchor="middle" dominant-baseline="central">Solid Craft</text>
+<line x1="547" y1="436" x2="547" y2="406" class="arr" marker-end="url(#arrow)"/>
+<text class="ts" x="560" y="421" dominant-baseline="central">Export</text>
+<rect x="477" y="370" width="10" height="12" fill="var(--bg)"/>
+<path d="M490 376 L465 376 L465 556 L182 556" class="arr" marker-end="url(#arrow)"/>
+<text class="ts" x="400" y="543" text-anchor="middle" dominant-baseline="central">3D printing</text>
+
+<line x1="172" y1="224" x2="172" y2="258" class="arr" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+
+<line x1="283" y1="314" x2="283" y2="348" class="arr" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+
+<line x1="383" y1="224" x2="383" y2="348" class="arr" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+
+<line x1="438" y1="196" x2="490" y2="196" class="arr" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<text class="ts" x="464" y="180" text-anchor="middle" dominant-baseline="central">WS</text>
+<line x1="480" y1="286" x2="451" y2="286" class="arr" marker-end="url(#arrow)"/>
+<text class="ts" x="465" y="270" text-anchor="middle" dominant-baseline="central">Clock</text>
+<line x1="547" y1="224" x2="547" y2="258" class="arr" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<line x1="547" y1="314" x2="547" y2="346" class="arr" marker-end="url(#arrow)"/>
+<path d="M604 196 L643 196 L643 466 L682 466" class="arr" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<text class="ts" x="643" y="180" text-anchor="middle" dominant-baseline="central">HTTP/WS</text>
+<line x1="723" y1="224" x2="723" y2="436" class="arr" marker-end="url(#arrow)"/>
+<text class="ts" x="723" y="330" text-anchor="middle" dominant-baseline="central">HTTP (static assets)</text>
+
+<rect class="c-gray" x="236" y="454" width="16" height="16" rx="4" stroke-width="0.5"/>
+<text class="ts" x="260" y="462" dominant-baseline="central">Shared</text>
+<rect class="c-teal" x="236" y="482" width="16" height="16" rx="4" stroke-width="0.5"/>
+<text class="ts" x="260" y="490" dominant-baseline="central">Simulator only</text>
+<rect class="c-coral" x="236" y="510" width="16" height="16" rx="4" stroke-width="0.5"/>
+<text class="ts" x="260" y="518" dominant-baseline="central">Hardware only</text>
+</svg>

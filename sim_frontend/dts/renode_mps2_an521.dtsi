@@ -1,0 +1,51 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Takuma Hayashi
+ *
+ * This file is part of ZenSim.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+ * General Public License as published by the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+ * implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License along with this program. If not, see
+ * <https://www.gnu.org/licenses/>.
+ */
+
+/*
+ * mps2/an521/cpu0 on Renode (sim_frontend/renode/mps2_an521.repl): include it from the overlay. Renode
+ * has no model of the board's LAN9220, so the Ethernet controller is a LAN91C111 at the same address
+ * and interrupt. Its model has no PHY: the link is always up.
+ */
+
+/delete-node/ &eth0;
+
+/ {
+	renode_phy: ethernet-phy {
+		compatible = "ethernet-phy-fixed-link";
+		default-speeds = "100BASE Full-Duplex";
+	};
+};
+
+&{/soc/peripheral@50000000} {
+	ethernet@2000000 {
+		reg = <0x2000000 0x10000>;
+
+		ethernet {
+			compatible = "smsc,lan91c111";
+			interrupts = <48 3>;
+			phy-handle = <&renode_phy>;
+		};
+
+		/* The driver needs it, with nothing on the bus */
+		mdio {
+			compatible = "smsc,lan91c111-mdio";
+			#address-cells = <1>;
+			#size-cells = <0>;
+		};
+	};
+};

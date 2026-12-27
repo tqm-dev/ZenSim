@@ -1,0 +1,3 @@
+# The collision meshes split into convex pieces (decompose in physics/geometry.py, made at startup). Not kept in git
+*
+!.gitignore

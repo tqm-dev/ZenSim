@@ -1,0 +1,202 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Takuma Hayashi
+ *
+ * This file is part of ZenSim.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+ * General Public License as published by the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+ * implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License along with this program. If not, see
+ * <https://www.gnu.org/licenses/>.
+ */
+
+/* The node on Renode's mps2-an521: the steering servo and the motor's driver are on the fake PWM, the buttons
+ * on the emulated GPIO, and the sensors are simulated ones, all linked to the backend */
+
+#include <renode_mps2_an521.dtsi>
+#include <zephyr/dt-bindings/gpio/gpio.h>
+#include <zephyr/dt-bindings/pwm/pwm.h>
+
+/ {
+	/* Cerebri finds its devices by these */
+	aliases {
+		accel0 = &imu;
+		gyro0 = &imu;
+		wheel-odometry0 = &wheel_odometry;
+		rc = &driver;
+	};
+
+	fake_pwm: fake-pwm {
+		compatible = "zephyr,fake-pwm";
+		#pwm-cells = <2>;
+		/* 1 ns */
+		frequency = <1000000000>;
+	};
+
+	sim_gpio: sim-gpio {
+		compatible = "zephyr,gpio-emul";
+		rising-edge;
+		falling-edge;
+		high-level;
+		low-level;
+		gpio-controller;
+		#gpio-cells = <2>;
+		ngpios = <6>;
+	};
+
+	imu: imu {
+		compatible = "zen,sim-imu";
+		sampling-frequency = <500>;
+	};
+
+	encoder: encoder {
+		compatible = "zen,sim-encoder";
+		counts-per-revolution = <4096>;
+	};
+
+	wheel_odometry: wheel-odometry {
+		compatible = "zen,encoder-radians";
+		encoder = <&encoder>;
+	};
+
+	steering: steering {
+		compatible = "zen,servo";
+		pwms = <&fake_pwm 0 PWM_HZ(50)>;
+	};
+
+	motor: motor {
+		compatible = "zen,motor";
+		pwms = <&fake_pwm 1 PWM_HZ(20000)>;
+	};
+
+	/* The outputs as on the B3RB (Cerebri's app/b3rb/boards/mr_canhubk3_s32k344.overlay) */
+	actuators {
+		compatible = "cerebri,pwm-actuators";
+
+		/* The angle of the front wheels (rad, left positive), us */
+		steering {
+			input-type = "position";
+			input-index = <0>;
+			pwms = <&fake_pwm 0 PWM_HZ(50)>;
+			disarmed = <1500>;
+			min = <1100>;
+			max = <1900>;
+			center = <1500>;
+			scale = <800>;
+		};
+
+		/* The speed of the rear axle (rad/s), ns */
+		motor {
+			input-type = "velocity";
+			input-index = <0>;
+			pwms = <&fake_pwm 1 PWM_HZ(20000)>;
+			disarmed = <25000>;
+			min = <0>;
+			max = <50000>;
+			center = <25000>;
+			scale = <717>;
+			use-nano-seconds;
+		};
+	};
+
+	button_forward: button-forward {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 0 GPIO_ACTIVE_HIGH>;
+	};
+
+	button_back: button-back {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 1 GPIO_ACTIVE_HIGH>;
+	};
+
+	button_left: button-left {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 2 GPIO_ACTIVE_HIGH>;
+	};
+
+	button_right: button-right {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 3 GPIO_ACTIVE_HIGH>;
+	};
+
+	button_course: button-course {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 4 GPIO_ACTIVE_HIGH>;
+	};
+
+	button_stop: button-stop {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 5 GPIO_ACTIVE_HIGH>;
+	};
+
+	driver: driver {
+		compatible = "zen,driver";
+		buttons = <&button_forward &button_back &button_left &button_right
+			   &button_course &button_stop>;
+		speed-mm-s = <800>;
+		steer-mrad = <350>;
+		/* The line on the floor */
+		course-radius-mm = <900>;
+		course-speed-mm-s = <600>;
+	};
+
+	sim-backend {
+		compatible = "zen,sim-backend";
+
+		steering {
+			device = <&steering>;
+			device-ids = <0>;
+		};
+
+		motor {
+			device = <&motor>;
+			device-ids = <1>;
+		};
+
+		imu {
+			device = <&imu>;
+			device-ids = <2>;
+		};
+
+		encoder {
+			device = <&encoder>;
+			device-ids = <3>;
+		};
+
+		button-forward {
+			device = <&button_forward>;
+			device-ids = <10>;
+		};
+
+		button-back {
+			device = <&button_back>;
+			device-ids = <11>;
+		};
+
+		button-left {
+			device = <&button_left>;
+			device-ids = <12>;
+		};
+
+		button-right {
+			device = <&button_right>;
+			device-ids = <13>;
+		};
+
+		button-course {
+			device = <&button_course>;
+			device-ids = <14>;
+		};
+
+		button-stop {
+			device = <&button_stop>;
+			device-ids = <15>;
+		};
+	};
+};

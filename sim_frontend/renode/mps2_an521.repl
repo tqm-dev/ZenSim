@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Takuma Hayashi
+//
+// This file is part of ZenSim.
+//
+// This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+// General Public License as published by the Free Software Foundation; either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+// implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+// License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License along with this program. If not, see
+// <https://www.gnu.org/licenses/>.
+//
+// The nodes' board: Arm MPS2+ AN521 (Zephyr's mps2/an521/cpu0), its first Cortex-M33 only. Renode has
+// no board file for it; this follows the one of its own TrustZone tests
+// (tests/platforms/ARMv8M-TrustZone_mps2.repl in Renode 1.17.1), with what a node uses.
+//
+// One difference from the board: Renode has no model of its LAN9220 Ethernet controller, so a LAN91C111 (LAN91C111.cs)
+// is at the same address and interrupt (sim_frontend/dts/renode_mps2_an521.dtsi).
+//
+// Parts of it are from that file of Renode, under the MIT license:
+//
+// Copyright (c) Antmicro <www.antmicro.com>
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+
+ssram1: Memory.MappedMemory @ sysbus 0x10000000
+    size: 0x400000
+
+ssram2_3: Memory.MappedMemory @ sysbus 0x38000000
+    size: 0x400000
+
+// The board's clock: the kernel's time is the SysTick's
+nvic0: IRQControllers.NVIC @ sysbus new Bus.BusPointRegistration { address: 0xe000e000; cpu: cpu0 }
+    -> cpu0@0
+    systickFrequency: 25000000
+
+cpu0: CPU.CortexM @ sysbus
+    cpuType: "cortex-m33"
+    enableTrustZone: true
+    nvic: nvic0
+
+uart0: UART.CMSDK_APB_UART @ sysbus 0x50200000
+    TxInterrupt->nvic0@33
+    RxInterrupt->nvic0@32
+
+uart1: UART.CMSDK_APB_UART @ sysbus 0x50201000
+    TxInterrupt->nvic0@35
+    RxInterrupt->nvic0@34
+
+uart2: UART.CMSDK_APB_UART @ sysbus 0x50202000
+    TxInterrupt->nvic0@37
+    RxInterrupt->nvic0@36
+
+uart3: UART.CMSDK_APB_UART @ sysbus 0x50203000
+    TxInterrupt->nvic0@39
+    RxInterrupt->nvic0@38
+
+uart4: UART.CMSDK_APB_UART @ sysbus 0x50204000
+    TxInterrupt->nvic0@41
+    RxInterrupt->nvic0@40
+
+eth0: Network.LAN91C111 @ sysbus 0x52000000
+    -> nvic0@48

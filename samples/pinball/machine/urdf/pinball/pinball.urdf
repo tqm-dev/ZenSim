@@ -1,0 +1,195 @@
+<?xml version="1.0"?>
+<!-- Exported by SolidCraft; units: m, kg, rad -->
+<robot name="pinball">
+  <link name="base_link">
+  </link>
+  <link name="stand">
+    <inertial>
+      <origin xyz="0.1487124948460212 3.5185151182538417e-19 0.005804423935308387" rpy="0 0 0"/>
+      <mass value="0.6310747501782142"/>
+      <inertia ixx="0.0031739398241084037" ixy="0" ixz="-1.3681459690064991e-4" iyy="0.006229860994395874" iyz="0" izz="0.009216435514296574"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="pinball-stand.stl"/></geometry>
+      <material name="stand_color"><color rgba="0.35686275362968445 0.4000000059604645 0.45098039507865906 1"/></material>
+    </visual>
+  </link>
+  <link name="board">
+    <inertial>
+      <origin xyz="0.14275602228434095 5.126220769361488e-18 -0.003289333377163374" rpy="0 0 0"/>
+      <mass value="0.758020530331559"/>
+      <inertia ixx="0.004046273300096385" ixy="1.4210854715202003e-20" ixz="-3.0103078651255657e-5" iyy="0.009280914771053543" iyz="-7.105427357601002e-21" izz="0.013315456173530832"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="9.484568567113454e-35 2.775557561562892e-17 -6.210213222028592e-33"/>
+      <geometry><mesh filename="pinball-board.stl"/></geometry>
+      <material name="board_color"><color rgba="0.12156862765550613 0.37254902720451355 0.29019609093666077 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0.14549999999999996 -9.038705608621734e-34 -0.003000000000000003" rpy="9.484568567113454e-35 2.775557561562892e-17 -6.210213222028592e-33"/>
+      <geometry><box size="0.381 0.252 0.006"/></geometry>
+    </collision>
+  </link>
+  <link name="flipper_left">
+    <inertial>
+      <origin xyz="-0.027381623017429996 0.014559067212566565 0.011854141966969517" rpy="0 0 0"/>
+      <mass value="0.02800720450180614"/>
+      <inertia ixx="4.7221212730599086e-6" ixy="6.270663589477315e-6" ixz="1.118560044392306e-7" iyy="1.318135326777222e-5" iyz="-5.947489254830741e-8" izz="1.5939477438051534e-5"/>
+    </inertial>
+    <visual>
+      <origin xyz="-0.085 0 0" rpy="-8.552847072295026e-50 2.7755575615628914e-17 -1.5707963267948966"/>
+      <geometry><mesh filename="pinball-flipper_left.stl"/></geometry>
+      <material name="flipper_left_color"><color rgba="0.8941176533699036 0.34117648005485535 0.18039216101169586 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="-0.085 0 0" rpy="-8.552847072295026e-50 2.7755575615628914e-17 -1.5707963267948966"/>
+      <geometry><mesh filename="pinball-flipper_left-collision.stl"/></geometry>
+    </collision>
+  </link>
+  <link name="flipper_right">
+    <inertial>
+      <origin xyz="-0.027381623017430006 0.014559067212566563 -0.01185414196696952" rpy="0 0 0"/>
+      <mass value="0.028007204501806136"/>
+      <inertia ixx="4.722121273059907e-6" ixy="6.2706635894773165e-6" ixz="-1.1185600443922986e-7" iyy="1.318135326777222e-5" iyz="5.947489254830674e-8" izz="1.5939477438051534e-5"/>
+    </inertial>
+    <visual>
+      <origin xyz="-0.085 0 0" rpy="3.141592653589793 -2.7755575615628914e-17 -1.5707963267948966"/>
+      <geometry><mesh filename="pinball-flipper_right.stl"/></geometry>
+      <material name="flipper_right_color"><color rgba="0.8941176533699036 0.34117648005485535 0.18039216101169586 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="-0.085 0 0" rpy="3.141592653589793 -2.7755575615628914e-17 -1.5707963267948966"/>
+      <geometry><mesh filename="pinball-flipper_right-collision.stl"/></geometry>
+    </collision>
+  </link>
+  <link name="walls">
+    <inertial>
+      <origin xyz="0.1796894800075174 1.0884016671487371e-17 0.10040112309527444" rpy="0 0 0"/>
+      <mass value="0.4080195972259338"/>
+      <inertia ixx="0.005104251479780816" ixy="-1.1368683772161602e-19" ixz="-0.0010765911994110174" iyy="0.007872852389056816" iyz="-5.684341886080801e-20" izz="0.012613290877656799"/>
+    </inertial>
+    <visual>
+      <origin xyz="1.7763568394002505e-18 -4.6222318665293627e-35 -7.105427357601002e-18" rpy="7.703719777548942e-34 -2.7755575615628914e-17 6.1629758220391534e-33"/>
+      <geometry><mesh filename="pinball-walls.stl"/></geometry>
+      <material name="walls_color"><color rgba="0.8509804010391235 0.8666666746139526 0.8901960849761963 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="1.7763568394002505e-18 -4.6222318665293627e-35 -7.105427357601002e-18" rpy="7.703719777548942e-34 -2.7755575615628914e-17 6.1629758220391534e-33"/>
+      <geometry><mesh filename="pinball-walls.stl"/></geometry>
+    </collision>
+  </link>
+  <link name="bumpers">
+    <inertial>
+      <origin xyz="0.18423284102549026 -5.5343350498325496e-18 0.10103965084509464" rpy="0 0 0"/>
+      <mass value="0.08024255955799049"/>
+      <inertia ixx="1.8961789548372246e-4" ixy="-7.105427357601002e-21" ixz="-1.5650133545849917e-5" iyy="1.255923531488461e-4" iyz="-1.1102230246251564e-20" izz="2.9877489903539466e-4"/>
+    </inertial>
+    <visual>
+      <origin xyz="1.7763568394002505e-18 -4.6222318665293627e-35 -7.105427357601002e-18" rpy="7.703719777548942e-34 -2.7755575615628914e-17 6.1629758220391534e-33"/>
+      <geometry><mesh filename="pinball-bumpers.stl"/></geometry>
+      <material name="bumpers_color"><color rgba="0.886274516582489 0.6980392336845398 0.10588235408067703 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="1.7763568394002505e-18 -4.6222318665293627e-35 -7.105427357601002e-18" rpy="7.703719777548942e-34 -2.7755575615628914e-17 6.1629758220391534e-33"/>
+      <geometry><mesh filename="pinball-bumpers.stl"/></geometry>
+    </collision>
+  </link>
+  <link name="bumper_top_sensor">
+    <inertial>
+      <origin xyz="1.461122097270049e-17 0.2310429189427483 0.10458889555051425" rpy="0 0 0"/>
+      <mass value="0.001410323774049533"/>
+      <inertia ixx="1.653604625073073e-7" ixy="6.215649513170971e-22" ixz="1.1597369623080774e-22" iyy="1.679077518312871e-7" iyz="-1.812490532999671e-8" izz="2.943258651134468e-7"/>
+    </inertial>
+    <visual>
+      <origin xyz="2.052683297350807e-51 1.9721522630525296e-34 -7.105427357601002e-18" rpy="2.7755575615628914e-17 -4.169512947743825e-49 -6.4948182455240354e-49"/>
+      <geometry><mesh filename="pinball-bumper_top_sensor.stl"/></geometry>
+      <material name="bumper_top_sensor_color"><color rgba="0.24705882370471954 0.6549019813537598 1 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="2.052683297350807e-51 1.9721522630525296e-34 -7.105427357601002e-18" rpy="2.7755575615628914e-17 -4.169512947743825e-49 -6.4948182455240354e-49"/>
+      <geometry><mesh filename="pinball-bumper_top_sensor.stl"/></geometry>
+    </collision>
+  </link>
+  <link name="bumper_left_sensor">
+    <inertial>
+      <origin xyz="-0.05500000000000003 0.176578175161962 0.09693437499771067" rpy="0 0 0"/>
+      <mass value="0.001410323774049531"/>
+      <inertia ixx="1.6536046250730802e-7" ixy="6.59581492912818e-22" ixz="1.2330527876043507e-22" iyy="1.67907751831287e-7" iyz="-1.812490532999695e-8" izz="2.9432586511344725e-7"/>
+    </inertial>
+    <visual>
+      <origin xyz="2.052683297350807e-51 1.9721522630525296e-34 -7.105427357601002e-18" rpy="2.7755575615628914e-17 -4.169512947743825e-49 -6.4948182455240354e-49"/>
+      <geometry><mesh filename="pinball-bumper_left_sensor.stl"/></geometry>
+      <material name="bumper_left_sensor_color"><color rgba="0.24705882370471954 0.6549019813537598 1 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="2.052683297350807e-51 1.9721522630525296e-34 -7.105427357601002e-18" rpy="2.7755575615628914e-17 -4.169512947743825e-49 -6.4948182455240354e-49"/>
+      <geometry><mesh filename="pinball-bumper_left_sensor.stl"/></geometry>
+    </collision>
+  </link>
+  <link name="bumper_right_sensor">
+    <inertial>
+      <origin xyz="0.055000000000000014 0.17657817516196198 0.09693437499771064" rpy="0 0 0"/>
+      <mass value="0.0014103237740495317"/>
+      <inertia ixx="1.6536046250730775e-7" ixy="2.0314652542059651e-22" ixz="5.385723938718039e-23" iyy="1.6790775183128697e-7" iyz="-1.8124905329996967e-8" izz="2.9432586511344704e-7"/>
+    </inertial>
+    <visual>
+      <origin xyz="2.052683297350807e-51 1.9721522630525296e-34 -7.105427357601002e-18" rpy="2.7755575615628914e-17 -4.169512947743825e-49 -6.4948182455240354e-49"/>
+      <geometry><mesh filename="pinball-bumper_right_sensor.stl"/></geometry>
+      <material name="bumper_right_sensor_color"><color rgba="0.24705882370471954 0.6549019813537598 1 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="2.052683297350807e-51 1.9721522630525296e-34 -7.105427357601002e-18" rpy="2.7755575615628914e-17 -4.169512947743825e-49 -6.4948182455240354e-49"/>
+      <geometry><mesh filename="pinball-bumper_right_sensor.stl"/></geometry>
+    </collision>
+  </link>
+  <joint name="stand_fixed" type="fixed">
+    <parent link="base_link"/>
+    <child link="stand"/>
+    <origin xyz="0 0 0" rpy="0 0 1.5707963267948966"/>
+  </joint>
+  <joint name="board_mount" type="fixed">
+    <parent link="stand"/>
+    <child link="board"/>
+    <origin xyz="0 0 0.06" rpy="1.5558857284651833e-33 -0.13962634015954636 6.123233995736766e-17"/>
+  </joint>
+  <joint name="flipper_left_rotate" type="revolute">
+    <parent link="board"/>
+    <child link="flipper_left"/>
+    <origin xyz="0 0.085 0" rpy="2.775557561562892e-17 -9.484568567113451e-35 1.5707963267948966"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0" upper="0.9599310885968813" effort="1000" velocity="10"/>
+  </joint>
+  <joint name="flipper_right_rotate" type="revolute">
+    <parent link="board"/>
+    <child link="flipper_right"/>
+    <origin xyz="0 -0.085 0" rpy="3.141592653589793 9.484568567113451e-35 -1.5707963267948966"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0" upper="0.9599310885968813" effort="1000" velocity="10"/>
+  </joint>
+  <joint name="walls_mount" type="fixed">
+    <parent link="board"/>
+    <child link="walls"/>
+    <origin xyz="-0.008350386057603923 4.622231866529363e-35 -0.0594160841244942" rpy="9.577778852514567e-35 0.1396263401595464 -6.223542913860735e-33"/>
+  </joint>
+  <joint name="bumpers_mount" type="fixed">
+    <parent link="board"/>
+    <child link="bumpers"/>
+    <origin xyz="-0.008350386057603923 4.622231866529363e-35 -0.0594160841244942" rpy="9.577778852514567e-35 0.1396263401595464 -6.223542913860735e-33"/>
+  </joint>
+  <joint name="bumper_top_sensor_mount" type="fixed">
+    <parent link="board"/>
+    <child link="bumper_top_sensor"/>
+    <origin xyz="-0.008350386057603923 2.0526832973508063e-51 -0.0594160841244942" rpy="-0.1396263401595464 1.8969137134226948e-34 -1.5707963267948966"/>
+  </joint>
+  <joint name="bumper_left_sensor_mount" type="fixed">
+    <parent link="board"/>
+    <child link="bumper_left_sensor"/>
+    <origin xyz="-0.008350386057603923 2.0526832973508063e-51 -0.0594160841244942" rpy="-0.1396263401595464 1.8969137134226948e-34 -1.5707963267948966"/>
+  </joint>
+  <joint name="bumper_right_sensor_mount" type="fixed">
+    <parent link="board"/>
+    <child link="bumper_right_sensor"/>
+    <origin xyz="-0.008350386057603923 2.0526832973508063e-51 -0.0594160841244942" rpy="-0.1396263401595464 1.8969137134226948e-34 -1.5707963267948966"/>
+  </joint>
+</robot>

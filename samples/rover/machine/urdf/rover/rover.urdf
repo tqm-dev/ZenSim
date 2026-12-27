@@ -1,0 +1,256 @@
+<?xml version="1.0"?>
+<!-- Exported by SolidCraft; units: m, kg, rad -->
+<robot name="rover">
+  <link name="base_link">
+  </link>
+  <link name="ground">
+    <inertial>
+      <origin xyz="1.0762416828269728e-17 -7.665010484960626e-17 -0.006528676794817496" rpy="0 0 0"/>
+      <mass value="676.0523895591563"/>
+      <inertia ixx="1530.5027721328847" ixy="2.246307897083413" ixz="2.328306436538696e-16" iyy="1530.5027721328847" iyz="-2.8239370799768595e-16" izz="3060.7563367477055"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="rover-ground.stl"/></geometry>
+      <material name="ground_color"><color rgba="0.5607843399047852 0.5882353186607361 0.6117647290229797 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.01" rpy="0 0 0"/>
+      <geometry><box size="5 5 0.02"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0 2.48 0.03" rpy="0 0 0"/>
+      <geometry><box size="5 0.04 0.06"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0 -2.48 0.03" rpy="0 0 0"/>
+      <geometry><box size="5 0.04 0.06"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="2.48 0 0.03" rpy="0 0 0"/>
+      <geometry><box size="0.04 4.92 0.06"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="-2.48 0 0.03" rpy="0 0 0"/>
+      <geometry><box size="0.04 4.92 0.06"/></geometry>
+    </collision>
+  </link>
+  <link name="course">
+    <inertial>
+      <origin xyz="-2.4818861199145653e-15 -2.625350474058848e-15 -0.005000000000000009" rpy="0 0 0"/>
+      <mass value="2.991450440843727"/>
+      <inertia ixx="3.3997572695675053" ixy="-2.246307897083415" ixz="1.710643015995009e-17" iyy="3.399757269567499" iyz="3.523866800136536e-17" izz="6.799464681627649"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="rover-course.stl"/></geometry>
+      <material name="course_color"><color rgba="0.9490196108818054 0.9490196108818054 0.9333333373069763 1"/></material>
+    </visual>
+  </link>
+  <link name="rover">
+    <inertial>
+      <origin xyz="0.13580936481166136 3.40664258453803e-19 0.043871293726184236" rpy="0 0 0"/>
+      <mass value="1.3850727622771077"/>
+      <inertia ixx="0.0013660414289003832" ixy="1.7763568394002503e-20" ixz="2.0021870287714917e-5" iyy="0.008510674027525724" iyz="-1.7430501486614957e-20" izz="0.009269872704742565"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="rover-rover.stl"/></geometry>
+      <material name="rover_color"><color rgba="0.18431372940540314 0.43529412150382996 0.7019608020782471 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0.116 0 0.026000000000000002" rpy="0 0 0"/>
+      <geometry><box size="0.352 0.136 0.008"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.297 0 0.0375" rpy="0 0 0"/>
+      <geometry><box size="0.01 0.2 0.025"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.136 0 0.052000000000000005" rpy="0 0 0"/>
+      <geometry><box size="0.112 0.09 0.044"/></geometry>
+    </collision>
+  </link>
+  <link name="imu">
+    <inertial>
+      <origin xyz="0 6.483702463810915e-19 0.002" rpy="0 0 0"/>
+      <mass value="0.0025599999999999998"/>
+      <inertia ixx="8.874666666666665e-8" ixy="0" ixz="0" iyy="8.874666666666673e-8" iyz="-5.229594535194337e-25" izz="1.7066666666666677e-7"/>
+    </inertial>
+    <visual>
+      <origin xyz="-0.136 0 -0.074" rpy="0 0 0"/>
+      <geometry><mesh filename="rover-imu.stl"/></geometry>
+      <material name="imu_color"><color rgba="0.18039216101169586 0.6196078658103943 0.35686275362968445 1"/></material>
+    </visual>
+  </link>
+  <link name="drive_gear">
+    <inertial>
+      <origin xyz="4.752826252060345e-19 0 -4.601895609213524e-19" rpy="0 0 0"/>
+      <mass value="0.09943517739730126"/>
+      <inertia ixx="1.1591300679456837e-5" ixy="-1.0395705461808595e-21" ixz="1.2004478500400544e-23" iyy="1.1591300679456839e-5" iyz="-6.68103435130159e-23" izz="2.0796157101378444e-5"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0.037 0" rpy="1.5707963267948966 0 0"/>
+      <geometry><mesh filename="rover-drive_gear.stl"/></geometry>
+      <material name="drive_gear_color"><color rgba="0.6549019813537598 0.6784313917160034 0.7098039388656616 1"/></material>
+    </visual>
+  </link>
+  <link name="wheel_rear_left">
+    <inertial>
+      <origin xyz="1.3035025687224723e-19 -1.1414444641978754e-18 -0.012912413341832955" rpy="0 0 0"/>
+      <mass value="0.10428089556990425"/>
+      <inertia ixx="9.048062694350038e-5" ixy="8.286692174208284e-22" ixz="1.7560998905462594e-23" iyy="9.048062694350038e-5" iyz="-3.2235970041526706e-21" izz="5.736363183346775e-5"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0.037 -0.09" rpy="1.5707963267948966 0 0"/>
+      <geometry><mesh filename="rover-wheel_rear_left.stl"/></geometry>
+      <material name="wheel_rear_left_color"><color rgba="0.10588235408067703 0.10980392247438431 0.11764705926179886 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="3.552713678800501e-18 -7.105427357601002e-18 0" rpy="0 0 -1.5707963267948966"/>
+      <geometry><cylinder radius="0.037000000000000005" length="0.030000000000000016"/></geometry>
+    </collision>
+  </link>
+  <link name="knuckle_left">
+    <inertial>
+      <origin xyz="0 0.007975293780175407 6.517718141180851e-4" rpy="0 0 0"/>
+      <mass value="0.02179447627954342"/>
+      <inertia ixx="3.787109206603229e-6" ixy="-1.7272514871154503e-21" ixz="5.746998251992377e-23" iyy="4.700505519400262e-7" iyz="1.1328925026104746e-7" izz="3.6070986314329587e-6"/>
+    </inertial>
+    <visual>
+      <origin xyz="-0.226 -0.062 -0.037" rpy="0 0 0"/>
+      <geometry><mesh filename="rover-knuckle_left.stl"/></geometry>
+      <material name="knuckle_left_color"><color rgba="0.6549019813537598 0.6784313917160034 0.7098039388656616 1"/></material>
+    </visual>
+  </link>
+  <link name="wheel_rear_right">
+    <inertial>
+      <origin xyz="1.1804808208074657e-19 -1.1414444641978754e-18 0.012912413341832952" rpy="0 0 0"/>
+      <mass value="0.10428089556990425"/>
+      <inertia ixx="9.048062694350038e-5" ixy="3.4089035044398013e-22" ixz="1.5458362837051138e-21" iyy="9.048062694350037e-5" iyz="3.4120579224142624e-21" izz="5.736363183346775e-5"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0.037 0.09" rpy="1.5707963267948966 0 0"/>
+      <geometry><mesh filename="rover-wheel_rear_right.stl"/></geometry>
+      <material name="wheel_rear_right_color"><color rgba="0.10588235408067703 0.10980392247438431 0.11764705926179886 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="3.552713678800501e-18 -7.105427357601002e-18 0" rpy="0 0 -1.5707963267948966"/>
+      <geometry><cylinder radius="0.037000000000000005" length="0.030000000000000016"/></geometry>
+    </collision>
+  </link>
+  <link name="knuckle_right">
+    <inertial>
+      <origin xyz="0 -0.007975293780175407 6.517718141180851e-4" rpy="0 0 0"/>
+      <mass value="0.02179447627954342"/>
+      <inertia ixx="3.7871092066032262e-6" ixy="4.793837003273821e-22" ixz="1.7011405953378712e-23" iyy="4.700505519400262e-7" iyz="-1.1328925026104762e-7" izz="3.6070986314329566e-6"/>
+    </inertial>
+    <visual>
+      <origin xyz="-0.226 0.062 -0.037" rpy="0 0 0"/>
+      <geometry><mesh filename="rover-knuckle_right.stl"/></geometry>
+      <material name="knuckle_right_color"><color rgba="0.6549019813537598 0.6784313917160034 0.7098039388656616 1"/></material>
+    </visual>
+  </link>
+  <link name="wheel_front_left">
+    <inertial>
+      <origin xyz="1.757801064744074e-17 6.078080627979554e-18 0" rpy="0 0 0"/>
+      <mass value="0.07392356009456008"/>
+      <inertia ixx="3.259175675537543e-5" ixy="6.524667014560536e-22" ixz="2.3640727103547085e-22" iyy="3.2591756755375426e-5" iyz="2.2152989266934168e-22" izz="5.712220477343735e-5"/>
+    </inertial>
+    <visual>
+      <origin xyz="-0.226 0.037 -0.09" rpy="1.5707963267948966 0 0"/>
+      <geometry><mesh filename="rover-wheel_front_left.stl"/></geometry>
+      <material name="wheel_front_left_color"><color rgba="0.10588235408067703 0.10980392247438431 0.11764705926179886 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 -1.5707963267948966"/>
+      <geometry><cylinder radius="0.03700000000000005" length="0.03000000000000003"/></geometry>
+    </collision>
+  </link>
+  <link name="wheel_front_right">
+    <inertial>
+      <origin xyz="1.757801064744074e-17 6.078080627979554e-18 0" rpy="0 0 0"/>
+      <mass value="0.07392356009456008"/>
+      <inertia ixx="3.2591756755375466e-5" ixy="1.490953759832229e-21" ixz="-1.6118465455092108e-21" iyy="3.2591756755375446e-5" iyz="-1.400716318831144e-22" izz="5.712220477343736e-5"/>
+    </inertial>
+    <visual>
+      <origin xyz="-0.226 0.037 0.09" rpy="1.5707963267948966 0 0"/>
+      <geometry><mesh filename="rover-wheel_front_right.stl"/></geometry>
+      <material name="wheel_front_right_color"><color rgba="0.10588235408067703 0.10980392247438431 0.11764705926179886 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 -1.5707963267948966"/>
+      <geometry><cylinder radius="0.03700000000000005" length="0.03000000000000003"/></geometry>
+    </collision>
+  </link>
+  <joint name="ground_fixed" type="fixed">
+    <parent link="base_link"/>
+    <child link="ground"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+  <joint name="course_fixed" type="fixed">
+    <parent link="base_link"/>
+    <child link="course"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+  <joint name="rover_fixed" type="fixed">
+    <parent link="base_link"/>
+    <child link="rover"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+  <joint name="imu_mount" type="fixed">
+    <parent link="rover"/>
+    <child link="imu"/>
+    <origin xyz="0.136 0 0.074" rpy="0 0 0"/>
+  </joint>
+  <joint name="drive_gear_rotate" type="continuous">
+    <parent link="rover"/>
+    <child link="drive_gear"/>
+    <origin xyz="0 0 0.037" rpy="-1.5707963267948966 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit effort="1000" velocity="10"/>
+  </joint>
+  <joint name="rear_left_rotate" type="continuous">
+    <parent link="rover"/>
+    <child link="wheel_rear_left"/>
+    <origin xyz="0 0.09 0.037" rpy="-1.5707963267948966 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit effort="1000" velocity="10"/>
+  </joint>
+  <joint name="steer_left" type="revolute">
+    <parent link="rover"/>
+    <child link="knuckle_left"/>
+    <origin xyz="0.226 0.062 0.037" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-0.449998241041698" upper="0.449998241041698" effort="1000" velocity="10"/>
+  </joint>
+  <joint name="rear_right_rotate" type="continuous">
+    <parent link="rover"/>
+    <child link="wheel_rear_right"/>
+    <origin xyz="0 -0.09 0.037" rpy="-1.5707963267948966 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit effort="1000" velocity="10"/>
+  </joint>
+  <joint name="steer_right" type="revolute">
+    <parent link="rover"/>
+    <child link="knuckle_right"/>
+    <origin xyz="0.226 -0.062 0.037" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-0.449998241041698" upper="0.449998241041698" effort="1000" velocity="10"/>
+    <mimic joint="steer_left" multiplier="1" offset="0"/>
+  </joint>
+  <joint name="front_left_rotate" type="continuous">
+    <parent link="knuckle_left"/>
+    <child link="wheel_front_left"/>
+    <origin xyz="0 0.028 0" rpy="-1.5707963267948966 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit effort="1000" velocity="10"/>
+  </joint>
+  <joint name="front_right_rotate" type="continuous">
+    <parent link="knuckle_right"/>
+    <child link="wheel_front_right"/>
+    <origin xyz="0 -0.028 0" rpy="-1.5707963267948966 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit effort="1000" velocity="10"/>
+  </joint>
+</robot>

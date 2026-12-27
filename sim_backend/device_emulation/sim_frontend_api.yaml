@@ -1,0 +1,710 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Takuma Hayashi
+#
+# This file is part of ZenSim.
+#
+# This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+# General Public License as published by the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+# implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+# License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License along with this program. If not, see
+# <https://www.gnu.org/licenses/>.
+
+openapi: 3.1.0
+info:
+  title: ZenSim Sim Frontend interface (abstract_device)
+  version: 1.5.0
+  description: |
+    The interface between the Sim Frontend (each Zephyr node, on Renode's Cortex-M33) and the Sim Backend (FastAPI).
+    The Sim Frontend is the client and connects to the one WebSocket endpoint of the Sim Backend.
+    However many nodes there are, each has one connection of its own. Only the API for checking uses HTTP.
+
+    ## Principles
+    - **Devices are abstract.** The BE does not assume particular driver boards, motors or sensors.
+      The interface has only the abstract quantities of each type of device (stepper, servo, ESC, DC motor, Hall sensor, pressure sensor, IMU, optical flow, magnetometer, encoder, GPIO input and output).
+      Converting between the pins of a real board (such as MS1 to MS3 of an A4988) and these quantities is up to the FE (the Zephyr drivers).
+      The quantities of a stepper follow Zephyr's stepper API (enable, microstep resolution, direction, steps).
+    - **The BE has no notion of units.** A device is identified only by its number in the whole machine (`device_id`). The FE
+      decides which node is responsible for which numbers (in Zephyr, `zen,sim-backend` in the devicetree).
+    - Values a real machine cannot know (such as actual positions) are not returned from the BE to the FE. BE→FE carries only
+      what the real machine's sensors and outputs can detect.
+    - The completion of a move (`STEPPER_CTRL_EVENT_STEPS_COMPLETED`) is produced inside the FE, as on the real machine. The BE does not return it.
+    - This interface does not exchange time. The BE applies a message when it receives it. The time of the FE (Renode) advances
+      separately from this interface, at each physics step of the BE (`renode_clock.py`).
+      Pulses whose width matters and fast switching are therefore not sent as GPIO edges (they are sent as abstract
+      quantities, like `step` of a stepper or the PWM of a servo).
+
+      ```
+      WS   /abstract_device/ws             messages between the FE and the BE (x-websocket in this file)
+      GET  /abstract_device                list of all devices (for checking)
+      GET  /abstract_device/{device_id}    value and state of one device (for checking)
+      ```
+    - `device_id` is an integer from 0, unique in the whole machine. Which number is which device (its type, the part it moves,
+      how a sensor is simulated) is set in the BE's configuration (`sim_model.yaml`). The FE knows the numbers it is
+      responsible for and declares them with their types when the session starts.
+
+      | type | Direction | Contents |
+      |---|---|---|
+      | `stepper` | FE→BE | Energized or not, direction, microstep resolution, steps |
+      | `gpio_output` | FE→BE | Whether a GPIO output is active (dummy in the BE: only records the value) |
+      | `servo` | FE→BE | PWM of the signal line (period and pulse width; the message's `type` is `pwm`) |
+      | `esc` | FE→BE | PWM of the signal line of an ESC (brushless motor) (`pwm`, as for `servo`) |
+      | `motor` | FE→BE | PWM of the signal line of a DC motor driver (`pwm`, as for `servo`) |
+      | `hall` | BE→FE | Whether it detects (dummy in the BE: detects as set by the test API) |
+      | `gpio_input` | BE→FE | Whether a GPIO input (switch, button, ...) is active (dummy in the BE, or connected to a switch or sensor) |
+      | `imu` | BE→FE | Specific force and angular velocity (at a fixed rate) |
+      | `optical_flow` | BE→FE | Distance to the surface below and ground velocity (at a fixed rate) |
+      | `magnetometer` | BE→FE | Magnetic field (at a fixed rate) |
+      | `encoder` | BE→FE | Counts of the angle a joint has turned (at a fixed rate) |
+      | `pressure` | BE→FE | ADC value (proposal) |
+
+      Everything but the pressure sensor is implemented. The pressure sensor is a proposal that shows the form; the details of its value will be decided later.
+      Hall sensors and `dummy` GPIO inputs ignore the parts' positions. When the BE's test API
+      `POST /api/dummy_sensors/{device_id}` `{"active": true|false}` (outside this interface) makes one detect,
+      the session responsible for it receives a `hall` message (`gpio_input` for a GPIO input).
+      The `type` of a GPIO message is the same as the type of the device and differs by direction: `gpio_output` for FE→BE,
+      `gpio_input` for BE→FE.
+
+    ## Procedure (WebSocket `/abstract_device/ws`)
+    All messages are JSON text frames, told apart by `type` (listed in `x-websocket`).
+    The FE may send several messages to the BE together in one array (except `session`; they are applied in order).
+    An unknown `type` is skipped (more will be added).
+
+    1. After connecting, declare the devices you are responsible for in the first message, `session`. The BE returns `session`
+       and then sends the current value of each of your sensors, one by one. If the declaration does not match the BE's configuration
+       (a number that is not configured, a different type), the BE sends `error` and closes the connection (close code 1008).
+       - **One connection is one session.** When the connection is lost, the session ends and its devices no longer belong
+         to any session (the parts stay where they are). A second `session` on the same connection is an `error`.
+       - When another connection declares the same device, the old connection receives `session_closed` (`replaced`) and is closed.
+    2. Right after the session starts, send all current values of the outputs (steppers, GPIO outputs). The BE starts the session's
+       devices from their default state (a stepper is not energized, `positive`, `microstep: 1`, step count 0;
+       a GPIO output is not active).
+    3. From then on, send a value as soon as it changes. The BE returns nothing for a message it accepts. For a message it does not
+       accept it returns `error` (the connection continues). Messages are applied in the order they were sent.
+       To know that the BE has accepted them, send `sync`. An `error` for an earlier message arrives before
+       the answer to `sync`.
+    4. Even with nothing else to send, the BE sends `keepalive` every `keepalive_ms`. If nothing arrives for 3 times as long, the FE
+       regards the connection as lost and connects again (from step 1, as a new session).
+       The BE (uvicorn) also sends WebSocket pings, so the FE returns pongs (Zephyr's WebSocket client does not
+       do so by itself).
+    5. When the connection is lost, start again from step 1. What was missed is not sent again: in the new session the current values of the
+       sensors arrive, and the FE sends all current values of the outputs. `edges` of Hall sensors and GPIO inputs count from 0 in each session.
+
+    ## How steppers are handled (BE)
+    | Item | Meaning | In the BE |
+    |---|---|---|
+    | `enabled` | Whether the motor is energized | When false it goes limp (depending on the BE's configuration, it holds its position) |
+    | `direction` | `positive` / `negative` | The direction of the steps (which way the part moves is set in the BE's configuration) |
+    | `microstep` | Divisions of one step | One pulse moves 1/`microstep` step |
+    | `step` | Total of the pulses and the current interval | Moves by the increase of `count`. `interval_ns` interpolates until the next message |
+
+    Pulses while not energized (`enabled: false`) do not move the position, as with most real drivers
+    (the circuit accepts them, but the motor is limp).
+
+    - The BE counts steps from the part's position at the start of the session (as on the real machine, homing determines the position).
+      `count` of the first message is where the counting starts (the motor is not energized yet, so the position does not move).
+    - At the ends of its range of motion the part stops, and the steps beyond are lost (the motor stalls; their number is
+      `lost_steps`, for checking). How many are lost is decided by the exact `count` received from the FE.
+    - A message that changes `enabled`, `direction` or `microstep` while pulses are being sent (`interval_ns` is not 0)
+      must include `step` up to just before the change. Without it, it is an `error`.
+    - A part that a session is responsible for does not accept targets from the BE's API for checking (`/api/joints`).
+      The BE never moves a part by itself.
+    - Which device moves which part, and how, is in the BE's `sim_model.yaml` (`actuator` of each part).
+
+    ## How ESCs and DC motors are handled (BE)
+    - Only the current pulse width matters, so the FE may replace an old value waiting to be sent with a new one.
+    - Without a signal (`pulse_ns` 0, before the first signal of the session, after the session has ended) the motor stops.
+
+    ## How IMUs, optical flow sensors, magnetometers and encoders are handled
+    - The BE measures at `rate_hz` of `sim_model.yaml` (in simulation time) and sends every measurement to the session responsible.
+    - Values are integers (in millionths of the unit; counts for an encoder). `count` is the number of measurements since the session started, and the time between two measurements is
+      the difference of `count` ÷ `rate_hz` (which also shows how many the FE skipped).
+
+    ## How GPIO outputs are handled
+    - The FE sends `gpio_output` when the application changes the value of an output pin (setting the same value sends nothing).
+      In Zephyr, gpio-emul calls a callback when an output pin changes (output-wiring), which is how the FE knows.
+    - `active` is the logical value (the FE converts the polarity, such as `GPIO_ACTIVE_LOW` in the devicetree).
+    - `model: dummy` in the BE only records the value and does not move a part (it can be read with the GET for checking).
+
+    ## How GPIO inputs are handled
+    - The BE sends `gpio_input` (`active`, `edges`) each time the input's value changes. It also sends the current value right
+      after the session starts (as with Hall sensors).
+    - `active` is the logical value. The FE turns it into the pin's level by the polarity in the devicetree (such as `GPIO_ACTIVE_LOW`)
+      and, in Zephyr, sets the input pin of gpio-emul (the application learns of it from an interrupt callback, as on the real machine).
+    - `model: dummy` in the BE ignores the parts' positions and follows what the test API sets.
+    - `model: wired` in the BE follows what it is connected to inside the BE (`switches` in `sim_model.yaml` = switches operated
+      from the browser, `sensors` = sensors that detect items). The FE sees no difference.
+    - If the FE sends `gpio_output` to a GPIO input, it is an `error` (the BE decides the inputs).
+servers:
+  - url: http://192.0.2.254:8000
+    description: The relay inside the renode-sim container (passes to sim-backend:8000, WebSocket included)
+  - url: http://localhost:8000
+    description: For trying it from the host
+
+tags:
+  - name: check
+    description: For checking (not used for the FE's control)
+
+x-websocket:
+  path: /abstract_device/ws
+  description: Messages between the FE and the BE, told apart by `type`
+  frontend-to-backend:
+    session: { $ref: '#/components/schemas/SessionMessage' }
+    stepper: { $ref: '#/components/schemas/StepperMessage' }
+    gpio_output: { $ref: '#/components/schemas/GpioOutputMessage' }
+    pwm: { $ref: '#/components/schemas/PwmMessage' }
+    sync: { $ref: '#/components/schemas/SyncMessage' }
+  backend-to-frontend:
+    session: { $ref: '#/components/schemas/SessionReply' }
+    hall: { $ref: '#/components/schemas/HallMessage' }
+    gpio_input: { $ref: '#/components/schemas/GpioInputMessage' }
+    imu: { $ref: '#/components/schemas/ImuMessage' }
+    optical_flow: { $ref: '#/components/schemas/OpticalFlowMessage' }
+    magnetometer: { $ref: '#/components/schemas/MagnetometerMessage' }
+    encoder: { $ref: '#/components/schemas/EncoderMessage' }
+    pressure: { $ref: '#/components/schemas/PressureMessage' }
+    error: { $ref: '#/components/schemas/ErrorMessage' }
+    session_closed: { $ref: '#/components/schemas/SessionClosedMessage' }
+    keepalive: { $ref: '#/components/schemas/KeepaliveMessage' }
+    sync: { $ref: '#/components/schemas/SyncMessage' }
+  close-codes:
+    1000: The end of the session (after `session_closed`)
+    1008: The first message is not `session`, or the declaration does not match the BE's configuration (after `error`)
+  example: |
+    → {"type":"session","devices":[{"device_id":0,"type":"stepper"},{"device_id":18,"type":"hall"},{"device_id":24,"type":"gpio_output"},{"device_id":28,"type":"gpio_input"}]}
+    ← {"type":"session","session":"7f3c2a91","keepalive_ms":2000}
+    ← {"type":"hall","device_id":18,"active":false,"edges":0}
+    ← {"type":"gpio_input","device_id":28,"active":false,"edges":0}
+    → {"type":"stepper","device_id":0,"enabled":false,"direction":"positive","microstep":1,"step":{"count":0,"interval_ns":0}}
+    → {"type":"gpio_output","device_id":24,"active":false}
+    → {"type":"stepper","device_id":0,"enabled":true,"direction":"positive","microstep":16,"step":{"count":0,"interval_ns":300000}}
+    → {"type":"stepper","device_id":0,"enabled":true,"direction":"positive","microstep":16,"step":{"count":3200,"interval_ns":0}}
+    ← {"type":"hall","device_id":18,"active":true,"edges":1}
+    ← {"type":"gpio_input","device_id":28,"active":true,"edges":1}
+    ← {"type":"keepalive"}
+    ← {"type":"session_closed","reason":"replaced"}
+
+paths:
+  /abstract_device:
+    get:
+      tags: [check]
+      operationId: listDevices
+      summary: List of all devices (for checking)
+      description: The devices in the BE's configuration, the parts they correspond to in the BE, and the sessions responsible for them
+      responses:
+        '200':
+          description: The list of devices
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DeviceInfo' }
+              example:
+                - { device_id: 0, type: stepper, part: feeder_gear, joint: feeder_gear_rotate, session: 7f3c2a91 }
+                - { device_id: 1, type: stepper, part: turntable, joint: turntable_rotate, session: null }
+
+  /abstract_device/{device_id}:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      tags: [check]
+      operationId: getDevice
+      summary: Value and state of one device (for checking)
+      description: |
+        For sensors and GPIO inputs, the current value (in the form of the message; `type` is the type of the device). For steppers, servos and GPIO outputs, the state as seen by the BE,
+        for testing and debugging (it includes values a real machine cannot know, so the FE does not use it for control).
+      responses:
+        '200':
+          description: Value and state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceState' }
+              examples:
+                stepper:
+                  value:
+                    type: stepper
+                    device_id: 0
+                    stepper:
+                      enabled: true
+                      direction: positive
+                      microstep: 16
+                      step: { count: 14400, interval_ns: 0 }
+                    position_steps: 100.0
+                    lost_steps: 0.0
+                    part: feeder_gear
+                    joint: feeder_gear_rotate
+                    joint_value: 3.1416
+                hall:
+                  value: { type: hall, device_id: 18, active: true, edges: 37 }
+                gpio_output:
+                  value: { type: gpio_output, device_id: 24, active: true, changes: 3 }
+                gpio_input:
+                  value: { type: gpio_input, device_id: 28, active: true, edges: 2 }
+        '404':
+          description: The device is not in the BE's configuration
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { detail: "no device 42" }
+
+components:
+  parameters:
+    DeviceId:
+      name: device_id
+      in: path
+      required: true
+      description: Number of the device (counted through the whole machine)
+      schema: { $ref: '#/components/schemas/DeviceId' }
+
+  schemas:
+    DeviceId:
+      description: Number of the device. An integer from 0, unique in the whole machine (assigned in the BE's configuration)
+      type: integer
+      minimum: 0
+
+    DeviceType:
+      type: string
+      description: Type of the device (`pressure` is a proposal). `gpio_input` is a GPIO input, `gpio_output` a GPIO output
+      enum: [stepper, servo, esc, motor, hall, pressure, gpio_input, imu, optical_flow, magnetometer, encoder, gpio_output]
+
+    # ---- FE → BE ----
+
+    SessionMessage:
+      description: The first message of a connection. Declares the devices it is responsible for and starts the session
+      type: object
+      required: [type, devices]
+      additionalProperties: false
+      properties:
+        type: { const: session }
+        devices:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [device_id, type]
+            additionalProperties: false
+            properties:
+              device_id: { $ref: '#/components/schemas/DeviceId' }
+              type: { $ref: '#/components/schemas/DeviceType' }
+
+    StepInput:
+      description: |
+        The step pulses. They cannot be sent one by one, so they are given as a total and the current interval.
+        - `count`: total of the pulses. Increases whatever the direction, and returns to 0 at 2^32.
+          Pulses while not energized count too (the BE does not move the position).
+        - `interval_ns`: interval of the pulses being sent now. 0 means no pulses are being sent.
+        Between messages the BE interpolates with `interval_ns`, and `count` of the next message sets the exact number.
+        When changing the direction or the resolution, include `count` up to just before the change in the same message
+        (so that the BE can divide the counting at the point of the change).
+      type: object
+      required: [count, interval_ns]
+      additionalProperties: false
+      properties:
+        count: { type: integer, minimum: 0, maximum: 4294967295 }
+        interval_ns: { type: integer, minimum: 0, examples: [1000000] }
+
+    StepperMessage:
+      description: |
+        Input to a stepper. An omitted item keeps its previous value (at least one input is needed).
+        Send it as soon as pulses start or stop, or the interval, direction, resolution or energization changes.
+      type: object
+      required: [type, device_id]
+      minProperties: 3
+      additionalProperties: false
+      properties:
+        type: { const: stepper }
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        enabled:
+          description: Whether the motor is energized (Zephyr's `stepper_enable` / `stepper_disable`)
+          type: boolean
+        direction:
+          description: Direction of the steps. Which way the part moves is set in the BE's configuration
+          type: string
+          enum: [positive, negative]
+        microstep:
+          description: Divisions of one step (Zephyr's `stepper_set_micro_step_res`)
+          type: integer
+          enum: [1, 2, 4, 8, 16, 32, 64, 128, 256]
+        step: { $ref: '#/components/schemas/StepInput' }
+
+    GpioOutputMessage:
+      description: Value (logical) of a GPIO output (device type `gpio_output`). Sent when it changes
+      type: object
+      required: [type, device_id, active]
+      additionalProperties: false
+      properties:
+        type: { const: gpio_output }
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        active: { type: boolean }
+
+    PwmMessage:
+      description: |
+        PWM of a servo's signal line (sent only when the value changes). The BE turns the pulse width into an angle (`min_pulse_us` to
+        `max_pulse_us` of `sim_model.yaml` are 0° to `max_angle`; outside, the angle of the nearer end) and moves toward it at
+        the speed `speed_dps`. From the angle to the joint's value: for the joint on the servo's axis (a pinion), the same angle
+        (`angle_at_zero`, `positive`); otherwise proportionally between the angles at the joint's lower and upper limits
+        (`angle_at_lower`, `angle_at_upper`). A servo has an absolute position, so until the first signal of the session
+        the part is held where it is. `pulse_ns` 0 is no signal, and the part is held there (`signal_off: hold`).
+        `pulse_ns` longer than `period_ns` is an `error`.
+        For an ESC, the pulse width is the speed (stop at `min_pulse_us`, `max_rpm` at `max_pulse_us`). 0 stops it.
+        For a DC motor, `min_pulse_us` is full speed in reverse, `max_pulse_us` full speed in the positive direction, and the center stops it. 0 stops it
+      type: object
+      required: [type, device_id, period_ns, pulse_ns]
+      additionalProperties: false
+      properties:
+        type: { const: pwm }
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        period_ns: { type: integer, minimum: 1, examples: [20000000] }
+        pulse_ns: { description: 0 is no signal, type: integer, minimum: 0, examples: [1500000] }
+
+    SyncMessage:
+      description: |
+        FE→BE: asks whether the BE has applied the messages so far. BE→FE: the answer (with the same `ref`).
+        An `error` for an earlier message arrives before the answer
+      type: object
+      required: [type, ref]
+      additionalProperties: false
+      properties:
+        type: { const: sync }
+        ref: { type: [integer, string] }
+
+    # ---- BE → FE ----
+
+    SessionReply:
+      description: Start of the session
+      type: object
+      required: [type, session, keepalive_ms]
+      properties:
+        type: { const: session }
+        session: { description: Identifier of the session (for logs and checking), type: string }
+        keepalive_ms:
+          description: |
+            Interval at which the BE sends `keepalive`. If nothing arrives for 3 times as long, the FE regards the connection as lost and connects again
+          type: integer
+          minimum: 1
+
+    HallMessage:
+      description: Value of a Hall sensor. Sent right after the session starts and each time the output changes (one for each increase of `edges` by 1)
+      type: object
+      required: [type, device_id, active, edges]
+      additionalProperties: false
+      properties:
+        type: { const: hall }
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        active:
+          description: Whether it detects a magnet (the FE decides the electrical polarity of the output)
+          type: boolean
+        edges:
+          description: Total of the output's changes (start and end of a detection) since the session started
+          type: integer
+          minimum: 0
+
+    GpioInputMessage:
+      description: |
+        Value of a GPIO input (device type `gpio_input`). Sent right after the session starts and each time the value changes
+        (one for each increase of `edges` by 1)
+      type: object
+      required: [type, device_id, active, edges]
+      additionalProperties: false
+      properties:
+        type: { const: gpio_input }
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        active:
+          description: Whether the input is active (logical value; the FE decides the pin's electrical polarity)
+          type: boolean
+        edges:
+          description: Total of the value's changes since the session started
+          type: integer
+          minimum: 0
+
+    ImuMessage:
+      description: One measurement of an IMU, in the sensor's frame (x, y, z)
+      type: object
+      required: [type, device_id, count, accel, gyro]
+      additionalProperties: false
+      properties:
+        type: { const: imu }
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        count: { description: Number of measurements since the session started (returns to 0 at 2^31), type: integer, minimum: 0 }
+        accel:
+          description: Specific force (acceleration − gravity) [µm/s²], the average since the previous measurement. 9810000 upward at rest
+          type: array
+          items: { type: integer }
+          minItems: 3
+          maxItems: 3
+        gyro:
+          description: Angular velocity [µrad/s]
+          type: array
+          items: { type: integer }
+          minItems: 3
+          maxItems: 3
+
+    OpticalFlowMessage:
+      description: One measurement of a rangefinder and an optical flow camera, in the sensor's frame (it looks along −z)
+      type: object
+      required: [type, device_id, count, valid, distance, velocity]
+      additionalProperties: false
+      properties:
+        type: { const: optical_flow }
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        count: { description: Number of measurements since the session started (returns to 0 at 2^31), type: integer, minimum: 0 }
+        valid: { description: Whether there is a surface within the measurable distance, type: boolean }
+        distance: { description: 'Distance to the surface [µm]. 0 when `valid` is false', type: integer, minimum: 0 }
+        velocity:
+          description: The x and y components of the sensor's velocity [µm/s]
+          type: array
+          items: { type: integer }
+          minItems: 2
+          maxItems: 2
+
+    MagnetometerMessage:
+      description: One measurement of a magnetometer, in the sensor's frame (x, y, z)
+      type: object
+      required: [type, device_id, count, field]
+      additionalProperties: false
+      properties:
+        type: { const: magnetometer }
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        count: { description: Number of measurements since the session started (returns to 0 at 2^31), type: integer, minimum: 0 }
+        field:
+          description: Magnetic field [µG]
+          type: array
+          items: { type: integer }
+          minItems: 3
+          maxItems: 3
+
+    EncoderMessage:
+      description: One measurement of an encoder
+      type: object
+      required: [type, device_id, count, position]
+      additionalProperties: false
+      properties:
+        type: { const: encoder }
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        count: { description: Number of measurements since the session started (returns to 0 at 2^31), type: integer, minimum: 0 }
+        position:
+          description: |
+            Angle the joint has turned since the first measurement (in counts; one revolution is `counts_per_rev` of `sim_model.yaml`, the direction of counting is `positive`).
+            Wraps around in the range of a signed 32-bit integer
+          type: integer
+
+    PressureMessage:
+      description: Proposal. Value of a pressure sensor. Sent right after the session starts and then by the BE's configuration (a rate, or the size of the change from the last value sent)
+      type: object
+      required: [type, device_id, value]
+      additionalProperties: false
+      properties:
+        type: { const: pressure }
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        value:
+          description: ADC value (its resolution and the conversion from force are set in the BE's configuration)
+          type: integer
+          minimum: 0
+
+    ErrorMessage:
+      description: |
+        A message the BE did not accept. If it is about a device, `device_id` is included.
+        For an error at the start of a session, the BE then closes the connection (1008)
+      type: object
+      required: [type, detail]
+      properties:
+        type: { const: error }
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        detail: { type: string }
+      examples:
+        - { type: error, device_id: 0, detail: "device 0 is a stepper: send stepper, not gpio_output" }
+        - { type: error, detail: "device 3: configured as stepper, declared as hall" }
+
+    SessionClosedMessage:
+      description: The session has ended. The BE closes the connection right after this (1000)
+      type: object
+      required: [type, reason]
+      additionalProperties: false
+      properties:
+        type: { const: session_closed }
+        reason:
+          description: '`replaced` (another connection declared the same device), `shutdown` (the BE is ending)'
+          type: string
+          enum: [replaced, shutdown]
+
+    KeepaliveMessage:
+      description: Sent every `keepalive_ms` when there is nothing else to send
+      type: object
+      required: [type]
+      additionalProperties: false
+      properties:
+        type: { const: keepalive }
+
+    # ---- GET for checking ----
+
+    DeviceInfo:
+      type: object
+      required: [device_id, type, part, joint, session]
+      properties:
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        type: { $ref: '#/components/schemas/DeviceType' }
+        part:
+          description: The part moved in the BE (stepper, servo), the part a sensor belongs to, or the part an output acts on (GPIO output)
+          type: string
+        joint: { description: The part's joint (URDF). null for sensors and GPIO outputs, type: [string, 'null'] }
+        session:
+          description: The session responsible for it (null if none)
+          type: [string, 'null']
+
+    StepperState:
+      type: object
+      required: [type, device_id, stepper, position_steps, lost_steps, part, joint, joint_value]
+      properties:
+        type: { const: stepper }
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        stepper:
+          description: The current input (defaults for items not received)
+          type: object
+          properties:
+            enabled: { type: boolean }
+            direction: { type: string, enum: [positive, negative] }
+            microstep: { type: integer }
+            step: { $ref: '#/components/schemas/StepInput' }
+        position_steps:
+          description: Distance moved since the session started, as counted by the BE (in full steps, signed; without what was lost at the ends)
+          type: number
+        lost_steps:
+          description: Total of the steps lost at the ends of the range of motion (in full steps)
+          type: number
+          minimum: 0
+        part: { description: The part moved in the BE, type: string }
+        joint: { description: The part's joint (URDF), type: string }
+        joint_value:
+          description: Value of the part's joint (m or rad). A real machine cannot know it
+          type: number
+
+    ServoState:
+      type: object
+      required: [type, device_id, pwm, target_angle, angle, part, joint, joint_value]
+      properties:
+        type: { const: servo }
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        pwm:
+          description: The current signal (0 if none received)
+          type: object
+          properties:
+            period_ns: { type: integer }
+            pulse_ns: { type: integer }
+        target_angle: { description: Angle of the signal (°). null without a signal, type: [number, 'null'] }
+        angle: { description: The servo's current angle (°). null if not read from the part yet, type: [number, 'null'] }
+        part: { description: The part moved in the BE, type: string }
+        joint: { description: The part's joint (URDF), type: string }
+        joint_value: { description: Value of the part's joint (m or rad), type: [number, 'null'] }
+
+    EscState:
+      type: object
+      required: [type, device_id, pwm, throttle, rpm, part, joint, joint_value]
+      properties:
+        type: { const: esc }
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        pwm:
+          description: The current signal (0 if none received)
+          type: object
+          properties:
+            period_ns: { type: integer }
+            pulse_ns: { type: integer }
+        throttle: { description: The speed the signal asks for as a fraction (0 to 1), type: number }
+        rpm: { description: 'Current speed, positive in the positive direction of the joint', type: number }
+        part: { description: The part moved in the BE, type: string }
+        joint: { description: The part's joint (URDF), type: string }
+        joint_value: { description: Value of the part's joint (rad), type: [number, 'null'] }
+
+    MotorState:
+      type: object
+      required: [type, device_id, pwm, throttle, target_rpm, part, joint, joint_value]
+      properties:
+        type: { const: motor }
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        pwm:
+          description: The current signal (0 if none received)
+          type: object
+          properties:
+            period_ns: { type: integer }
+            pulse_ns: { type: integer }
+        throttle: { description: The speed the signal asks for as a fraction (-1 to 1), type: number }
+        target_rpm: { description: 'The speed the signal asks for, positive in the positive direction of the joint. The actual speed depends on the load', type: number }
+        part: { description: The part moved in the BE, type: string }
+        joint: { description: The part's joint (URDF), type: string }
+        joint_value: { description: Value of the part's joint (rad), type: [number, 'null'] }
+
+    ImuState:
+      description: The last measurement of an IMU (as `ImuMessage`; no value before the first measurement)
+      allOf: [{ $ref: '#/components/schemas/ImuMessage' }]
+
+    OpticalFlowState:
+      description: The last measurement of an optical flow sensor (as `OpticalFlowMessage`; no value before the first measurement)
+      allOf: [{ $ref: '#/components/schemas/OpticalFlowMessage' }]
+
+    MagnetometerState:
+      description: The last measurement of a magnetometer (as `MagnetometerMessage`; no value before the first measurement)
+      allOf: [{ $ref: '#/components/schemas/MagnetometerMessage' }]
+
+    EncoderState:
+      description: The last measurement of an encoder (as `EncoderMessage`; no value before the first measurement)
+      allOf: [{ $ref: '#/components/schemas/EncoderMessage' }]
+
+    HallState:
+      description: Current value of a Hall sensor (as `HallMessage`)
+      allOf: [{ $ref: '#/components/schemas/HallMessage' }]
+
+    GpioOutputState:
+      type: object
+      required: [type, device_id, active, changes]
+      properties:
+        type: { const: gpio_output }
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        active: { type: boolean }
+        changes: { description: Number of changes of the value since the session started, type: integer, minimum: 0 }
+
+    GpioInputState:
+      description: Current value of a GPIO input (as `GpioInputMessage`; `type` is the type of the device)
+      type: object
+      required: [type, device_id, active, edges]
+      properties:
+        type: { const: gpio_input }
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        active: { type: boolean }
+        edges: { type: integer, minimum: 0 }
+
+    DeviceState:
+      oneOf:
+        - $ref: '#/components/schemas/StepperState'
+        - $ref: '#/components/schemas/ServoState'
+        - $ref: '#/components/schemas/EscState'
+        - $ref: '#/components/schemas/MotorState'
+        - $ref: '#/components/schemas/ImuState'
+        - $ref: '#/components/schemas/OpticalFlowState'
+        - $ref: '#/components/schemas/MagnetometerState'
+        - $ref: '#/components/schemas/EncoderState'
+        - $ref: '#/components/schemas/HallState'
+        - $ref: '#/components/schemas/GpioOutputState'
+        - $ref: '#/components/schemas/GpioInputState'
+      discriminator:
+        propertyName: type
+        mapping:
+          stepper: '#/components/schemas/StepperState'
+          servo: '#/components/schemas/ServoState'
+          esc: '#/components/schemas/EscState'
+          motor: '#/components/schemas/MotorState'
+          imu: '#/components/schemas/ImuState'
+          optical_flow: '#/components/schemas/OpticalFlowState'
+          magnetometer: '#/components/schemas/MagnetometerState'
+          encoder: '#/components/schemas/EncoderState'
+          hall: '#/components/schemas/HallState'
+          gpio_output: '#/components/schemas/GpioOutputState'
+          gpio_input: '#/components/schemas/GpioInputState'
+
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail: { type: string }

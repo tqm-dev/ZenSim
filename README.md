@@ -1,0 +1,113 @@
+# ZenSim
+
+ZenSim (**Z**ephyr **E**mbedded **N**ode **Sim**ulator) runs Zephyr RTOS on multiple Renode nodes, without the real hardware.  
+The 3D models are created with 3D CAD software such as [SolidCraft](https://solidcraft.io/).
+
+> [!NOTE]
+> ZenSim is still under development, and we are looking for contributors. Issues and pull requests are welcome.
+
+## Sample projects
+
+<table>
+  <tr>
+    <th>Design (<a href="https://solidcraft.io/">SolidCraft</a>)</th>
+    <th>Simulation (ZenSim)</th>
+  </tr>
+  <tr>
+    <td colspan="2"><b><a href="samples/pinball/README.md">Pinball</a></b>: The flippers go up while their buttons are pressed, and the bumpers score points.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/solidcraft_pinball.png" alt="The pinball design in SolidCraft"></td>
+    <td width="50%"><img src="docs/images/zensim_pinball.gif" alt="The pinball sample running in ZenSim"></td>
+  </tr>
+  <tr>
+    <td colspan="2"><b><a href="samples/drone/README.md">Drone</a></b>: Takes off, flies around and turns under <a href="https://github.com/CogniPilot/cerebri">CogniPilot Cerebri</a>'s flight control (played at 1.5× speed).</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/solidcraft_drone.png" alt="The drone design in SolidCraft"></td>
+    <td width="50%"><img src="docs/images/zensim_drone.gif" alt="The drone sample running in ZenSim"></td>
+  </tr>
+  <tr>
+    <td colspan="2"><b><a href="samples/rover/README.md">Rover</a></b>: Follows the figure-eight course by itself, then is driven by hand, under <a href="https://github.com/CogniPilot/cerebri">CogniPilot Cerebri</a>'s vehicle control (played at 1.5× speed).</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/solidcraft_rover.png" alt="The rover design in SolidCraft"></td>
+    <td width="50%"><img src="docs/images/zensim_rover.gif" alt="The rover sample running in ZenSim"></td>
+  </tr>
+</table>
+
+| `Samples` | Contents | Nodes | Details |
+|---|---|---|---|
+| `pinball` (default) | A simple pinball machine (switches in the browser and contact sensors on the bumpers → GPIO inputs → servo flippers and score) | 1 | [README](samples/pinball/README.md) |
+| `drone` | A quadrotor drone ([CogniPilot](https://cognipilot.com/) Cerebri, open-source flight control for Zephyr: IMU, magnetometer and optical flow → flight control → ESCs). Uses submodules | 1 | [README](samples/drone/README.md) |
+| `rover` | A four-wheeled vehicle ([CogniPilot](https://cognipilot.com/) Cerebri for UGVs: IMU and wheel encoder → manual driving and an automatic figure-eight course → steering servo and DC motor). Uses submodules | 1 | [README](samples/rover/README.md) |
+
+## Architecture
+
+The application layer (App) and the common API layer (API) are the same code on the real device and in the simulator. The two differ from the device drivers down.
+
+<p align="center">
+  <img src="docs/zensim_architecture_overview.svg" alt="Architecture overview: below the shared App and API, the real device is on the left and the simulator on the right. The real device is Zephyr on MCU ×N (device drivers) and the parts. The simulator has three blocks side by side: Zephyr on Renode ×N (Cortex-M33, with sim_frontend and the fake drivers), the Backend (sim_backend, MuJoCo physics, URDF+STL 3D model) and the Frontend (Node.js). sim_frontend (WS client) and sim_backend (FastAPI) are connected by a WebSocket, and the Backend's simulation time advances Renode's virtual time (Clock). sim_backend and the browser are connected by HTTP / WebSocket, and the 3D model is exported from Solid Craft. The same 3D model is 3D-printed to build the real machine">
+</p>
+
+- Real device: device drivers (step-dir, PWM, sensors, ...) operate the real parts (motors, servos, sensors). The project decides the type and number of boards.
+- Simulator: Zephyr runs on Renode's Cortex-M33 (mps2-an521); the project decides the number of nodes. Fake drivers sit below the API, and `sim_frontend` sends their values to the Backend (`sim_backend`, FastAPI) over a WebSocket. The Backend moves the parts with a physics engine (MuJoCo) and the 3D model (URDF+STL). Zephyr's time follows the Backend's simulation time: for each physics step, Renode's External Control API advances the virtual time by the same amount. The 3D models are exported from SolidCraft.
+- The browser (WebGL) gets the viewer from the Frontend (Node.js) and talks to the Backend over HTTP / WebSocket.
+
+| Path | Contents |
+|---|---|
+| `sim_frontend/` | The Sim Frontend library (a Zephyr module): hooks into the fake drivers, and the WebSocket to the Backend |
+| `sim_frontend/renode-sim-builder/`, `renode-sim/` | The container that builds the Zephyr application, and the one that runs it on Renode |
+| `sim_frontend/renode/` | The Renode board definition and the scripts that start the nodes |
+| `sim_backend/` | The Backend (FastAPI, physics): `physics/` (physics), `device_emulation/` (device emulation, with the interface specification `sim_frontend_api.yaml`), and at the top level what both of them use |
+| `sim_viewer/` | The viewer (Node.js + React Three Fiber) |
+| `modules/` | External Zephyr modules used by the samples (git submodules), and the code that loads them |
+| `docs/` | The architecture diagram and [how to write `sim_model.yaml`](docs/sim_model.md) |
+| `samples/` | The sample projects. Each has `machine/` (the machine folder: `sim_model.yaml`, the SolidCraft design and the URDF), `app/` (the Zephyr application) and `VERSION` (the version of the whole project: the 3D models and settings as well as the application). They are listed under "Sample projects" above |
+
+Nothing specific to one device goes into the Backend, the viewer or `sim_frontend`: it belongs in the machine folder (`MACHINE_DIR`) and the Zephyr application (`APP_DIR`).
+
+## Getting started
+
+All services are in `docker-compose.yaml`.
+
+```bash
+# Only the first time, for projects that use external modules (see the table above)
+$ git submodule update --init
+
+# Build the application, then start → http://localhost:3000/ (API: http://localhost:8000/docs)
+$ docker compose --profile build up
+
+# Start without building the application (when it is already built)
+$ docker compose up
+
+# Build only
+$ docker compose run --rm renode-sim-builder
+
+# Apply changes to the code, sim_model.yaml or the URDF
+$ docker compose restart sim-backend
+
+# Choose a sample (a folder of samples/). Use the same PROJECT with the other commands too
+$ PROJECT=<project-name> docker compose --profile build up
+
+# Choose an external project (for example, another repository) by its path
+$ PROJECT_DIR=../<folder> docker compose --profile build up
+```
+
+## External projects
+
+For a project outside `samples/`, give the path of its folder in `PROJECT_DIR` (a relative path starts at the root of this repository). The folder holds the same things as those in `samples/`: `machine/` (`sim_model.yaml` and so on) and `app/` (the Zephyr application, whose `scripts/run_nodes.sh` starts the nodes), and optionally `VERSION` (the version of the whole project, in the format of Zephyr's VERSION file).
+
+To avoid typing it every time, write it in `.env` at the root of this repository (git ignores that file):
+
+```bash
+echo 'PROJECT_DIR=../<folder>' > .env
+```
+
+`PROJECT_DIR` takes precedence over `PROJECT`. To choose the machine and the application separately, use `MACHINE_DIR` and `APP_DIR`, which take precedence over both.
+
+## License
+
+Copyright (C) 2026 Takuma Hayashi
+
+ZenSim and its sample projects, their 3D models included, are licensed under the GNU Affero General Public License, version 3 or (at your option) any later version (`AGPL-3.0-or-later`): see [LICENSE](LICENSE). The git submodules in `modules/`, and the parts marked in the files themselves, are under their own licenses.

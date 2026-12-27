@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!-- Exported by SolidCraft; units: m, kg, rad -->
+<robot name="ball">
+  <link name="base_link">
+  </link>
+  <link name="ball">
+    <inertial>
+      <origin xyz="2.513030859427965e-19 0 -6.007934149332543e-19" rpy="0 0 0"/>
+      <mass value="0.008975404547599895"/>
+      <inertia ixx="5.169833019417541e-7" ixy="0" ixz="-2.1631925987065184e-23" iyy="5.16983301941754e-7" iyz="9.755131908775395e-25" izz="5.16983301941754e-7"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="ball-ball.stl"/></geometry>
+      <material name="ball_color"><color rgba="0.9490196108818054 0.6941176652908325 0.20392157137393951 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="ball-ball.stl"/></geometry>
+    </collision>
+  </link>
+  <joint name="ball_fixed" type="fixed">
+    <parent link="base_link"/>
+    <child link="ball"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+</robot>

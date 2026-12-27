@@ -1,0 +1,286 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Takuma Hayashi
+ *
+ * This file is part of ZenSim.
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+ * General Public License as published by the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+ * implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License along with this program. If not, see
+ * <https://www.gnu.org/licenses/>.
+ */
+
+/* The node on Renode's mps2-an521: the ESCs are on the fake PWM, the buttons on the emulated GPIO, and
+ * the sensors are simulated ones, all linked to the backend */
+
+#include <renode_mps2_an521.dtsi>
+#include <zephyr/dt-bindings/gpio/gpio.h>
+#include <zephyr/dt-bindings/pwm/pwm.h>
+/* Generated from the machine (scripts/gen_drone.py) */
+#include <drone.h>
+
+/* The ESCs take a pulse every 2.5 ms */
+#define ESC_PERIOD PWM_USEC(2500)
+
+/* Cerebri's output n (its order: front right, rear left, front left, rear right) on an ESC: the motor's speed
+ * (rad/s) as a pulse width (ns). Armed, the propellers turn at a twentieth of the full speed at the least
+ */
+#define ACTUATOR(n, esc)                                                                           \
+	pwms = <&fake_pwm esc ESC_PERIOD>;                                                         \
+	input-type = "velocity";                                                                   \
+	input-index = <n>;                                                                         \
+	use-nano-seconds;                                                                          \
+	disarmed = <ESC_##esc##_MIN_PULSE_NS>;                                                     \
+	center = <ESC_##esc##_MIN_PULSE_NS>;                                                       \
+	scale = <(ESC_##esc##_MAX_PULSE_NS - ESC_##esc##_MIN_PULSE_NS)>;                           \
+	scale-div = <ESC_##esc##_MAX_SPEED>;                                                       \
+	min = <(ESC_##esc##_MIN_PULSE_NS +                                                         \
+		(ESC_##esc##_MAX_PULSE_NS - ESC_##esc##_MIN_PULSE_NS) / 20)>;                      \
+	max = <ESC_##esc##_MAX_PULSE_NS>
+
+/ {
+	/* Cerebri finds its devices by these */
+	aliases {
+		accel0 = &imu;
+		gyro0 = &imu;
+		rc = &pilot;
+	};
+
+	fake_pwm: fake-pwm {
+		compatible = "zephyr,fake-pwm";
+		#pwm-cells = <2>;
+		/* 0.1 us: a ten thousandth of the throttle */
+		frequency = <10000000>;
+	};
+
+	sim_gpio: sim-gpio {
+		compatible = "zephyr,gpio-emul";
+		rising-edge;
+		falling-edge;
+		high-level;
+		low-level;
+		gpio-controller;
+		#gpio-cells = <2>;
+		ngpios = <10>;
+	};
+
+	imu: imu {
+		compatible = "zen,sim-imu";
+		sampling-frequency = <500>;
+	};
+
+	mag: magnetometer {
+		compatible = "zen,sim-magnetometer";
+	};
+
+	flow: optical-flow {
+		compatible = "zen,sim-optical-flow";
+	};
+
+	/* Front right */
+	esc0: esc-0 {
+		compatible = "zen,esc";
+		pwms = <&fake_pwm 0 ESC_PERIOD>;
+	};
+
+	/* Rear right */
+	esc1: esc-1 {
+		compatible = "zen,esc";
+		pwms = <&fake_pwm 1 ESC_PERIOD>;
+	};
+
+	/* Rear left */
+	esc2: esc-2 {
+		compatible = "zen,esc";
+		pwms = <&fake_pwm 2 ESC_PERIOD>;
+	};
+
+	/* Front left */
+	esc3: esc-3 {
+		compatible = "zen,esc";
+		pwms = <&fake_pwm 3 ESC_PERIOD>;
+	};
+
+	actuators {
+		compatible = "cerebri,pwm-actuators";
+
+		motor-0 {
+			ACTUATOR(0, 0);
+		};
+
+		motor-1 {
+			ACTUATOR(1, 2);
+		};
+
+		motor-2 {
+			ACTUATOR(2, 3);
+		};
+
+		motor-3 {
+			ACTUATOR(3, 1);
+		};
+	};
+
+	button_takeoff: button-takeoff {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 0 GPIO_ACTIVE_HIGH>;
+	};
+
+	button_land: button-land {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 1 GPIO_ACTIVE_HIGH>;
+	};
+
+	button_forward: button-forward {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 2 GPIO_ACTIVE_HIGH>;
+	};
+
+	button_back: button-back {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 3 GPIO_ACTIVE_HIGH>;
+	};
+
+	button_left: button-left {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 4 GPIO_ACTIVE_HIGH>;
+	};
+
+	button_right: button-right {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 5 GPIO_ACTIVE_HIGH>;
+	};
+
+	button_turn_left: button-turn-left {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 6 GPIO_ACTIVE_HIGH>;
+	};
+
+	button_turn_right: button-turn-right {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 7 GPIO_ACTIVE_HIGH>;
+	};
+
+	button_up: button-up {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 8 GPIO_ACTIVE_HIGH>;
+	};
+
+	button_down: button-down {
+		compatible = "zen,gpio-input";
+		gpios = <&sim_gpio 9 GPIO_ACTIVE_HIGH>;
+	};
+
+	position-sensors {
+		compatible = "zen,position-sensors";
+		flow = <&flow>;
+		magnetometer = <&mag>;
+	};
+
+	pilot: pilot {
+		compatible = "zen,pilot";
+		buttons = <&button_takeoff &button_land &button_forward &button_back
+			   &button_left &button_right &button_turn_left &button_turn_right
+			   &button_up &button_down>;
+		takeoff-height-mm = <1000>;
+		max-height-mm = <5000>;
+		speed-mm-s = <1000>;
+		climb-mm-s = <600>;
+		turn-mrad-s = <1000>;
+	};
+
+	sim-backend {
+		compatible = "zen,sim-backend";
+
+		esc-0 {
+			device = <&esc0>;
+			device-ids = <0>;
+		};
+
+		esc-1 {
+			device = <&esc1>;
+			device-ids = <1>;
+		};
+
+		esc-2 {
+			device = <&esc2>;
+			device-ids = <2>;
+		};
+
+		esc-3 {
+			device = <&esc3>;
+			device-ids = <3>;
+		};
+
+		imu {
+			device = <&imu>;
+			device-ids = <4>;
+		};
+
+		optical-flow {
+			device = <&flow>;
+			device-ids = <5>;
+		};
+
+		magnetometer {
+			device = <&mag>;
+			device-ids = <6>;
+		};
+
+		button-takeoff {
+			device = <&button_takeoff>;
+			device-ids = <10>;
+		};
+
+		button-land {
+			device = <&button_land>;
+			device-ids = <11>;
+		};
+
+		button-forward {
+			device = <&button_forward>;
+			device-ids = <12>;
+		};
+
+		button-back {
+			device = <&button_back>;
+			device-ids = <13>;
+		};
+
+		button-left {
+			device = <&button_left>;
+			device-ids = <14>;
+		};
+
+		button-right {
+			device = <&button_right>;
+			device-ids = <15>;
+		};
+
+		button-turn-left {
+			device = <&button_turn_left>;
+			device-ids = <16>;
+		};
+
+		button-turn-right {
+			device = <&button_turn_right>;
+			device-ids = <17>;
+		};
+
+		button-up {
+			device = <&button_up>;
+			device-ids = <18>;
+		};
+
+		button-down {
+			device = <&button_down>;
+			device-ids = <19>;
+		};
+	};
+};

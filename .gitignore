@@ -1,0 +1,8 @@
+.~*.solidcraft.lock
+*.bak
+__pycache__
+docker-compose.override.yaml
+.env
+
+# Kept locally
+/CLAUDE.md

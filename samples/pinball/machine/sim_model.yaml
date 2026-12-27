@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Takuma Hayashi
+#
+# This file is part of ZenSim.
+#
+# This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+# General Public License as published by the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+# implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+# License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License along with this program. If not, see
+# <https://www.gnu.org/licenses/>.
+
+# A simple pinball machine. Do not repeat here what is in the URDF (shapes, masses, joint ranges).
+# The keys are described in docs/sim_model.md.
+
+model:
+  urdf: urdf/pinball/pinball.urdf
+
+world:
+  device_motion: simulated
+  mujoco:
+    # The default is 0.002 s. This is 1/6 of the time constant of solref. If it is too coarse, bounces
+    # accelerate the ball (a restitution of up to 1.7 in a test with 2 ms and a time constant of 5 ms)
+    timestep: 0.0005
+    # The default is [0.02, 1] (time constant in s, damping ratio). Time constant 0.003: closer to the
+    # stiffness of a steel ball (penetrates 0.36 mm when it hits at 1 m/s). Damping ratio 0.17: gives a
+    # restitution of about 0.6 (typical of a steel ball on wood, not measured on PLA)
+    solref: [0.003, 0.17]
+
+devices:
+  servo:                      # like an SG90
+    type: servo
+    min_pulse_us: 500
+    max_pulse_us: 2500
+    max_angle: 180
+    speed_dps: 600
+    signal_off: hold
+    model: ideal
+
+# The devices' ids are the numbers in device-ids of app/boards/mps2_an521_cpu0.overlay.
+# Joint value 0 is the lowered position, and positive hits upward. The left and right servos are mirrored, so
+# their positive is opposite
+parts:
+  defaults:
+    friction: 0.2             # provisional: an estimate for smooth PLA on PLA (not measured)
+  flipper_left:
+    actuator: {device: servo, id: 0, angle_at_zero: 60, positive: increase}
+    sensors:
+      - {id: 2, type: gpio_input, model: wired}
+  flipper_right:
+    actuator: {device: servo, id: 1, angle_at_zero: 120, positive: decrease}
+    sensors:
+      - {id: 3, type: gpio_input, model: wired}
+  # The rings around the bumpers. hull fills their holes, but the bumpers are inside, so hits are the same
+  bumper_top_sensor:
+    collision: hull
+    sensors:
+      - {id: 4, type: gpio_input, model: wired}
+  bumper_left_sensor:
+    collision: hull
+    sensors:
+      - {id: 5, type: gpio_input, model: wired}
+  bumper_right_sensor:
+    collision: hull
+    sensors:
+      - {id: 6, type: gpio_input, model: wired}
+
+# gpio is the connected GPIO input (an id of sensors under parts)
+switches:
+  left: {label: Left flipper, key: ArrowLeft, gpio: 2}
+  right: {label: Right flipper, key: ArrowRight, gpio: 3}
+
+sensors:
+  bumper_top:
+    part: bumper_top_sensor
+    type: contact
+    detects: [ball]
+    min_force: 0.2
+    hold_ms: 20               # the application does not miss short hits, and chatter counts as one
+    gpio: 4
+  bumper_left:
+    part: bumper_left_sensor
+    type: contact
+    detects: [ball]
+    min_force: 0.2
+    hold_ms: 20
+    gpio: 5
+  bumper_right:
+    part: bumper_right_sensor
+    type: contact
+    detects: [ball]
+    min_force: 0.2
+    hold_ms: 20
+    gpio: 6
+
+items:
+  defaults:
+    friction: 0.2             # as in parts.defaults
+  ball:
+    label: Ball
+    urdf: urdf/ball/ball.urdf
+    max: 3
+    collision: sphere
+    remove_below: 0.0
+    drop:
+      center: [-0.035, 0.280, 0.114] # far end of the board (not right above the center bumper)
+      grid: [1, 1]
+      gap: 0.004
+      face: up

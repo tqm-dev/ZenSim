@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Takuma Hayashi
+#
+# This file is part of ZenSim.
+#
+# This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+# General Public License as published by the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+# implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+# License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License along with this program. If not, see
+# <https://www.gnu.org/licenses/>.
+
+description: |
+  The driver, in place of a radio receiver (Cerebri's alias rc): moves the sticks and switches as the buttons
+  say, and gives Cerebri the course of its automatic mode
+
+compatible: "zen,driver"
+
+properties:
+  buttons:
+    type: phandles
+    required: true
+    description: |
+      zen,gpio-input nodes: forward, back, left, right (active while held), run the course, stop
+  speed-mm-s:
+    type: int
+    required: true
+    description: Speed while a button is held
+  steer-mrad:
+    type: int
+    required: true
+    description: Angle of the front wheels while a button is held
+  course-radius-mm:
+    type: int
+    required: true
+    description: |
+      Radius of the two circles of the course, a figure of eight: from its crossing ahead for a radius, round to
+      the left (270 degrees), across the crossing, round to the right, and back to the crossing
+  course-speed-mm-s:
+    type: int
+    required: true
+    description: Speed on the course

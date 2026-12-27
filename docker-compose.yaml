@@ -1,0 +1,164 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Takuma Hayashi
+#
+# This file is part of ZenSim.
+#
+# This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+# General Public License as published by the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+# implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+# License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License along with this program. If not, see
+# <https://www.gnu.org/licenses/>.
+
+name: zensim
+
+# The project to run (its machine/ and app/): PROJECT, a folder of samples/ (the default is pinball), or
+# PROJECT_DIR, the path of a folder anywhere (a repository of its own), which goes before PROJECT:
+# PROJECT_DIR=../<folder> docker compose ... (a relative path is from this file's folder)
+
+# The machine to simulate: a folder with its sim_model.yaml (its URDF, the parts' and devices'
+# settings, the items): the project's, or MACHINE_DIR. The firmware's ranges are made from it too
+# (the application's build: SIM_MODEL).
+x-machine: &machine ${MACHINE_DIR:-${PROJECT_DIR:-./samples/${PROJECT:-pinball}}/machine}
+
+# The Zephyr application of that machine: the project's, or APP_DIR. In the containers it is always
+# /zen_zephyr, whatever its name. It must build with west into build-docker (the builder's command) and have
+# scripts/run_nodes.sh, which starts its nodes (how many is the application's)
+x-app: &app ${APP_DIR:-${PROJECT_DIR:-./samples/${PROJECT:-pinball}}/app}
+# The folder above it, the project's, for its VERSION
+x-app-project: &app-project ${APP_DIR:-${PROJECT_DIR:-./samples/${PROJECT:-pinball}}/app}/..
+
+# A project that does not exist (a misspelt PROJECT or PROJECT_DIR) is an error, not a new empty folder
+x-existing: &existing
+  create_host_path: false
+
+x-args: &args
+  HOST_UID: ${HOST_UID:-1000}
+  HOST_GID: ${HOST_GID:-1000}
+
+services:
+  # Builds the application (APP_DIR) for mps2/an521/cpu0 (Cortex-M33 on Renode). Only with its profile:
+  # docker compose --profile build ...
+  renode-sim-builder:
+    profiles: [build]
+    build:
+      context: ./sim_frontend/renode-sim-builder
+      args: *args
+    environment:
+      # The application's build makes the ranges of the steppers and servos from the machine
+      SIM_MODEL: /machine/sim_model.yaml
+      # The project's version (when it has the file)
+      PROJECT_VERSION_FILE: /project/VERSION
+    volumes:
+      - type: bind
+        source: *app
+        target: /zen_zephyr
+        bind: *existing
+      - type: bind
+        source: *app-project
+        target: /project
+        bind: *existing
+        read_only: true
+      # The library that links the nodes to the backend (a Zephyr module of the application)
+      - ./sim_frontend:/sim_frontend:ro
+      # Zephyr modules of other projects (git submodules), for the applications that use them
+      - ./modules:/modules:ro
+      # The backend's code reads the machine (for the ranges)
+      - ./sim_backend:/sim_backend:ro
+      - type: bind
+        source: *machine
+        target: /machine
+        bind: *existing
+        read_only: true
+
+  # The application's nodes in one Renode, each a mps2-an521 (Cortex-M33) running its build-docker/zephyr/zephyr.elf
+  renode-sim:
+    build:
+      context: ./sim_frontend/renode-sim
+      args: *args
+    init: true
+    # The nodes are on Renode's switch. The container is only on sim-link, to reach sim-backend through
+    # the proxy of run_nodes.sh, and for sim-backend to run the nodes' time: not reachable from the host
+    networks: [sim-link]
+    environment:
+      BACKEND: sim-backend:8000
+      # As in RENODE_CLOCK of sim-backend
+      CLOCK_PORT: 3456
+    devices:
+      - /dev/net/tun
+    cap_drop: [ALL]
+    # Make the TAP port, then switch to the user of the nodes and stop them
+    cap_add: [NET_ADMIN, SETUID, SETGID, SETPCAP, KILL]
+    depends_on:
+      # Builds first only when the profile build is on; otherwise runs what the application's
+      # build-docker has
+      renode-sim-builder:
+        condition: service_completed_successfully
+        required: false
+      # The nodes try again until the backend answers
+      sim-backend:
+        condition: service_started
+    volumes:
+      - type: bind
+        source: *app
+        target: /zen_zephyr
+        bind: *existing
+        read_only: true
+      # Renode's description of the board, and run_nodes.sh
+      - ./sim_frontend:/sim_frontend:ro
+
+  # FastAPI: serves the scene and the motion of its moving parts (API docs: http://localhost:8000/docs)
+  sim-backend:
+    build: ./sim_backend
+    init: true
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      # The machine: its URDF (expanded at start as model.expand says), how the physics treats
+      # each part, the devices (abstract_device) that move them, the items
+      SIM_MODEL: /machine/sim_model.yaml
+      # The convex pieces of the collision meshes (sim_model.yaml concavity), kept between starts
+      MESH_CACHE: /mesh_cache
+      # numba's compiled code (magnets.py), kept between starts (the container's root is read-only)
+      NUMBA_CACHE_DIR: /mesh_cache/numba
+      # The nodes' time: Renode runs them for the length of each physics step (renode_clock.py)
+      RENODE_CLOCK: renode-sim:3456
+    ports:
+      - "127.0.0.1:${SIM_PORT:-8000}:8000"
+    networks: [default, sim-link]
+    read_only: true
+    cap_drop: [ALL]
+    volumes:
+      - ./sim_backend:/app:ro
+      - type: bind
+        source: *machine
+        target: /machine
+        bind: *existing
+        read_only: true
+      - ./sim_backend/mesh_cache:/mesh_cache
+
+  # Node.js (nvm) + React: serves the viewer and passes /api and /mesh on to sim-backend: http://localhost:3000/
+  sim-viewer:
+    build:
+      context: ./sim_viewer
+      args:
+        NODE_VERSION: ${NODE_VERSION:-node}
+    init: true
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      BACKEND_URL: http://sim-backend:8000
+    ports:
+      - "127.0.0.1:${VIEWER_PORT:-3000}:3000"
+    read_only: true
+    cap_drop: [ALL]
+    depends_on:
+      - sim-backend
+
+networks:
+  default:
+  # Between renode-sim and sim-backend only: no way out
+  sim-link:
+    internal: true
