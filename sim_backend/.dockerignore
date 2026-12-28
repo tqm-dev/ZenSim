@@ -1,2 +1,5 @@
 *
 !requirements.txt
+!physics
+physics/*
+!physics/magnets_plugin

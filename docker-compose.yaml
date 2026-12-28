@@ -122,8 +122,6 @@ services:
       SIM_MODEL: /machine/sim_model.yaml
       # The convex pieces of the collision meshes (sim_model.yaml concavity), kept between starts
       MESH_CACHE: /mesh_cache
-      # numba's compiled code (magnets.py), kept between starts (the container's root is read-only)
-      NUMBA_CACHE_DIR: /mesh_cache/numba
       # The nodes' time: Renode runs them for the length of each physics step (renode_clock.py)
       RENODE_CLOCK: renode-sim:3456
     ports:

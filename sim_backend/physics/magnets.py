@@ -14,25 +14,14 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-"""The magnets (sim_model.yaml `magnets`, and the `magnet` of a kind of items): the force and
-torque that the machine's magnets and the items' own magnets put on the items.
+"""The magnets (sim_model.yaml `magnets`, and the `magnet` of a kind of items), for the MuJoCo plugin
+that works out the force and torque they put on the items (magnets_plugin/magnets.cc: the charge
+model, and what its settings mean).
 
-Charge model: a magnet is a cylinder magnetised along its axis, or a rectangular block magnetised
-along one of its edges; each end face carries the magnetic charge Br x face area / mu0 (N face +,
-S face -). A cylinder's is sampled at the face's centre (1/3 of it) and on a ring of `ring` points
-at 0.7 x the radius (2/3 shared among them), or with `rings` of 2 or more spread evenly over the
-face (close to it the first gives far too much force); a block's at the middles of `grid` x `grid`
-equal cells of the face. Two charges
-push apart (like) or pull together (unlike) with mu0 q1 q2 / (4 pi r^2), the distance
-softened by `softening` (r^2 + softening) so that points that come close stay finite. The
-force on an item is the sum over its magnet's points; the torque is about the item's centre
-of mass. One pair (an item and a machine magnet, or two items) pulls or pushes at most
-`max_force` x the item's weight (of the lighter of two items: the reference's numerical guard,
-as the contacts are a little soft; `max_force` none: no limit). The machine's magnets act on the items within their
-`range` (from the magnet's centre to the centre of the item's magnet, which need not be at the
-item's origin); two items act on each other while their magnets' centres are within the larger
-`range` of their two kinds. The items'
-push back on the machine is not computed (its parts are kinematic). Items of a kind without
+Each magnet is a site of the MuJoCo model, on the body of its part or item: a cylinder magnetised along
+its axis, or a rectangular block magnetised along one of its edges, N toward the site's +z. So it moves
+with its body, and is in the MJCF too (Physics.mjcf). The machine's magnets act on the items; the
+items' push back on the machine is not computed (its parts are kinematic). Items of a kind without
 a magnet feel nothing.
 
 The magnets are links of the URDFs (their meshes give centre, axis and sizes); which end is N
@@ -43,19 +32,18 @@ axis. The settings tell the shape, and the mesh must be of it: `ring` a cylinder
 
 import fnmatch
 import math
-import time
 
-import numba
+import mujoco as mj
 import numpy as np
 
-from physics.geometry import srt_matrix
+from physics.geometry import quaternion, srt_matrix
 
-MU0 = 4e-7 * math.pi
+PLUGIN = "zensim.magnets"
+RGBA = [0.8, 0.2, 0.2, 1]   # in the MJCF
 # remanence Br (T) of the standard grades: N35, N42 and N52 as the reference, the others from a
 # supplier's table (e-magnetsuk.com, "Grades of Neodymium")
 GRADES = {"N30": 1.08, "N33": 1.13, "N35": 1.18, "N38": 1.22, "N40": 1.25, "N42": 1.30, "N45": 1.32, "N48": 1.38,
           "N50": 1.40, "N52": 1.43}
-G = 9.81
 
 
 def disc(vertices, triangles):
@@ -124,224 +112,71 @@ def block(vertices, triangles, north):
     return axes.T @ ((low + high) / 2), axis, axes[i], axes[j], np.array([half[i], half[j], half[k]])
 
 
-def block_charges(centre, north, e1, e2, half, grid):
-    """(points (k, 3), weights (k)) of a block magnet, + on the N face, - on the S face: each face
-    cut into grid x grid equal cells, each cell's charge at its middle."""
-    at = (np.arange(grid) + 0.5) / grid * 2 - 1
-    u, v = (m.ravel() for m in np.meshgrid(at * half[0], at * half[1]))
-    face = u[:, None] * e1 + v[:, None] * e2
-    return (np.concatenate([centre + north * half[2] + face, centre - north * half[2] + face]),
-            np.repeat([1.0, -1.0], grid ** 2) / grid ** 2)
-
-
-def charges(centre, north, radius, half, ring, rings=1):
-    """(points (k, 3), weights (k)) of a disc magnet, + on the N face, - on the S face. `rings`
-    1: each end face at its centre (1/3) and on a ring at 0.7 x the radius (2/3 shared), as the
-    reference. 2 or more: the face cut into that many rings of equal width, each with `ring`
-    points at its middle radius that share the charge of its area, turned half a point from ring
-    to ring (so the charge is spread over the face as it really is)."""
-    t = np.array([1.0, 0, 0]) if abs(north[0]) < 0.9 else np.array([0, 1.0, 0])
-    e1 = np.cross(north, t)
-    e1 /= np.linalg.norm(e1)
-    e2 = np.cross(north, e1)
-    points, weights = [], []
-    for sign in (1.0, -1.0):
-        face = centre + north * sign * half
-        if rings > 1:
-            for j in range(rings):
-                r = radius * (j + 0.5) / rings
-                for k in range(ring):
-                    angle = 2 * math.pi * (k + 0.5 * (j % 2)) / ring
-                    points.append(face + r * (math.cos(angle) * e1 + math.sin(angle) * e2))
-                    weights.append(sign * (2 * j + 1) / rings ** 2 / ring)
-            continue
-        points.append(face)
-        weights.append(sign / 3)
-        for k in range(ring):
-            angle = 2 * math.pi * k / ring
-            points.append(face + 0.7 * radius * (math.cos(angle) * e1 + math.sin(angle) * e2))
-            weights.append(sign * 2 / 3 / ring)
-    return np.array(points), np.array(weights)
-
-
-@numba.njit(cache=True, inline="always")
-def _rotate(q, v):
-    """The vector v (3) turned by the quaternion q [x, y, z, w]."""
-    x, y, z, w = q[0], q[1], q[2], q[3]
-    return np.array([
-        (1 - 2 * (y * y + z * z)) * v[0] + 2 * (x * y - z * w) * v[1] + 2 * (x * z + y * w) * v[2],
-        2 * (x * y + z * w) * v[0] + (1 - 2 * (x * x + z * z)) * v[1] + 2 * (y * z - x * w) * v[2],
-        2 * (x * z - y * w) * v[0] + 2 * (y * z + x * w) * v[1] + (1 - 2 * (x * x + y * y)) * v[2],
-    ])
-
-
-@numba.njit(cache=True, inline="always")
-def _pull(out, i, points, weights, com, others, other_weights, k, cap, soft):
-    """Add to out[i] (force 0:3, torque 3:6) the pull of the charges `others` (ks, 3) with
-    `other_weights` (ks), scaled by k, on the charges `points` (ka, 3) with `weights` (ka) of
-    one item (centre of mass `com`), the pair held to `cap`."""
-    f0 = f1 = f2 = 0.0
-    m0 = m1 = m2 = 0.0
-    for a in range(points.shape[0]):
-        wa = weights[a]
-        if wa == 0.0:
-            continue
-        pa0, pa1, pa2 = points[a, 0], points[a, 1], points[a, 2]
-        g0 = g1 = g2 = 0.0
-        for b in range(others.shape[0]):
-            wb = other_weights[b]
-            if wb == 0.0:
-                continue
-            r0 = pa0 - others[b, 0]
-            r1 = pa1 - others[b, 1]
-            r2 = pa2 - others[b, 2]
-            d2 = r0 * r0 + r1 * r1 + r2 * r2 + soft
-            g = wa * wb * d2 ** -1.5
-            g0 += g * r0
-            g1 += g * r1
-            g2 += g * r2
-        g0 *= k
-        g1 *= k
-        g2 *= k
-        f0 += g0
-        f1 += g1
-        f2 += g2
-        a0, a1, a2 = pa0 - com[0], pa1 - com[1], pa2 - com[2]
-        m0 += a1 * g2 - a2 * g1
-        m1 += a2 * g0 - a0 * g2
-        m2 += a0 * g1 - a1 * g0
-    size = math.sqrt(f0 * f0 + f1 * f1 + f2 * f2)
-    scale = cap / size if size > cap else 1.0
-    out[i, 0] += f0 * scale
-    out[i, 1] += f1 * scale
-    out[i, 2] += f2 * scale
-    out[i, 3] += m0 * scale
-    out[i, 4] += m1 * scale
-    out[i, 5] += m2 * scale
-
-
-@numba.njit(cache=True, parallel=True)
-def _forces(t, q, ki, k_points, k_weights, k_com, k_centre, k_strength, k_range, k_cap,
-            s_points, s_weights, s_centre, s_range, s_k, soft):
-    """(n, 6): the force (0:3) and torque (3:6) on n items at t (n, 3), q (n, 4 [x, y, z, w])
-    of the kinds ki (n): the kinds' magnets k_* (their charges and centre in the item's frame); the
-    machine's magnets s_* (their charges in the world now, s_k: strength / (4 pi mu0)). Each
-    item on a thread of its own: a pair of items is worked out from both sides, each side
-    adding only to its own item."""
-    n, w = t.shape[0], k_points.shape[1]
-    points = np.empty((n, w, 3))
-    com = np.empty((n, 3))
-    centre = np.empty((n, 3))
-    for i in numba.prange(n):
-        com[i] = _rotate(q[i], k_com[ki[i]]) + t[i]
-        centre[i] = _rotate(q[i], k_centre[ki[i]]) + t[i]
-        for a in range(w):
-            points[i, a] = _rotate(q[i], k_points[ki[i], a]) + t[i]
-    out = np.zeros((n, 6))
-    for i in numba.prange(n):
-        kk = ki[i]
-        t0, t1, t2 = centre[i, 0], centre[i, 1], centre[i, 2]
-        for s in range(s_centre.shape[0]):   # the machine's magnets within their range
-            d0, d1, d2 = t0 - s_centre[s, 0], t1 - s_centre[s, 1], t2 - s_centre[s, 2]
-            if d0 * d0 + d1 * d1 + d2 * d2 < s_range[s] ** 2:
-                _pull(out, i, points[i], k_weights[kk], com[i], s_points[s], s_weights[s],
-                      k_strength[kk] * s_k[s], k_cap[kk], soft)
-        for j in range(n):                   # the other items within the larger range
-            if j == i:
-                continue
-            kj = ki[j]
-            d0, d1, d2 = t0 - centre[j, 0], t1 - centre[j, 1], t2 - centre[j, 2]
-            reach = max(k_range[kk], k_range[kj])
-            if d0 * d0 + d1 * d1 + d2 * d2 < reach * reach:
-                _pull(out, i, points[i], k_weights[kk], com[i], points[j], k_weights[kj],
-                      k_strength[kk] * k_strength[kj] / (4 * math.pi * MU0), min(k_cap[kk], k_cap[kj]), soft)
-    return out
-
-
 class Magnets:
-    """The magnets of the machine and of the kinds of items, and the force they put on the items.
+    """The magnets of the machine and of the kinds of items, as sites of a MuJoCo model.
 
-    `sources`: [{name, object, points (k, 3), weights (k), centre (3), strength (Br x face
-    area), range}] in the frame of their scene object; `kinds`: {kind: {"magnet": the same for
-    the item's magnet in the item's frame, "mass", "com" (item frame)}} of the kinds with a
-    magnet; `settings`: the `magnets` section."""
+    `sources`: [magnet() with the `object` whose frame it is in]; `kinds`: {kind: magnet() in the
+    item's frame} of the kinds with a magnet; `settings`: the `magnets` section."""
 
     def __init__(self, sources, kinds, settings):
-        self.sources = sources
+        self.sources = []
         self.kinds = kinds
-        self.soft = settings["softening"]
-        self.max_force = settings["max_force"]
-        self.kind_index = {k: i for i, k in enumerate(kinds)}
-        width = max([len(m["magnet"]["weights"]) for m in kinds.values()], default=1)
-        pad = lambda m, w: (np.concatenate([m["points"], np.zeros((w - len(m["weights"]), 3))]),
-                            np.concatenate([m["weights"], np.zeros(w - len(m["weights"]))]))
-        km = [pad(m["magnet"], width) for m in kinds.values()]
-        self.k_points = np.stack([p for p, _ in km]) if km else np.zeros((0, width, 3))
-        self.k_weights = np.stack([w for _, w in km]) if km else np.zeros((0, width))
-        self.k_strength = np.array([m["magnet"]["strength"] for m in kinds.values()])
-        self.k_range = np.array([m["magnet"]["range"] for m in kinds.values()])
-        self.k_mass = np.array([m["mass"] for m in kinds.values()])
-        self.k_com = np.array([m["com"] for m in kinds.values()]).reshape(-1, 3)
-        self.k_centre = np.array([m["magnet"]["centre"] for m in kinds.values()], dtype=np.float64).reshape(-1, 3)
+        self.settings = settings
+        seen = {}
+        for s in sources:   # a link with several meshes: a magnet each
+            n = seen[s["name"]] = seen.get(s["name"], 0) + 1
+            self.sources.append({**s, "site": s["name"] if n == 1 else f"{s['name']}:{n}"})
 
-        width = max([len(x["weights"]) for x in sources], default=0)
-        pw = [pad(x, width) for x in sources]
-        self.src_object = [x["object"] for x in sources]
-        self.objects = sorted(set(self.src_object))
-        self.src_points = np.stack([p for p, _ in pw]) if pw else np.zeros((0, width, 3))
-        self.src_weights = np.stack([w for _, w in pw]) if pw else np.zeros((0, width))
-        self.src_centre = np.array([x["centre"] for x in sources]).reshape(-1, 3)
-        self.src_range = np.array([x["range"] for x in sources])
-        self.src_strength = np.array([x["strength"] for x in sources])
-        # for _forces: float arrays (an empty list makes no float array), the cap of a pair per kind
-        # and each machine magnet's strength / (4 pi mu0)
-        self.src_range = self.src_range.astype(np.float64)
-        self.src_k = self.src_strength.astype(np.float64) / (4 * math.pi * MU0)
-        self.k_strength = self.k_strength.astype(np.float64)
-        self.k_range = self.k_range.astype(np.float64)
-        self.k_cap = self.max_force * self.k_mass.astype(np.float64) * G
-        if kinds:  # compile _forces now (or load it from numba's cache), not at the first step
-            started = time.monotonic()
-            self.forces([next(iter(kinds))], (np.zeros((1, 3)), np.array([[0.0, 0, 0, 1]])),
-                        lambda o: (np.eye(3), np.zeros(3)))
-            self.compile_seconds = time.monotonic() - started
+    def add_plugin(self, spec, threads):
+        """The plugin that works out the forces, to the model that has the sites."""
+        def entry(site, m):
+            return " ".join([site, f"{m['remanence']:g}", f"{m['range']:g}", *map(str, m["points"])])
+
+        spec.activate_plugin(PLUGIN)
+        spec.nuser_site = 1
+        limit = self.settings["max_force"]
+        spec.add_plugin(name="magnets", plugin_name=PLUGIN, active=True).config = {
+            "softening": repr(float(self.settings["softening"])),
+            "max_force": "none" if math.isinf(limit) else repr(float(limit)),
+            "threads": str(threads),
+            "sources": "; ".join(entry(s["site"], s) for s in self.sources),
+            "items": "; ".join(entry(f"item:{kind}:*", m) for kind, m in self.kinds.items())}
+
+    def add_sources(self, body, oid, placed):
+        """The sites of the magnets of the scene object `oid`; `placed` (4x4) puts it in the body's frame."""
+        for s in self.sources:
+            if s["object"] == oid:
+                add_site(body, s["site"], s, placed, True)
+
+    def add_item(self, body, kind, i):
+        """The site of the magnet of the `i`-th item of `kind`, off until the item is in play."""
+        if kind in self.kinds:
+            add_site(body, f"item:{kind}:{i}", self.kinds[kind], np.eye(4), False)
 
     def describe(self):
         names = sorted({s["name"] for s in self.sources})
         return (f"magnets: {len(self.sources)} of the machine ({', '.join(names[:4])}"
                 f"{' ...' if len(names) > 4 else ''}), of the items: "
-                + (", ".join(f"{k} ({m['magnet']['name']})" for k, m in self.kinds.items()) or "none")
-                + (f"; numba {numba.get_num_threads()} threads (compiled or loaded in "
-                   f"{self.compile_seconds:.1f} s)" if self.kinds else ""))
+                + (", ".join(f"{k} ({m['name']})" for k, m in self.kinds.items()) or "none"))
 
-    def forces(self, kinds, item_poses, object_pose):
-        """(forces (n, 3), torques (n, 3)) on the items of `kinds` (n kind names) at
-        `item_poses` (translations (n, 3), quaternions (n, 4)); `object_pose(object)`:
-        (rotation (3, 3), translation (3)) of a scene object now. The pairs (an item and a
-        machine magnet within its range; two items, each one's magnet the source for the
-        other) are worked out by _forces (numba, the items in parallel), the magnets padded to
-        the same count of points with charges of 0."""
-        t, q = item_poses
-        n = len(t)
-        force, torque = np.zeros((n, 3)), np.zeros((n, 3))
-        idx = np.array([self.kind_index.get(k, -1) for k in kinds], dtype=np.int64)
-        live = np.flatnonzero(idx >= 0)
-        if not len(live):
-            return force, torque
-        if self.sources:
-            poses = {o: object_pose(o) for o in self.objects}
-            srot = np.stack([poses[o][0] for o in self.src_object])
-            smove = np.stack([poses[o][1] for o in self.src_object])
-            centres = np.einsum("sij,sj->si", srot, self.src_centre) + smove
-            src = np.einsum("sij,skj->ski", srot, self.src_points) + smove[:, None, :]
-        else:
-            centres, src = self.src_centre, self.src_points
-        out = _forces(np.ascontiguousarray(t[live], dtype=np.float64), np.ascontiguousarray(q[live], dtype=np.float64),
-                        idx[live], self.k_points, self.k_weights, self.k_com, self.k_centre, self.k_strength, self.k_range,
-                        self.k_cap, np.ascontiguousarray(src), self.src_weights, np.ascontiguousarray(centres),
-                        self.src_range, self.src_k, self.soft)
-        force[live], torque[live] = out[:, :3], out[:, 3:]
-        return force, torque
+
+def add_site(body, name, m, placed, on):
+    frame = placed @ m["frame"]
+    x, y, z, w = quaternion(frame[:3, :3])
+    body.add_site(name=name, type=m["type"], size=m["half"], pos=frame[:3, 3].tolist(), quat=[w, x, y, z],
+                  userdata=[float(on)], rgba=RGBA)
+
+
+def installed():
+    """Whether MuJoCo has the plugin (magnets_plugin/install.sh puts it there)."""
+    spec = mj.MjSpec()
+    spec.activate_plugin(PLUGIN)
+    spec.add_plugin(name="magnets", plugin_name=PLUGIN, active=True)
+    try:
+        spec.compile()
+    except ValueError:
+        return False
+    return True
 
 
 def magnet_shapes(objects, pattern_settings):
@@ -381,15 +216,17 @@ def magnet(name, vertices, triangles, place, north, s):
                          f"{np.round(axis, 3).tolist()} (in its part's frame)")
     axis = axis if along > 0 else -axis
     if "grid" in s:
-        points, weights = block_charges(centre, axis, e1, e2, half, s["grid"])
-        area = 4 * half[0] * half[1]
-        size = tuple(2 * half)
+        shape, points = mj.mjtGeom.mjGEOM_BOX, [s["grid"]]
     else:
-        points, weights = charges(centre, axis, radius, half, s["ring"], s.get("rings", 1))
-        area = math.pi * radius ** 2
-        size = (2 * radius, 2 * half)
-    return {"name": name, "points": points, "weights": weights, "centre": centre,
-            "strength": GRADES[s["grade"]] * area, "range": s["range"], "size": size}
+        t = np.array([1.0, 0, 0]) if abs(axis[0]) < 0.9 else np.array([0, 1.0, 0])
+        e1 = np.cross(axis, t)
+        e1 /= np.linalg.norm(e1)
+        half = [radius, half, 0.0]
+        shape, points = mj.mjtGeom.mjGEOM_CYLINDER, [s["ring"], s.get("rings", 1)]
+    frame = np.eye(4)   # the site's: z toward N
+    frame[:3, 0], frame[:3, 1], frame[:3, 2], frame[:3, 3] = e1, np.cross(axis, e1), axis, centre
+    return {"name": name, "frame": frame, "type": shape, "half": [float(h) for h in half],
+            "remanence": GRADES[s["grade"]], "range": s["range"], "points": points}
 
 
 def build(objects, zero_poses, items, item_settings, mesh, settings):
@@ -418,6 +255,5 @@ def build(objects, zero_poses, items, item_settings, mesh, settings):
             raise ValueError(f"items.{kind}.magnet: the item has {len(shapes)} mesh shapes of link {ms['link']} "
                              "(one magnet expected)")
         v, tri = mesh(shapes[0]["geometry"]["mesh"])
-        kinds[kind] = {"magnet": magnet(ms["link"], v, tri, srt_matrix(shapes[0]["srt"]), ms["north"], ms),
-                       "mass": model.mass, "com": list(model.com)}
+        kinds[kind] = magnet(ms["link"], v, tri, srt_matrix(shapes[0]["srt"]), ms["north"], ms)
     return Magnets(sources, kinds, settings)

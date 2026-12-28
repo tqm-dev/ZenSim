@@ -38,8 +38,9 @@ one, on top of `parts.defaults`. `defaults` is no pattern.
         solimp: [0.9, 0.95, 0.001, 0.5, 2]
         margin: 0.0              # m: contacts found this far apart
         magnetic: [0, -0.5, 0]   # G: the magnetic field, for the magnetometers
-        threads: 1               # worker threads of MuJoCo's thread pool (collision detection
-                                 # in parallel; the constraint solver stays on one thread).
+        threads: 1               # worker threads of MuJoCo's thread pool (collision detection,
+                                 # in parallel; the constraint solver stays on one thread),
+                                 # and how many threads work out the magnets' forces.
                                  # 1: no pool; 0: one per CPU (os.cpu_count())
     parts:
       defaults:                  # every part's, unless a pattern says otherwise (PART_DEFAULT_KEYS)

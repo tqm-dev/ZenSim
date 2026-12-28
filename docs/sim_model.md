@@ -79,7 +79,7 @@ The names, meanings and defaults are the same as MuJoCo's (`threads` is the size
 | Key | Default | Description |
 |---|---|---|
 | `timestep` | 0.002 | Length of one physics step [s]. Shorter is more accurate but slower. While running, "Substeps" in the viewer can divide each step further |
-| `threads` | 1 | Threads for parallel collision detection. 1 is not parallel, 0 is the number of CPUs |
+| `threads` | 1 | Threads for parallel collision detection and for the forces of the [magnets](#magnets). 1 is not parallel, 0 is the number of CPUs |
 | `solref` | `[0.02, 1]` | Contact [time constant (s), damping ratio]. A shorter time constant is stiffer (use at least twice MuJoCo's step). A damping ratio below 1 bounces well; above 1 it bounces less but penetrates more |
 | `solimp` | `[0.9, 0.95, 0.001, 0.5, 2]` | Impedance of the contact constraint [value at zero penetration, value at the width and beyond, width (m), midpoint, power]. Closer to 1 is stiffer |
 | `margin` | 0 | Distance at which contacts start to be detected [m] |
@@ -343,6 +343,8 @@ items:
 ## magnets
 
 The magnetic force is approximated by the forces between point magnetic charges on the end faces. Positions, axes and dimensions come from the URDF's meshes. The reaction of the items on the machine is not calculated.
+
+The force is calculated by a MuJoCo plugin, `zensim.magnets` ([magnets.cc](../sim_backend/physics/magnets_plugin/magnets.cc)), which is built into the Backend's image. Each magnet is a site of the MuJoCo model. The MJCF of `GET /api/mjcf` has the magnets too, so opening it needs the plugin: with g++ and MuJoCo installed, `sim_backend/physics/magnets_plugin/install.sh` adds it to the MuJoCo of `python`. `GET /api/mjcf?magnets=false` gives an MJCF without the magnetic force, for a MuJoCo without the plugin.
 
 | Key | Description |
 |---|---|

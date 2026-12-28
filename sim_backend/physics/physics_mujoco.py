@@ -54,7 +54,7 @@ output's.
 
 The items (items.py, sim_model.yaml `items`) are dynamic bodies, `max` of each kind made at
 the start (a MuJoCo model is fixed once compiled): an item not in play is parked out of the
-way with no contacts and its weight held up. Contacts (contype / conaffinity): the ground and
+way with no contacts, its magnet off and its weight held up. Contacts (contype / conaffinity): the ground and
 the moving parts only with the items and the dynamic parts, those two with everything.
 
 All access must come from one thread at a time: the caller holds a lock.
@@ -63,6 +63,7 @@ All access must come from one thread at a time: the caller holds a lock.
 import fnmatch
 import math
 import os
+import re
 import time
 from pathlib import Path
 
@@ -71,6 +72,7 @@ import numpy as np
 
 from kinematics import axis_motion
 from physics.geometry import ball_of, convex, decompose, extended, hull_2d, inertial_of, inverse_rigid, parts, principal, quaternion, read_stl, rotation_vector, srt_matrix, submesh, support_points
+from physics.magnets import PLUGIN
 
 # contype / conaffinity bits: a contact when (contype1 & conaffinity2) or (contype2 & conaffinity1)
 GROUND, KINEMATIC, ITEM, DYNAMIC = 1, 4, 2, 8
@@ -194,8 +196,7 @@ class Physics:
         self.free = {}           # kind -> its parked slots
         self.items_removed = {}  # kind -> items taken out (remove_fallen_items)
         self.slots = []          # (body, qpos address, dof address, geoms, kind) of every item
-        self.magnets = None
-        self.magnet_seconds = 0.0
+        self.magnets = None      # magnets.Magnets (set_magnets)
         self.surfaces = {}       # object id -> {joint, axis, radius} (set_surfaces)
         self.surface_geoms = {}  # object id -> (geom ids, motion per m/s in each geom's frame (n, 6))
         self.generation = {}     # slot -> how many items it has held (item_states' keys)
@@ -315,6 +316,7 @@ class Physics:
                 if s["body"] == "fixed":
                     self._geoms(spec, spec.worldbody, obj["collisions"], srt_matrix(self.static_poses[oid]), s,
                                 GROUND, 0, oid)
+                    self._magnets(spec.worldbody, oid, srt_matrix(self.static_poses[oid]))
                 elif s["body"] in ("carried", "jointed"):
                     continue  # with its carrier, or below
                 elif s["body"] == "dynamic":
@@ -325,10 +327,12 @@ class Physics:
                     b.explicitinertial = True
                     everything = GROUND | KINEMATIC | ITEM | DYNAMIC
                     self._geoms(spec, b, obj["collisions"], np.eye(4), s, DYNAMIC, everything, oid)
+                    self._magnets(b, oid, np.eye(4))
                     for part in self.scene["objects"]:
                         if part["id"] in self.at_rest and self.parts[part["id"]]["carrier"] == oid:
                             self._geoms(spec, b, part["collisions"], self.at_rest[part["id"]], self.parts[part["id"]],
                                         DYNAMIC, everything, part["id"])
+                            self._magnets(b, part["id"], self.at_rest[part["id"]])
                     self._add_jointed(spec, {oid: b}, [p for p, j in self.jointed.items() if j["root"] == oid])
                 else:
                     pose = self.initial[oid]
@@ -336,6 +340,7 @@ class Physics:
                     b.add_freejoint(name=oid)
                     b.mass, b.inertia, b.explicitinertial, b.gravcomp = PART_MASS, [PART_INERTIA] * 3, True, 1.0
                     self._geoms(spec, b, obj["collisions"], np.eye(4), s, KINEMATIC, 0, oid)
+                    self._magnets(b, oid, np.eye(4))
             except ValueError as e:
                 raise ValueError(f"part {oid}: {e}") from None
         grounded = [oid for oid in self.jointed if self.parts[oid]["carrier"] is None]
@@ -363,7 +368,12 @@ class Physics:
                         mesh.uservert = g[1].ravel().tolist()
                         mesh.inertia = mj.mjtMeshInertia.mjMESH_INERTIA_CONVEX
                         b.add_geom(type=mj.mjtGeom.mjGEOM_MESH, meshname=mesh.name, **kw)
+                if self.magnets:
+                    self.magnets.add_item(b, kind, i)
         self._join(spec)
+        self.threads = self.cfg["threads"] or os.cpu_count() or 1
+        if self.magnets:
+            self.magnets.add_plugin(spec, self.threads)
         try:
             self.model = spec.compile()
         except ValueError as e:
@@ -371,7 +381,6 @@ class Physics:
         self.spec = spec  # for mjcf()
         self.data = mj.MjData(self.model)
         # world.mujoco.threads: a thread pool runs the collision detection in parallel
-        self.threads = self.cfg["threads"] or os.cpu_count() or 1
         if self.threads > 1:
             mj.mju_threadpool(self.data, self.threads)
         m = self.model
@@ -410,6 +419,10 @@ class Physics:
         if self.surfaces:
             self._surface_motions()
 
+    def _magnets(self, body, oid, placed):
+        if self.magnets:
+            self.magnets.add_sources(body, oid, placed)
+
     def _add_jointed(self, spec, made, oids):
         """The bodies of the jointed parts `oids` of one assembly (each after the one it is on). `made`: {the
         dynamic part that carries them: its body}, empty when they are on the ground."""
@@ -429,6 +442,7 @@ class Physics:
             if j["range"]:
                 joint.range, joint.limited = j["range"], mj.mjtLimited.mjLIMITED_TRUE
             self._geoms(spec, b, objects[oid]["collisions"], np.eye(4), self.parts[oid], DYNAMIC, touches, oid)
+            self._magnets(b, oid, np.eye(4))
             for other in made:
                 spec.add_exclude(bodyname1=other, bodyname2=oid)
             made[oid] = b
@@ -527,6 +541,7 @@ class Physics:
         m.geom_conaffinity[geoms] = GROUND | KINEMATIC | ITEM
         m.body_contype[b], m.body_conaffinity[b] = ITEM, GROUND | KINEMATIC | ITEM  # the broad phase's
         m.body_gravcomp[b] = 0.0
+        self._switch_magnet(b, True)
 
     def _park_slot(self, slot):
         b, qa, da, geoms, _ = self.slots[slot]
@@ -534,11 +549,16 @@ class Physics:
         d.qpos[qa:qa + 3] = self._park(slot)
         d.qpos[qa + 3:qa + 7] = [1, 0, 0, 0]
         d.qvel[da:da + 6] = 0
-        d.xfrc_applied[b] = 0
         m.geom_contype[geoms] = 0
         m.geom_conaffinity[geoms] = 0
         m.body_contype[b] = m.body_conaffinity[b] = 0
         m.body_gravcomp[b] = 1.0
+        self._switch_magnet(b, False)
+
+    def _switch_magnet(self, body, on):
+        """The item's magnet (its body's site), on or off (magnets.cc)."""
+        m = self.model
+        m.site_user[m.site_bodyid == body] = float(on)
 
     def add_items(self, kind, poses):
         """Drop items of `kind` at `poses` (srt each), at rest."""
@@ -656,10 +676,18 @@ class Physics:
                    for kind in kinds for s in self.live[kind] for h in self.slots[s][3] for g in own)
 
     def item_applied_torque(self, slots):
-        """The torque (n, 3) N m of the magnets on the items in `slots` at the last step."""
-        if self.magnets is None or not len(slots):
-            return np.zeros((len(slots), 3))
-        return self.data.xfrc_applied[[self.slots[s][0] for s in slots], 3:].copy()
+        """The torque (n, 3) N m of the magnets on the items in `slots`, about their centres of mass, at the
+        last step (with several substeps, the last one's): the passive force on an item is the magnets' alone."""
+        d = self.data
+        out = np.zeros((len(slots), 3))
+        if self.magnets is None:
+            return out
+        for n, s in enumerate(slots):
+            b, _, da = self.slots[s][:3]
+            force, turn = d.qfrc_passive[da:da + 3], d.qfrc_passive[da + 3:da + 6]
+            # a free joint's: about the body's origin, in the body's frame
+            out[n] = d.xmat[b].reshape(3, 3) @ turn - np.cross(d.xipos[b] - d.xpos[b], force)
+        return out
 
     def object_pose(self, oid):
         """(rotation matrix, position) of a part now."""
@@ -898,15 +926,19 @@ class Physics:
                                         @ srt_matrix(srt))
 
     def set_magnets(self, magnets):
+        """The magnets (magnets.Magnets): in the model from the next set_item_models on (only
+        items feel them)."""
         self.magnets = magnets
-        self._fixed = {oid: (srt_matrix(srt)[:3, :3], np.asarray(srt["t"], dtype=float))
-                       for oid, srt in self.static_poses.items()}
 
-    def _object_pose(self, oid):
-        if oid in self.bodies:
-            m = self.current[oid]
-            return m[:3, :3], m[:3, 3]
-        return self._fixed[oid] if oid in self._fixed else self.object_pose(oid)
+    def _turn_carried_magnets(self):
+        """The magnets of the parts that a dynamic part carries: no bodies of their own, so their sites are put
+        where the parts are now."""
+        m = self.model
+        for s in self.magnets.sources if self.magnets else ():
+            if s["object"] in self.at_rest:
+                at, site = self.on_carrier[s["object"]] @ s["frame"], m.site(s["site"]).id
+                m.site_pos[site], m.site_quat[site] = at[:3, 3], wxyz(at[:3, :3])
+                m.site_sameframe[site] = mj.mjtSameFrame.mjSAMEFRAME_NONE
 
     def set_substeps(self, n):
         """Split each step() into `n` MuJoCo steps from the next one on (1 at the
@@ -925,6 +957,7 @@ class Physics:
             turn = np.asarray(rotation_vector(quaternion(nxt[:3, :3] @ cur[:3, :3].T))) / dt
             d.qvel[da + 3:da + 6] = cur[:3, :3].T @ turn   # a free joint's angular velocity is in its body frame
         self._push_free()
+        self._turn_carried_magnets()
         live = False
         for kind, slots in self.live.items():
             if not slots:
@@ -935,29 +968,12 @@ class Physics:
             lin = idx[:, None] + np.arange(3)
             d.qvel[lin] *= 1 / (1 + dt * s["linear_damping"])
             d.qvel[lin + 3] *= 1 / (1 + dt * s["angular_damping"])
-        if live:
-            self._apply_magnets()
         self.contact_forces = {}
         for _ in range(self.substeps):
             mj.mj_step(m, d)
             if live and self.watched:
                 self._note_contacts()
         self.before, self.current = self.current, dict(self.next)
-
-    def _apply_magnets(self):
-        if self.magnets is None:
-            return
-        started = time.monotonic()
-        d = self.data
-        slots = [self.slots[k] for live in self.live.values() for k in live]
-        qa = np.array([s[1] for s in slots], dtype=np.int64)
-        t = d.qpos[qa[:, None] + np.arange(3)]
-        q = d.qpos[qa[:, None] + np.array([4, 5, 6, 3])]   # MuJoCo's [w, x, y, z] as [x, y, z, w]
-        force, torque = self.magnets.forces([k for *_, k in slots], (t, q), self._object_pose)
-        bodies = [b for b, *_ in slots]
-        d.xfrc_applied[bodies, :3] = force
-        d.xfrc_applied[bodies, 3:] = torque
-        self.magnet_seconds += time.monotonic() - started
 
     def poses(self):
         d = self.data
@@ -968,23 +984,30 @@ class Physics:
             out[oid] = pose_of(m[:3, 3], wxyz(m[:3, :3]))
         return out
 
-    def mjcf(self, name="machine"):
+    def mjcf(self, name="machine", magnets=True):
         """The model as MJCF (XML), for MuJoCo's own tools (python -m mujoco.viewer): the
         collision shapes as the simulation has them (convex pieces, the vertices in the file),
         the items in play with their contacts and the belts at their speed now, and a keyframe
         "now" (load it in the viewer) with where everything is. Not in it: the drive of the
-        moving parts (they rest where they are, their weight held up) and the magnets."""
+        moving parts (they rest where they are, their weight held up). A MuJoCo without the plugin of
+        the magnets (magnets.py) cannot load a model that has it: `magnets` False leaves their force out."""
         m, d = self.model, self.data
         spec = self.spec.copy()
         spec.modelname = name
+        force = ("" if not self.magnets else f" The magnets need the MuJoCo plugin {PLUGIN}." if magnets
+                 else " The magnets have no force.")
         spec.comment = ("ZenSim sim_backend (physics_mujoco.py mjcf): collision shapes only. The moving parts "
-                        "are free bodies with their weight held up and no drive; no magnets. Load the "
+                        f"are free bodies with their weight held up and no drive.{force} Load the "
                         "keyframe 'now' for where everything was when this was written.")
+        if self.magnets and magnets:
+            self.magnets.add_plugin(spec, self.threads)  # the copy names the plugin, but has no settings of it
         for b, _, _, geoms, _ in self.slots:  # contacts and weight as the items have them now (_activate)
             body = spec.body(m.body(b).name)
             body.gravcomp = float(m.body_gravcomp[b])
             for g, geom in zip(geoms, body.geoms):
                 geom.contype, geom.conaffinity = int(m.geom_contype[g]), int(m.geom_conaffinity[g])
+            for site in body.sites:  # its magnet, on or off
+                site.userdata = m.site_user[m.site(site.name).id].tolist()
         for ids, _ in self.surface_geoms.values():
             for g in ids:
                 spec.geom(m.geom(g).name).surfacevel = m.geom_surfacevel[g].tolist()
@@ -998,7 +1021,10 @@ class Physics:
         for _, _, da in self.bodies.values():  # no drive in the file: the parts stay where they are
             qvel[da:da + 6] = 0
         spec.add_key(name="now", time=float(d.time), qpos=d.qpos.tolist(), qvel=qvel.tolist())
-        return spec.to_xml()
+        text = spec.to_xml()
+        if self.magnets and not magnets:   # the plugin's name alone stops a MuJoCo that does not have it
+            text = re.sub(r"\s*<extension>.*?</extension>", "", text, count=1, flags=re.DOTALL)
+        return text
 
     def describe(self):
         m = self.model

@@ -110,7 +110,9 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
   GET  /api/mjcf             a snapshot of the physics model as MJCF, for MuJoCo's viewer
                              (python -m mujoco.viewer --mjcf=<file>);
                              its keyframe "now" holds where everything is at the request
-                             (physics_mujoco.Physics.mjcf)
+                             (physics_mujoco.Physics.mjcf). A machine with magnets: needs
+                             the plugin of physics/magnets_plugin (its install.sh);
+                             ?magnets=false leaves their force out
   GET  /api/stats            simulated time, steps, and the time a step takes (drive + physics)
   POST /api/items            {"kind", "count": n, "seed": optional}: drop n items of a kind
                              (sim_model.yaml items.<kind>.drop), at most its `max` -> {"items": total}
@@ -232,6 +234,18 @@ try:
 except ValueError as e:
     sys.exit(f"error: {SIM_MODEL.name}: {e}")
 print(f"physics ({SIM_MODEL.name}: {CONFIG.summary()}): {physics.describe()}", flush=True)
+if CONFIG.magnets:  # before Sim, which builds the model again with the items
+    if not magnets.installed():
+        sys.exit(f"error: {SIM_MODEL.name}: magnets: MuJoCo has no plugin {magnets.PLUGIN}: build the image again (docker "
+                 "compose build sim-backend), or on the host run sim_backend/physics/magnets_plugin/install.sh")
+    _zero = {**STATIC_POSES, **model.body_poses({})}
+    physics.mesh_dirs.update({m.mesh_prefix: m.dir for m in ITEMS.values()})
+    try:
+        physics.set_magnets(magnets.build(SCENE["objects"], {k: srt_matrix(v) for k, v in _zero.items()},
+                                          ITEMS, CONFIG.items, lambda url: physics._mesh(url), CONFIG.magnets))
+    except ValueError as e:
+        sys.exit(f"error: {SIM_MODEL.name}: {e}")
+    print(physics.magnets.describe(), flush=True)
 devices = DeviceHub(CONFIG.actuators, CONFIG.sensors, CONFIG.outputs, keepalive_ms=KEEPALIVE_MS,
                     motion=CONFIG.world["device_motion"])
 switches = SwitchPanel(CONFIG.switches, devices.set_gpio)
@@ -249,14 +263,6 @@ try:
     sim = Sim(model, physics, devices, ITEMS, CONFIG.items, _clock, switches, sensors, motion_sensors)
 except ValueError as e:
     sys.exit(f"error: {SIM_MODEL.name}: {e}")
-if CONFIG.magnets:
-    _zero = {**STATIC_POSES, **model.body_poses({})}
-    try:
-        physics.set_magnets(magnets.build(SCENE["objects"], {k: srt_matrix(v) for k, v in _zero.items()},
-                                          ITEMS, CONFIG.items, lambda url: physics._mesh(url), CONFIG.magnets))
-    except ValueError as e:
-        sys.exit(f"error: {SIM_MODEL.name}: {e}")
-    print(physics.magnets.describe(), flush=True)
 if CONFIG.surfaces:  # the belts: their drive joints' axes, in the world at the joints' zero
     _zero = model.body_poses({})
     _surfaces = {}
@@ -357,9 +363,9 @@ def urdf(name: str):
 
 
 @app.get("/api/mjcf", summary="A snapshot of the physics model as MJCF, with a keyframe 'now'")
-def mjcf():
+def mjcf(magnets: bool = True):
     with sim.lock:
-        text = physics.mjcf(MACHINE.name)
+        text = physics.mjcf(MACHINE.name, magnets)
     return Response(text, media_type="application/xml",
                     headers={"Content-Disposition": f'attachment; filename="{MACHINE.name}.xml"'})
 
