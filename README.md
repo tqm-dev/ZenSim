@@ -1,6 +1,6 @@
 # ZenSim
 
-ZenSim (**Z**ephyr **E**mbedded **N**ode **Sim**ulator) runs Zephyr RTOS on multiple Renode nodes, without the real hardware.  
+ZenSim (**Z**ephyr **E**mbedded **N**ode **Sim**ulator) runs [Zephyr RTOS](https://www.zephyrproject.org/) on multiple [Renode](https://antmicro.com/platforms/renode/) nodes, without the real hardware.  
 The 3D models are created with 3D CAD software such as [SolidCraft](https://solidcraft.io/).
 
 > [!NOTE]
