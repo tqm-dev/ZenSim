@@ -94,9 +94,27 @@ $ PROJECT=<project-name> docker compose --profile build up
 $ PROJECT_DIR=../<folder> docker compose --profile build up
 ```
 
+## External projects
+
+For a project outside `samples/`, give the path of its folder in `PROJECT_DIR` (a relative path starts at the root of this repository). The folder holds the same things as those in `samples/`: `machine/` (`sim_model.yaml` and so on) and `app/` (the Zephyr application, whose `scripts/run_nodes.sh` starts the nodes), and optionally `VERSION` (the version of the whole project, in the format of Zephyr's VERSION file).
+
+To avoid typing it every time, write it in `.env` at the root of this repository (git ignores that file):
+
+```bash
+echo 'PROJECT_DIR=../<folder>' > .env
+```
+
+`PROJECT_DIR` takes precedence over `PROJECT`. To choose the machine and the application separately, use `MACHINE_DIR` and `APP_DIR`, which take precedence over both.
+
+## License
+
+Copyright (C) 2026 Takuma Hayashi
+
+ZenSim and its sample projects, their 3D models included, are licensed under the GNU Affero General Public License, version 3 or (at your option) any later version (`AGPL-3.0-or-later`): see [LICENSE](LICENSE). The git submodules in `modules/`, and the parts marked in the files themselves, are under their own licenses.
+
 ## Viewing in a VR headset
 
-With a Meta Quest 2, the simulation can be viewed in VR (WebXR) in its real size: you can walk around it. Connect the headset by USB, then press **Enter VR** in its browser, or **Enter AR** to see the room behind the model.
+With a Meta Quest, the simulation can be viewed in VR (WebXR) in its real size: you can walk around it. Connect the headset by USB, then press **Enter VR** in its browser, or **Enter AR** to see the room behind the model.
 
 ### Connecting by USB
 
@@ -125,21 +143,3 @@ The headset needs developer mode, and the PC needs `adb` (Android SDK Platform-T
 | B | Show the panels at the right hand, or hide them |
 
 The panels are those of the page: the side panel, the switches and the messages. Downloads are left out. To leave, press **Exit the headset** on them.
-
-## External projects
-
-For a project outside `samples/`, give the path of its folder in `PROJECT_DIR` (a relative path starts at the root of this repository). The folder holds the same things as those in `samples/`: `machine/` (`sim_model.yaml` and so on) and `app/` (the Zephyr application, whose `scripts/run_nodes.sh` starts the nodes), and optionally `VERSION` (the version of the whole project, in the format of Zephyr's VERSION file).
-
-To avoid typing it every time, write it in `.env` at the root of this repository (git ignores that file):
-
-```bash
-echo 'PROJECT_DIR=../<folder>' > .env
-```
-
-`PROJECT_DIR` takes precedence over `PROJECT`. To choose the machine and the application separately, use `MACHINE_DIR` and `APP_DIR`, which take precedence over both.
-
-## License
-
-Copyright (C) 2026 Takuma Hayashi
-
-ZenSim and its sample projects, their 3D models included, are licensed under the GNU Affero General Public License, version 3 or (at your option) any later version (`AGPL-3.0-or-later`): see [LICENSE](LICENSE). The git submodules in `modules/`, and the parts marked in the files themselves, are under their own licenses.

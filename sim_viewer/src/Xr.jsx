@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 // <https://www.gnu.org/licenses/>.
 
-// The view in a headset (WebXR, made for a Meta Quest 2): the model in front of the viewer, in its
+// The view in a headset (WebXR, made for a Meta Quest): the model in front of the viewer, in its
 // real size. The thumbsticks move the viewer, up and down too with the right grip button held (walk.js).
 // A or X puts the model back in front.
 // The page's panels are at one hand, and the other one works them (handPanels.js).
