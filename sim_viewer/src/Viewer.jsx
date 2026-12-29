@@ -24,6 +24,7 @@ import {Canvas, useFrame, useLoader, useThree} from '@react-three/fiber';
 import {OrbitControls} from '@react-three/drei';
 import * as THREE from 'three';
 import {STLLoader} from 'three/addons/loaders/STLLoader.js';
+import {Lights, Stage, usePresenting, XrButtons} from './Xr.jsx';
 
 /** Put {s, r, t} (scale, rotation quaternion, translation) on an Object3D. */
 function applySrt(obj, {s, r, t}) {
@@ -250,10 +251,9 @@ function placeAll(groups, bodies) {
   }
 }
 
-function Model({scene, latest, ground, show, onPick, onError, fitKey}) {
+function Model({root, scene, latest, ground, show, onPick, onError, fitKey}) {
   const groups = useRef(new Map());   // object id -> its group
   const groundApplied = useRef(0);
-  const root = useRef();
   const [placed, setPlaced] = useState(false);
 
   useFrame(() => {
@@ -286,8 +286,9 @@ function Model({scene, latest, ground, show, onPick, onError, fitKey}) {
 function useFitView(root, fitKey) {
   const camera = useThree(s => s.camera);
   const controls = useThree(s => s.controls);
+  const gl = useThree(s => s.gl);
   useEffect(() => {
-    if (!root.current || !controls || fitKey < 0) return;
+    if (!root.current || !controls || fitKey < 0 || gl.xr.isPresenting) return; // (in a headset: Stage)
     const box = new THREE.Box3().setFromObject(root.current);
     if (box.isEmpty()) return;
     const c = box.getCenter(new THREE.Vector3());
@@ -302,7 +303,7 @@ function useFitView(root, fitKey) {
     camera.updateProjectionMatrix();
     controls.target.copy(c);
     controls.update();
-  }, [root, camera, controls, fitKey]);
+  }, [root, camera, controls, gl, fitKey]);
 }
 
 // The mouse as SolidCraft navigates (its preset Fusion, with right drag orbiting): middle drag
@@ -345,31 +346,44 @@ function MiddleDoubleClick({onHome}) {
   return null;
 }
 
-export default function Viewer({scene, latest, ground, show, onPick, onError, fitKey, onHome, marks}) {
+export default function Viewer({scene, latest, ground, show, onPick, onError, fitKey, onHome, marks, onPresenting}) {
+  const model = useRef();
+  const [gl, setGl] = useState(null);
+  const presenting = usePresenting(gl);
+  useEffect(() => onPresenting(presenting), [onPresenting, presenting]);
+  const [scaling, setScaling] = useState(false); // in a headset; off: the model keeps its real size
   // dpr at most 1.5: a phone's 3 would make the drawing buffer 4 times as large
   const onCreated = useCallback(({gl}) => {
+    setGl(gl);
     gl.domElement.addEventListener('webglcontextlost', e => {
       e.preventDefault();
       onError('The WebGL context was lost (the GPU may be out of memory). Reload the page');
     });
   }, [onError]);
   return (
-    <Canvas className="view" dpr={[1, 1.5]} onCreated={onCreated} camera={{fov: 40, near: 0.001, far: 50, up: [0, 0, 1], position: [0.7, -0.7, 0.55]}} onPointerMissed={() => onPick(null)}>
-      <color attach="background" args={['#1d2125']} />
-      <hemisphereLight args={[0xffffff, 0x404850, 1.6]} position={[0, 0, 1]} />
-      <directionalLight intensity={1.6} position={[1, -1.5, 2]} />
-      <directionalLight intensity={0.7} position={[-1.5, 1, 1]} />
-      {/* drawn first and without depth: a floor whose top is at z = 0 covers it */}
-      <gridHelper args={[1, 40, 0x56606a, 0x353c43]} rotation={[Math.PI / 2, 0, 0]} renderOrder={-1} material-depthWrite={false} />
-      <OrbitControls makeDefault enableDamping zoomToCursor mouseButtons={MOUSE_BUTTONS} target={[0, 0, 0.1]} />
-      <MiddleDoubleClick onHome={onHome} />
-      {marks && <Marks marks={marks} />}
-      <Follow latest={latest} />
-      {scene && (
-        <Suspense fallback={null}>
-          <Model scene={scene} latest={latest} ground={ground} show={show} onPick={onPick} onError={onError} fitKey={fitKey} />
-        </Suspense>
-      )}
-    </Canvas>
+    <>
+      <Canvas className="view" dpr={[1, 1.5]} onCreated={onCreated} camera={{fov: 40, near: 0.001, far: 50, up: [0, 0, 1], position: [0.7, -0.7, 0.55]}} onPointerMissed={() => onPick(null)}>
+        <color attach="background" args={['#1d2125']} />
+        <Lights presenting={presenting}>
+          <hemisphereLight args={[0xffffff, 0x404850, 1.6]} position={[0, 0, 1]} />
+          <directionalLight intensity={1.6} position={[1, -1.5, 2]} />
+          <directionalLight intensity={0.7} position={[-1.5, 1, 1]} />
+        </Lights>
+        <OrbitControls makeDefault enabled={!presenting} enableDamping zoomToCursor mouseButtons={MOUSE_BUTTONS} target={[0, 0, 0.1]} />
+        <MiddleDoubleClick onHome={onHome} />
+        <Stage model={model} fitKey={fitKey} scaling={scaling}>
+          {/* drawn first and without depth: a floor whose top is at z = 0 covers it */}
+          <gridHelper args={[1, 40, 0x56606a, 0x353c43]} rotation={[Math.PI / 2, 0, 0]} renderOrder={-1} material-depthWrite={false} />
+          {marks && <Marks marks={marks} />}
+          <Follow latest={latest} />
+          {scene && (
+            <Suspense fallback={null}>
+              <Model root={model} scene={scene} latest={latest} ground={ground} show={show} onPick={onPick} onError={onError} fitKey={fitKey} />
+            </Suspense>
+          )}
+        </Stage>
+      </Canvas>
+      <XrButtons gl={gl} presenting={presenting} scaling={scaling} onScaling={setScaling} onError={onError} />
+    </>
   );
 }

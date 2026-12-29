@@ -112,7 +112,7 @@ export default function Trace({items, setMarks, onError, replay}) {
         {recording
           ? <button onClick={stop}>Stop recording</button>
           : <button onClick={start} title="Record until Stop recording is pressed. The previous recording is discarded">Start recording</button>}
-        {report?.trace.settings.lift && <a href="/api/trace/lifts" title="Position and orientation of each lifted item from the start of its lift, with notes on how to read them">JSON for AI</a>}
+        {report?.trace.settings.lift && <a className="page-only" href="/api/trace/lifts" title="Position and orientation of each lifted item from the start of its lift, with notes on how to read them">JSON for AI</a>}
       </div>
       {report && (
         <>
@@ -154,7 +154,7 @@ export default function Trace({items, setMarks, onError, replay}) {
               </table>
             </div>
           </details>
-          <div className="bar">
+          <div className="bar page-only">
             <a href="/api/trace/samples.csv">Motion CSV</a>
             <a href="/api/trace/contacts.csv">Contacts CSV</a>
           </div>

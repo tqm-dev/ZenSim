@@ -29,6 +29,9 @@ button:hover { background: #38424a; }
 button[aria-pressed=true] { background: #2f5d4c; border-color: #4b8f75; }
 .switches { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 12px; }
 .switches button { min-width: 110px; padding: 14px 12px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.xr { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: flex; gap: 8px; }
+.xr button { padding: 8px 16px; }
+.xr .chk { padding: 0 8px; background: rgba(18, 21, 24, .85); border-radius: 4px; }
 label.chk { display: flex; gap: 4px; align-items: center; cursor: pointer; }
 details { border-top: 1px solid #333a40; padding: 4px 0; }
 summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
@@ -65,3 +68,12 @@ button:disabled { opacity: .45; cursor: default; }
 .replay label { display: grid; grid-template-columns: 32px 1fr 64px; gap: 6px; align-items: center; }
 .replay input[type=range] { width: 100%; min-width: 0; }
 .replay output { text-align: right; font-variant-numeric: tabular-nums; }
+/* While a headset shows the page's panels at a hand (handPanels.js): what only makes sense on the page is
+   left out, and the panels have a size that suits the hand, whatever the window's is */
+.in-headset .page-only, .in-headset .panel-close { display: none; }
+.in-headset .panel { width: 330px; height: 480px; max-height: none; scrollbar-width: none; border: 1px solid #333a40; }
+.in-headset .turns { scrollbar-width: none; }
+.in-headset .xr { width: max-content; }
+.in-headset .switches { width: max-content; max-width: 460px; flex-wrap: wrap; }
+.in-headset .status { max-width: 330px; }
+.stepped { display: inline-flex; justify-content: space-between; box-sizing: border-box; background: #2d343a; border: 1px solid #47515a; border-radius: 4px; padding: 3px 5px; white-space: nowrap; }

@@ -138,7 +138,7 @@ function MjcfButton({name, onError}) {
     }
   };
   return (
-    <button disabled={busy} onClick={save}
+    <button className="page-only" disabled={busy} onClick={save}
       title="Save the current physics model (collision shapes, items, keyframe now) as MJCF. Open it with python -m mujoco.viewer --mjcf=<file>">
       {busy ? 'Saving…' : 'Save MJCF'}
     </button>
@@ -180,7 +180,7 @@ export default function Panel({onClose, name, joints, items, dynamicParts, physi
         <label className="chk"><input type="checkbox" checked={show.collision} onChange={toggle('collision')} />Collision shapes</label>
         <label className="chk"><input type="checkbox" checked={show.frames} onChange={toggle('frames')} />Joint axes</label>
       </div>
-      <div className="note"><span className="dim">Middle drag: pan / Shift + middle drag or right drag: rotate / Wheel: zoom / Middle double-click: fit view<br />Touch: one finger to rotate / two fingers to zoom and pan</span></div>
+      <div className="note page-only"><span className="dim">Middle drag: pan / Shift + middle drag or right drag: rotate / Wheel: zoom / Middle double-click: fit view<br />Touch: one finger to rotate / two fingers to zoom and pan</span></div>
       {Object.entries(items || {}).map(([kind, item]) => (
         <ItemControls key={kind} kind={kind} item={item} count={state?.items?.[kind]?.length ?? 0} send={send} />
       ))}

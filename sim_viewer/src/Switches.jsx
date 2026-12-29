@@ -73,7 +73,7 @@ export default function Switches({switches, states, connected, send}) {
           title="On only while pressed"
           onPointerDown={e => {
             if (e.button !== 0) return;
-            e.currentTarget.setPointerCapture(e.pointerId);
+            if (e.nativeEvent.isTrusted) e.currentTarget.setPointerCapture(e.pointerId); // (not a headset's: handPanels.js)
             press(s.name, e.pointerId);
           }}
           onPointerUp={e => release(s.name, e.pointerId)}
