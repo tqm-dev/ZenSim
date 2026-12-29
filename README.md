@@ -96,7 +96,7 @@ $ PROJECT_DIR=../<folder> docker compose --profile build up
 
 ## Viewing in a VR headset
 
-With a Meta Quest 2, the simulation can be viewed in VR (WebXR) in its real size: you can walk around it and hold it in your hands. Connect the headset by USB, then press **Enter VR** in its browser, or **Enter AR** to see the room behind the model.
+With a Meta Quest 2, the simulation can be viewed in VR (WebXR) in its real size: you can walk around it. Connect the headset by USB, then press **Enter VR** in its browser, or **Enter AR** to see the room behind the model.
 
 ### Connecting by USB
 
@@ -116,16 +116,15 @@ The headset needs developer mode, and the PC needs `adb` (Android SDK Platform-T
 | Controller | Action |
 |---|---|
 | Left thumbstick | Move forward, back, left and right |
-| Right thumbstick, left and right | Turn by 30° |
-| Right thumbstick, up and down | Go up and down (while pointing at a panel: scroll it) |
-| Hold one or both grip buttons | Move and rotate the model with the hands |
-| A or X | Put the model back in front of you, in its real size |
+| Right thumbstick, left and right | Turn |
+| Right thumbstick, up and down, while pointing at a panel | Scroll it |
+| Hold the right grip button, right thumbstick up and down | Go up and down |
+| A or X | Put the model back in front of you |
 | Point at the panels with the other hand, and pull the trigger | Press a button, move a slider and so on, as with the mouse |
-| Y or B | Show the panels at the left or right hand (at the left one at first), or hide them |
+| Menu button (☰, on the left controller) | Show the panels at the left hand (they are there at first), or hide them |
+| B | Show the panels at the right hand, or hide them |
 
 The panels are those of the page: the side panel, the switches and the messages. Downloads are left out. To leave, press **Exit the headset** on them.
-
-To scale the model as well, turn on **Scale with both hands** above the side panel (or next to **Enter VR**): holding it with both grip buttons then scales it by the distance between the hands.
 
 ## External projects
 

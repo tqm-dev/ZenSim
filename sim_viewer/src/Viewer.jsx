@@ -351,7 +351,6 @@ export default memo(function Viewer({scene, latest, ground, show, onPick, onErro
   const [gl, setGl] = useState(null);
   const presenting = usePresenting(gl);
   useEffect(() => onPresenting(presenting), [onPresenting, presenting]);
-  const [scaling, setScaling] = useState(false); // in a headset; off: the model keeps its real size
   // dpr at most 1.5: a phone's 3 would make the drawing buffer 4 times as large
   const onCreated = useCallback(({gl}) => {
     setGl(gl);
@@ -371,7 +370,7 @@ export default memo(function Viewer({scene, latest, ground, show, onPick, onErro
         </Lights>
         <OrbitControls makeDefault enabled={!presenting} enableDamping zoomToCursor mouseButtons={MOUSE_BUTTONS} target={[0, 0, 0.1]} />
         <MiddleDoubleClick onHome={onHome} />
-        <Stage model={model} fitKey={fitKey} scaling={scaling}>
+        <Stage model={model} fitKey={fitKey}>
           {/* drawn first and without depth: a floor whose top is at z = 0 covers it */}
           <gridHelper args={[1, 40, 0x56606a, 0x353c43]} rotation={[Math.PI / 2, 0, 0]} renderOrder={-1} material-depthWrite={false} />
           {marks && <Marks marks={marks} />}
@@ -383,7 +382,7 @@ export default memo(function Viewer({scene, latest, ground, show, onPick, onErro
           )}
         </Stage>
       </Canvas>
-      <XrButtons gl={gl} presenting={presenting} scaling={scaling} onScaling={setScaling} onError={onError} />
+      <XrButtons gl={gl} presenting={presenting} onError={onError} />
     </>
   );
 });

@@ -15,29 +15,25 @@
 // <https://www.gnu.org/licenses/>.
 
 // The view in a headset (WebXR, made for a Meta Quest 2): the model in front of the viewer, in its
-// real size. Holding a controller's grip button takes hold of it, wherever the controller is: one hand or
-// two move and turn it, and two scale it too if the page's option allows it (grab.js). A or X puts it back
-// in front, in its real size. The thumbsticks move the viewer (walk.js).
+// real size. The thumbsticks move the viewer, up and down too with the right grip button held (walk.js).
+// A or X puts the model back in front.
 // The page's panels are at one hand, and the other one works them (handPanels.js).
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useFrame, useThree} from '@react-three/fiber';
 import * as THREE from 'three';
-import {carry} from './grab.js';
 import {HandPanels} from './handPanels.js';
 import {newRoom, walk} from './walk.js';
 
 const AHEAD = 0.3;          // m: from the head to the nearest side of the model, as it is put in front
 const BELOW = 0.25;         // m: its top below the eyes, but its bottom not below the floor
 const WIDE = 1.5;           // m: a model at least this wide stands on the floor
-const SCALES = [0.02, 50];  // how far two hands scale it (1: its real size)
 const NEAR = 0.02;          // m: the nearest that is drawn, for a model held close to the eyes
 const FAR = 200;
 const TRIGGER = 0;
 const GRIP = 1;             // buttons of a controller (WebXR's xr-standard gamepad)
 const A_OR_X = 4;
-const B_OR_Y = 5;
-const FREE = new THREE.Color(0x9aa5ad);
-const HOLDING = new THREE.Color(0x3cc99a);
+const PANELS = {left: 7, right: 5}; // shows the panels at that hand: the menu button (left only), B
+const HANDLE = 0x9aa5ad;
 const UP = new THREE.Vector3(0, 1, 0);
 const Z_UP_TO_Y_UP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 
@@ -72,8 +68,8 @@ export function usePresenting(gl) {
   return presenting;
 }
 
-/** The buttons that enter a headset, for the kinds of session the browser has, and the option `scaling`. */
-export function XrButtons({gl, presenting, scaling, onScaling, onError}) {
+/** The buttons that enter a headset, for the kinds of session the browser has. */
+export function XrButtons({gl, presenting, onError}) {
   const [modes, setModes] = useState([]);
   const starting = useRef(false);
   useEffect(() => {
@@ -119,9 +115,6 @@ export function XrButtons({gl, presenting, scaling, onScaling, onError}) {
       {presenting
         ? <button onClick={() => gl.xr.getSession()?.end()}>Exit the headset</button>
         : modes.map(([mode, label]) => <button key={mode} onClick={() => enter(mode)}>{label}</button>)}
-      <label className="chk" title="Holding the model with both hands scales it by the distance between them">
-        <input type="checkbox" checked={scaling} onChange={e => onScaling(e.target.checked)} /> Scale with both hands
-      </label>
     </div>
   );
 }
@@ -131,10 +124,9 @@ export function Lights({presenting, children}) {
   return <group rotation={[presenting ? -Math.PI / 2 : 0, 0, 0]}>{children}</group>;
 }
 
-/** What the hands take hold of: `children`, whose model matrix they change. On the page it is the
- *  identity. `model`: a ref to the group whose size counts; a new `fitKey` puts it back in front;
- *  `scaling`: whether two hands scale it. */
-export function Stage({model, fitKey, scaling, children}) {
+/** Where the model stands: `children`, whose model matrix puts them in front of the viewer. On the page it is the
+ *  identity. `model`: a ref to the group whose size counts; a new `fitKey` puts it back in front. */
+export function Stage({model, fitKey, children}) {
   const gl = useThree(s => s.gl);
   const get = useThree(s => s.get);
   const stage = useRef();
@@ -143,7 +135,7 @@ export function Stage({model, fitKey, scaling, children}) {
   const room = useRef(newRoom());     // where the viewer has moved to
   const floor = useRef(null);         // the reference space of the real room
   const hands = useRef(new Map());    // a controller (XRInputSource) -> its pose and buttons a frame ago
-  const materials = useMemo(() => [0, 1].map(() => new THREE.MeshBasicMaterial({color: FREE})), []);
+  const material = useMemo(() => new THREE.MeshBasicMaterial({color: HANDLE}), []);
 
   const [panels] = useState(() => new HandPanels(gl));
   useEffect(() => () => panels.dispose(), [panels]);
@@ -151,7 +143,6 @@ export function Stage({model, fitKey, scaling, children}) {
   const reset = useCallback(() => {
     stage.current.position.set(0, 0, 0);
     stage.current.quaternion.identity();
-    stage.current.scale.setScalar(1);
   }, []);
 
   useEffect(() => {
@@ -217,29 +208,31 @@ export function Stage({model, fitKey, scaling, children}) {
     const space = gl.xr.getReferenceSpace();
     if (!gl.xr.isPresenting || !frame || !space) return;
     const now = new Map();
+    let climb = 0; // the right stick up and down, while the grip button is held
     const pointing = {}; // by side: where a hand points, and what it does there
     for (const source of frame.session.inputSources) {
       const pose = source.gamepad && source.gripSpace && frame.getPose(source.gripSpace, space);
-      if (!pose) continue; // out of sight: it holds nothing until it is seen again
+      if (!pose) continue; // out of sight
       const {position: p, orientation: o} = pose.transform;
       now.set(source, {
         position: new THREE.Vector3(p.x, p.y, p.z), quaternion: new THREE.Quaternion(o.x, o.y, o.z, o.w),
-        holds: Boolean(source.gamepad.buttons[GRIP]?.pressed), home: Boolean(source.gamepad.buttons[A_OR_X]?.pressed),
-        panels: Boolean(source.gamepad.buttons[B_OR_Y]?.pressed),
+        home: Boolean(source.gamepad.buttons[A_OR_X]?.pressed),
+        panels: Boolean(source.gamepad.buttons[PANELS[source.handedness]]?.pressed),
       });
       const ray = frame.getPose(source.targetRaySpace, space)?.transform;
       if (!ray) continue;
+      let stick = [source.gamepad.axes[2] ?? 0, source.gamepad.axes[3] ?? 0];
+      if (source.handedness === 'right' && source.gamepad.buttons[GRIP]?.pressed) {
+        climb = stick[1];
+        stick = [0, 0]; // neither turns nor scrolls
+      }
       pointing[source.handedness] = {
         position: new THREE.Vector3(ray.position.x, ray.position.y, ray.position.z),
         quaternion: new THREE.Quaternion(ray.orientation.x, ray.orientation.y, ray.orientation.z, ray.orientation.w),
-        trigger: Boolean(source.gamepad.buttons[TRIGGER]?.pressed), stick: [source.gamepad.axes[2] ?? 0, source.gamepad.axes[3] ?? 0],
+        trigger: Boolean(source.gamepad.buttons[TRIGGER]?.pressed), stick,
       };
     }
     const before = hands.current;
-    const holding = [...now.keys()].filter(k => now.get(k).holds && before.get(k)?.holds);
-    const size = stage.current.scale.x;
-    carry(stage.current, holding.map(k => before.get(k)), holding.map(k => now.get(k)),
-      scaling ? SCALES : [size, size]);
     const pressed = button => [...now].filter(([k, h]) => h[button] && before.has(k) && !before.get(k)[button]).map(([k]) => k);
     if (pressed('home').length) place.current = true;
     pressed('panels').forEach(source => panels.toggle(source.handedness));
@@ -255,11 +248,10 @@ export function Stage({model, fitKey, scaling, children}) {
       if (!seen[i]) return;
       mark.position.copy(seen[i].position);
       mark.quaternion.copy(seen[i].quaternion);
-      materials[i].color.copy(seen[i].holds ? HOLDING : FREE);
     });
 
-    // from the next frame on: a model that is held comes along, as the hands do
-    if (head && floor.current && walk(room.current, sticks, head, delta)) {
+    // from the next frame on
+    if (head && floor.current && walk(room.current, sticks, climb, head, delta)) {
       gl.xr.setReferenceSpace(worldSpace(floor.current, room.current));
     }
   });
@@ -268,7 +260,7 @@ export function Stage({model, fitKey, scaling, children}) {
     <>
       <group ref={stage} name="stage">{children}</group>
       <primitive object={panels.group} />
-      {materials.map((material, i) => ( // where the controllers are: a handle, and its front end
+      {[0, 1].map(i => ( // where the controllers are: a handle, and its front end
         <group key={i} visible={false} ref={g => { if (g) marks.current[i] = g; }}>
           <mesh material={material} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.012, 0.012, 0.09, 16]} /></mesh>
           <mesh material={material} position={[0, 0, -0.05]}><sphereGeometry args={[0.018, 16, 12]} /></mesh>
