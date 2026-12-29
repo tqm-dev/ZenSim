@@ -106,12 +106,6 @@ echo 'PROJECT_DIR=../<folder>' > .env
 
 `PROJECT_DIR` takes precedence over `PROJECT`. To choose the machine and the application separately, use `MACHINE_DIR` and `APP_DIR`, which take precedence over both.
 
-## License
-
-Copyright (C) 2026 Takuma Hayashi
-
-ZenSim and its sample projects, their 3D models included, are licensed under the GNU Affero General Public License, version 3 or (at your option) any later version (`AGPL-3.0-or-later`): see [LICENSE](LICENSE). The git submodules in `modules/`, and the parts marked in the files themselves, are under their own licenses.
-
 ## Viewing in a VR headset
 
 With a Meta Quest, the simulation can be viewed in VR (WebXR) in its real size: you can walk around it. Connect the headset by USB, then press **Enter VR** in its browser, or **Enter AR** to see the room behind the model.
@@ -143,3 +137,9 @@ The headset needs developer mode, and the PC needs `adb` (Android SDK Platform-T
 | B | Show the panels at the right hand, or hide them |
 
 The panels are those of the page: the side panel, the switches and the messages. Downloads are left out. To leave, press **Exit the headset** on them.
+
+## License
+
+Copyright (C) 2026 Takuma Hayashi
+
+ZenSim and its sample projects, their 3D models included, are licensed under the GNU Affero General Public License, version 3 or (at your option) any later version (`AGPL-3.0-or-later`): see [LICENSE](LICENSE). The git submodules in `modules/`, and the parts marked in the files themselves, are under their own licenses.
