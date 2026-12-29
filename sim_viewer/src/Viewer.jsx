@@ -19,7 +19,7 @@
 // the moving objects every frame from the latest state. An object stays hidden until
 // its coordinates have come. The items (scene.items, by kind) are drawn instanced, one
 // InstancedMesh per shape of a kind, placed every frame from the state's `items`.
-import {Component, Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Component, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Canvas, useFrame, useLoader, useThree} from '@react-three/fiber';
 import {OrbitControls} from '@react-three/drei';
 import * as THREE from 'three';
@@ -346,7 +346,7 @@ function MiddleDoubleClick({onHome}) {
   return null;
 }
 
-export default function Viewer({scene, latest, ground, show, onPick, onError, fitKey, onHome, marks, onPresenting}) {
+export default memo(function Viewer({scene, latest, ground, show, onPick, onError, fitKey, onHome, marks, onPresenting}) {
   const model = useRef();
   const [gl, setGl] = useState(null);
   const presenting = usePresenting(gl);
@@ -386,4 +386,4 @@ export default function Viewer({scene, latest, ground, show, onPick, onError, fi
       <XrButtons gl={gl} presenting={presenting} scaling={scaling} onScaling={setScaling} onError={onError} />
     </>
   );
-}
+});

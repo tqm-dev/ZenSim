@@ -19,7 +19,7 @@
 // coordinates (scale / rotation / translation): those of the ground objects once on
 // connecting, which the page keeps, and those of the moving objects every frame. The
 // sliders send position targets on the same WebSocket.
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import * as THREE from 'three';
 import Viewer from './Viewer.jsx';
 import Panel from './Panel.jsx';
@@ -33,6 +33,7 @@ export default function App() {
   // while the recording is replayed (Replay.jsx), the view shows `frame` instead of the live state
   const frame = useRef(null);
   const [replayJoints, setReplayJoints] = useState(null);
+  const replay = useMemo(() => ({frame, setJoints: setReplayJoints}), []);
   const replaying = replayJoints !== null;
   const [pick, setPick] = useState(null);
   const [marks, setMarks] = useState(null); // of the trace (Trace.jsx), drawn in the view
@@ -92,7 +93,7 @@ export default function App() {
         <Panel onClose={() => setPanelOpen(false)}
           name={scene.name} joints={scene.joints} items={scene.items} dynamicParts={scene.dynamic_parts} physicsHz={scene.physics_hz} maxSubsteps={scene.max_substeps} state={replaying && panelState ? {...panelState, joints: replayJoints} : panelState} connected={connected} send={send}
           show={show} setShow={setShow} onFit={fitAll} onError={setViewError} setMarks={setMarks}
-          replay={{frame, setJoints: setReplayJoints}}
+          replay={replay}
         />
       )}
     </>
