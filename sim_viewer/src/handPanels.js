@@ -18,7 +18,7 @@
 // other hand points at them with a ray; its trigger does what the mouse's left button does on the page,
 // and its thumbstick scrolls.
 import * as THREE from 'three';
-import {elementAt, isStepped, paint, slide, step} from './paint.js';
+import {elementAt, paint, slide} from './paint.js';
 
 const PANELS = ['.status', '.xr', '.panel', '.switches']; // from top to bottom; those that the page has now
 const METRES = 0.00055;    // a pixel of the page
@@ -29,7 +29,6 @@ const TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0),
 const REFRESH = 0.2;       // s: between looks at whether the panels have changed
 const SCROLL = 900;        // pixels/s: with the stick pushed all the way
 const DEAD = 0.15;
-const REPEAT = [0.45, 0.08]; // s: a value held with the trigger steps again after the first, then after each second
 const OVER = 100;          // renderOrder: over the model, which could otherwise hide the panels
 
 const over = (options, order) => ({depthTest: false, depthWrite: false, transparent: true, toneMapped: false, ...options, order});
@@ -111,7 +110,7 @@ export class HandPanels {
     this.dot = drawn(new THREE.SphereGeometry(0.003, 12, 8), over({color: 0x8fc7e8}, 2));
     this.group.add(this.board, this.ray, this.dot);
     this.caster = new THREE.Raycaster();
-    this.held = null; // what the trigger holds: {element, picture, by, wait}
+    this.held = null; // what the trigger holds: {element, picture}
     this.end();
   }
 
@@ -171,7 +170,7 @@ export class HandPanels {
       return null;
     }
     if (pointer.trigger && !this.pulled && point) this.press(hit.object.userData.picture, point);
-    else if (pointer.trigger) this.hold(point, delta);
+    else if (pointer.trigger) this.hold(point);
     else this.release(true, point);
     this.pulled = pointer.trigger;
     if (point) this.scroll(hit.object.userData.picture, point, pointer.stick[1], delta);
@@ -205,13 +204,9 @@ export class HandPanels {
 
   press(picture, point) {
     const el = elementAt(picture.element, point.x, point.y);
-    const control = el.closest('button, select, input') ?? el;
-    this.held = {element: control, picture, wait: REPEAT[0]};
-    if (isStepped(control)) {
-      const r = control.getBoundingClientRect();
-      this.held.by = point.x < r.left + r.width / 2 ? -1 : 1;
-      step(control, this.held.by);
-    } else if (control.type === 'range') {
+    const control = el.closest('button, input') ?? el;
+    this.held = {element: control, picture};
+    if (control.type === 'range') {
       slide(control, point.x);
     } else {
       this.send('pointerdown', control, point);
@@ -220,25 +215,16 @@ export class HandPanels {
   }
 
   /** The trigger stays pulled, pointing at `point` of the page (undefined: beside the panels). */
-  hold(point, delta) {
-    if (!this.held) return;
-    const {element, by} = this.held;
-    if (by) {
-      this.held.wait -= delta;
-      if (this.held.wait > 0) return;
-      this.held.wait = REPEAT[1];
-      step(element, by);
-    } else if (element.type === 'range' && point) {
-      slide(element, point.x);
-    }
+  hold(point) {
+    if (this.held?.element.type === 'range' && point) slide(this.held.element, point.x);
   }
 
   /** The trigger is let go: a click, if it is `meant` and still points at what was pressed. */
   release(meant, point) {
     if (!this.held) return;
-    const {element, picture, by} = this.held;
+    const {element, picture} = this.held;
     this.held = null;
-    if (by || element.type === 'range') return;
+    if (element.type === 'range') return;
     this.send('pointerup', element, point);
     if (meant && point && picture.element && element.isConnected
       && element.contains(elementAt(picture.element, point.x, point.y))) element.click();

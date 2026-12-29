@@ -48,8 +48,14 @@ summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
 .panel-close { float: right; padding: 0 8px; font-size: 16px; }
 @media (max-width: 699px) { .panel { width: min(330px, 85vw); } }
 .num { width: 56px; background: #2d343a; color: #e4e6e8; border: 1px solid #47515a; border-radius: 4px; padding: 3px 5px; font: inherit; }
-.num.wide { width: auto; }
-button:disabled { opacity: .45; cursor: default; }
+.num.wide { width: 112px; white-space: nowrap; }
+.stepper { display: inline-flex; }
+.stepper .num { box-sizing: border-box; border-radius: 0; text-align: center; appearance: textfield; }
+.stepper .num::-webkit-inner-spin-button { display: none; }
+.stepper button { padding: 3px 8px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.stepper button:first-child { border-radius: 4px 0 0 4px; border-right: 0; }
+.stepper button:last-child { border-radius: 0 4px 4px 0; border-left: 0; }
+button:disabled, button[aria-disabled=true] { opacity: .45; cursor: default; }
 .gauge { position: relative; height: 8px; background: #2a3137; border: 1px solid #3d474f; border-radius: 4px; }
 .gauge .fill { position: absolute; left: 0; top: 0; bottom: 0; background: #2f5d4c; border-radius: 3px 0 0 3px; }
 .gauge .mark { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; background: #e4e6e8; border-radius: 1px; }
@@ -76,4 +82,3 @@ button:disabled { opacity: .45; cursor: default; }
 .in-headset .xr { width: max-content; }
 .in-headset .switches { width: max-content; max-width: 460px; flex-wrap: wrap; }
 .in-headset .status { max-width: 330px; }
-.stepped { display: inline-flex; justify-content: space-between; box-sizing: border-box; background: #2d343a; border: 1px solid #47515a; border-radius: 4px; padding: 3px 5px; white-space: nowrap; }

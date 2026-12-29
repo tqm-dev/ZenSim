@@ -17,6 +17,7 @@
 // The side panel: display switches, the items (workpieces), and where each moving joint is within its
 // URDF range. The joints are moved by the Sim Frontend (Zephyr), not from here.
 import {useState} from 'react';
+import Stepper from './Stepper.jsx';
 import Trace from './Trace.jsx';
 
 const isAngle = j => j.type !== 'prismatic';
@@ -77,8 +78,14 @@ function ItemControls({kind, item, count, send}) {
         </div>
       ) : null}
       <div className="bar">
-        <input className="num" type="number" min={1} max={item.max} value={want}
-          onChange={e => setWant(Number(e.target.value))} aria-label={`Number of ${item.label} to drop`} />
+        <Stepper value={want} onChange={setWant} label={`Number of ${item.label} to drop`}
+          next={(v, by) => {
+            const to = Math.min(Math.max(Math.round(v) + by, 1), item.max);
+            return to === v ? undefined : to;
+          }}>
+          <input className="num" type="number" min={1} max={item.max} value={want}
+            onChange={e => setWant(Number(e.target.value))} aria-label={`Number of ${item.label} to drop`} />
+        </Stepper>
         <button disabled={room === 0} onClick={() => send({type: 'items', kind, drop: n})}>Drop {n}</button>
         <button disabled={room === 0} onClick={() => send({type: 'items', kind, drop: room})}>Remaining {room}</button>
         <button disabled={count === 0} onClick={() => send({type: 'items', kind, clear: true})}>Clear</button>
@@ -99,12 +106,12 @@ function PhysicsControls({hz, max, physics, send}) {
     <details open>
       <summary>Physics</summary>
       <div className="bar">
-        <label className="chk" title={`How many steps 1/${hz} s is divided into. More is finer but slower. Returns to 1 when the Backend restarts`}>
-          Substeps
-          <select className="num wide" value={substeps} onChange={e => send({type: 'physics', substeps: Number(e.target.value)})}>
-            {options.map(n => <option key={n} value={n}>{n} ({Math.round(hz * n)} Hz)</option>)}
-          </select>
-        </label>
+        Substeps
+        <Stepper value={substeps} next={(v, by) => options[options.indexOf(v) + by]} label="Substeps"
+          onChange={n => send({type: 'physics', substeps: n})}
+          title={`How many steps 1/${hz} s is divided into. More is finer but slower. Returns to 1 when the Backend restarts`}>
+          <output className="num wide">{substeps} ({Math.round(hz * substeps)} Hz)</output>
+        </Stepper>
       </div>
       <div className={ms > budget ? 'warn' : 'dim'} title={`Time taken to compute 1/${hz} s (recent average). Above ${budget.toFixed(2)} ms it is slower than real time`}>
         Compute time {ms.toFixed(2)} / {budget.toFixed(2)} ms{ms > budget ? ' (slower than real time)' : ''}

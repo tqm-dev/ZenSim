@@ -19,12 +19,9 @@
 // copy of the element and the page's style sheets; a data: URL, because a canvas with such an image
 // from a blob: URL may not be used as a texture.
 const XHTML = 'http://www.w3.org/1999/xhtml';
-const STEPPED = 'select, input[type=number]'; // opened or typed in on the page; in a headset, stepped (step)
 
 let sheets = null;
 const css = () => (sheets ??= [...document.styleSheets].flatMap(s => [...s.cssRules].map(r => r.cssText)).join('\n'));
-
-const shown = el => (el instanceof HTMLSelectElement ? el.selectedOptions[0]?.text ?? '' : el.value);
 
 /** The markup of `el` as it is now, with what the page keeps outside the markup: values and scrolling. */
 function markup(el) {
@@ -33,14 +30,7 @@ function markup(el) {
   const news = [copy, ...copy.querySelectorAll('*')];
   olds.forEach((old, i) => {
     const now = news[i];
-    if (old.matches(STEPPED)) {
-      const box = document.createElement('span');
-      box.className = 'stepped';
-      box.style.width = `${old.offsetWidth}px`;
-      if (old.disabled) box.style.opacity = 0.45;
-      box.append(...['‹', shown(old), '›'].map(text => Object.assign(document.createElement('span'), {textContent: text})));
-      now.replaceWith(box);
-    } else if (old instanceof HTMLInputElement) {
+    if (old instanceof HTMLInputElement) {
       now.setAttribute('value', old.value);
       now.toggleAttribute('checked', old.checked);
     }
@@ -89,22 +79,6 @@ export function elementAt(el, x, y) {
     if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) return elementAt(child, x, y);
   }
   return el;
-}
-
-/** Whether `el` is worked by `step`. */
-export const isStepped = el => el.matches(STEPPED);
-
-/** The next (`by` 1) or previous (-1) value of a choice or a number. */
-export function step(el, by) {
-  if (el.disabled) return;
-  if (el instanceof HTMLSelectElement) {
-    el.selectedIndex = Math.min(Math.max(el.selectedIndex + by, 0), el.options.length - 1);
-  } else if (by > 0) {
-    el.stepUp();
-  } else {
-    el.stepDown();
-  }
-  el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', {bubbles: true}));
 }
 
 /** Put a slider at the point `x` of the page. */
