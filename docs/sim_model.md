@@ -51,6 +51,7 @@ parts:
 | Key | Default | Description |
 |---|---|---|
 | `urdf` | Required | The machine's URDF. The meshes are referenced from the URDF |
+| `display_tolerance` | 0.00005 | How far the surfaces that the viewer draws may be from the exported meshes [m] (approximate). At startup the Backend makes meshes with fewer triangles for drawing; the physics, the magnets and the viewer's "Collision shapes" use the exported meshes. Larger is faster to draw but coarser; 0 draws the exported meshes |
 | `expand` | None | For a design that places the same unit in several places: at startup, expands in memory the joints that only the first unit has to all units. Write all three of the following |
 | `expand.template` | | The link name of the unit that has the joints (e.g. `unit_1`). It must match the form of `copies` |
 | `expand.copies` | | The form of the units' link names, with `{n}` as the number (e.g. `"unit_{n}"`) |

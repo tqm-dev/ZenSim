@@ -19,7 +19,7 @@
 // coordinates (scale / rotation / translation): those of the ground objects once on
 // connecting, which the page keeps, and those of the moving objects every frame. The
 // sliders send position targets on the same WebSocket.
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import * as THREE from 'three';
 import Viewer from './Viewer.jsx';
 import Panel from './Panel.jsx';
@@ -33,6 +33,7 @@ export default function App() {
   // while the recording is replayed (Replay.jsx), the view shows `frame` instead of the live state
   const frame = useRef(null);
   const [replayJoints, setReplayJoints] = useState(null);
+  const replay = useMemo(() => ({frame, setJoints: setReplayJoints}), []);
   const replaying = replayJoints !== null;
   const [pick, setPick] = useState(null);
   const [marks, setMarks] = useState(null); // of the trace (Trace.jsx), drawn in the view
@@ -68,6 +69,8 @@ export default function App() {
     return () => clearTimeout(t);
   }, [status]);
 
+  const [presenting, setPresenting] = useState(false); // in a headset, where the panel is always open (handPanels.js)
+
   const error = sceneError
     ? `Error: ${sceneError}\nWaiting for the Backend (reconnects automatically). It can take 1 to 2 minutes to get ready.\nIf this continues, check docker compose logs sim-backend`
     : viewError || streamError;
@@ -75,7 +78,7 @@ export default function App() {
 
   return (
     <>
-      <Viewer scene={scene} latest={replaying ? frame : latest} ground={ground} show={show} onPick={setPick} onError={setViewError} fitKey={fitKey} onHome={fitAll} marks={marks} />
+      <Viewer scene={scene} latest={replaying ? frame : latest} ground={ground} show={show} onPick={setPick} onError={setViewError} fitKey={fitKey} onHome={fitAll} marks={marks} onPresenting={setPresenting} />
       {pick && (
         <div className="pick">
           {pick.link}  (joint: {pick.joint || '-'})  point [{pick.point.map(v => (v * 1000).toFixed(1)).join(', ')}] mm
@@ -85,12 +88,12 @@ export default function App() {
         ? <div className="status err" onClick={closeError} title="Click to close">{error}</div>
         : status && <div className="status">{status}</div>}
       {scene?.switches?.length > 0 && <Switches switches={scene.switches} states={panelState?.switches} connected={connected} send={send} />}
-      {scene && !panelOpen && <button className="panel-open" onClick={() => setPanelOpen(true)} title="Open the panel">☰</button>}
-      {scene && panelOpen && (
+      {scene && !panelOpen && !presenting && <button className="panel-open" onClick={() => setPanelOpen(true)} title="Open the panel">☰</button>}
+      {scene && (panelOpen || presenting) && (
         <Panel onClose={() => setPanelOpen(false)}
           name={scene.name} joints={scene.joints} items={scene.items} dynamicParts={scene.dynamic_parts} physicsHz={scene.physics_hz} maxSubsteps={scene.max_substeps} state={replaying && panelState ? {...panelState, joints: replayJoints} : panelState} connected={connected} send={send}
           show={show} setShow={setShow} onFit={fitAll} onError={setViewError} setMarks={setMarks}
-          replay={{frame, setJoints: setReplayJoints}}
+          replay={replay}
         />
       )}
     </>

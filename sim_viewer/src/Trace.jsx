@@ -17,7 +17,7 @@
 // The trace of the items' motion (the backend's item_trace.py, MuJoCo only): record for a while,
 // then see what turned the items, and replay it (Replay.jsx). Picking a cause or a turn marks it
 // in the 3D view; a turn is replayed from just before it as well.
-import {useCallback, useEffect, useState} from 'react';
+import {memo, useCallback, useEffect, useState} from 'react';
 import Replay from './Replay.jsx';
 import {ask} from './backend.js';
 
@@ -30,7 +30,7 @@ const boundsText = c => (c.bounds
   : 'No extent is shown for moving parts and items');
 const sameCause = (c, k) => c && c.part === k.part && c.shape === k.shape && c.piece === k.piece;
 
-export default function Trace({items, setMarks, onError, replay}) {
+export default memo(function Trace({items, setMarks, onError, replay}) {
   const [status, setStatus] = useState(null);
   const [report, setReport] = useState(null);
   const [picked, setPicked] = useState(null);
@@ -112,7 +112,7 @@ export default function Trace({items, setMarks, onError, replay}) {
         {recording
           ? <button onClick={stop}>Stop recording</button>
           : <button onClick={start} title="Record until Stop recording is pressed. The previous recording is discarded">Start recording</button>}
-        {report?.trace.settings.lift && <a href="/api/trace/lifts" title="Position and orientation of each lifted item from the start of its lift, with notes on how to read them">JSON for AI</a>}
+        {report?.trace.settings.lift && <a className="page-only" href="/api/trace/lifts" title="Position and orientation of each lifted item from the start of its lift, with notes on how to read them">JSON for AI</a>}
       </div>
       {report && (
         <>
@@ -154,7 +154,7 @@ export default function Trace({items, setMarks, onError, replay}) {
               </table>
             </div>
           </details>
-          <div className="bar">
+          <div className="bar page-only">
             <a href="/api/trace/samples.csv">Motion CSV</a>
             <a href="/api/trace/contacts.csv">Contacts CSV</a>
           </div>
@@ -162,4 +162,4 @@ export default function Trace({items, setMarks, onError, replay}) {
       )}
     </details>
   );
-}
+});

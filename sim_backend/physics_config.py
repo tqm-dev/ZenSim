@@ -213,6 +213,8 @@ the placements of a repeated unit to expand (expand_units.py):
 
     model:
       urdf: urdf/machine.urdf    # relative to this file; its meshes next to it
+      display_tolerance: 0.00005 # m, optional: how far the drawn meshes may be from the exported
+                                 # ones (display_meshes.py); 0: draw the exported ones
       expand:                    # optional: a unit placed several times, joints in the first only
         template: unit_1         # the link whose subtree has the joints
         copies: unit_{n}         # the links of the template and its copies; {n} a number
@@ -347,7 +349,8 @@ OUTPUT_TYPES = ("gpio_output",)
 OUTPUT_MODELS = ("dummy",)
 PART_DEFAULT_KEYS = {"collision", "simplify", "friction", "concavity"}  # parts.defaults
 SECTIONS = ("model", "world", "devices", "switches", "sensors", "parts", "items", "magnets", "trace")
-MODEL_KEYS = {"urdf", "expand"}
+MODEL_KEYS = {"urdf", "expand", "display_tolerance"}
+DISPLAY_TOLERANCE = 0.00005  # m
 ITEM_KEYS = {"label", "urdf", "max", "magnet", "collision", "round_radius", "remove_below", "friction",
              "linear_damping", "angular_damping", "links", "drop"}
 # items.defaults: what is not a kind's own (its model, how many, where it drops, its magnet)
@@ -513,7 +516,7 @@ def free_parts(path, data, robot):
 
 def model_settings(path, data):
     """The `model` section of a sim_model.yaml (read_yaml), checked: {urdf (its path), expand
-    (expand_units.settings, or None)}."""
+    (expand_units.settings, or None), display_tolerance (m)}."""
     import expand_units
 
     path = Path(path)
@@ -521,7 +524,7 @@ def model_settings(path, data):
     m = data.get("model")
     if not isinstance(m, dict) or "urdf" not in m or set(m) - MODEL_KEYS:
         raise ConfigError(f"{where}: give urdf (the machine's URDF, relative to this file) and, for a unit "
-                          "placed several times, expand")
+                          "placed several times, expand; display_tolerance is optional")
     urdf = (path.parent / str(m["urdf"])).resolve()
     if not urdf.is_file():
         raise ConfigError(f"{where}: urdf {m['urdf']} not found ({urdf})")
@@ -531,7 +534,10 @@ def model_settings(path, data):
             expand = expand_units.settings(f"{where}.expand", m["expand"])
         except expand_units.ExpandError as e:
             raise ConfigError(str(e)) from None
-    return {"urdf": urdf, "expand": expand}
+    tolerance = _number(where, "display_tolerance", m.get("display_tolerance", DISPLAY_TOLERANCE))
+    if not 0 <= tolerance < float("inf"):
+        raise ConfigError(f"{where}: display_tolerance must be 0 (draw the exported meshes) or more, not {tolerance!r}")
+    return {"urdf": urdf, "expand": expand, "display_tolerance": tolerance}
 
 
 class PhysicsConfig:

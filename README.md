@@ -111,3 +111,35 @@ echo 'PROJECT_DIR=../<folder>' > .env
 Copyright (C) 2026 Takuma Hayashi
 
 ZenSim and its sample projects, their 3D models included, are licensed under the GNU Affero General Public License, version 3 or (at your option) any later version (`AGPL-3.0-or-later`): see [LICENSE](LICENSE). The git submodules in `modules/`, and the parts marked in the files themselves, are under their own licenses.
+
+## Viewing in a VR headset
+
+With a Meta Quest, the simulation can be viewed in VR (WebXR) in its real size: you can walk around it. Connect the headset by USB, then press **Enter VR** in its browser, or **Enter AR** to see the room behind the model.
+
+### Connecting by USB
+
+The headset needs developer mode, and the PC needs `adb` (Android SDK Platform-Tools). Nothing is opened to the network.
+
+1. Turn on developer mode on the headset (in the Meta Horizon phone app).
+2. Start as usual (`docker compose up`), and in another terminal run:
+
+   ```bash
+   $ sim_viewer/quest_usb.sh
+   ```
+
+3. Connect the headset by USB, and the first time allow USB debugging in the headset. The viewer opens in its browser, again each time it is connected.
+
+### Controllers
+
+| Controller | Action |
+|---|---|
+| Left thumbstick | Move forward, back, left and right |
+| Right thumbstick, left and right | Turn |
+| Right thumbstick, up and down, while pointing at a panel | Scroll it |
+| Hold the right grip button, right thumbstick up and down | Go up and down |
+| A or X | Put the model back in front of you |
+| Point at the panels with the other hand, and pull the trigger | Press a button, move a slider and so on, as with the mouse |
+| Menu button (☰, on the left controller) | Show the panels at the left hand (they are there at first), or hide them |
+| B | Show the panels at the right hand, or hide them |
+
+The panels are those of the page: the side panel, the switches and the messages. Downloads are left out. To leave, press **Exit the headset** on them.

@@ -19,6 +19,7 @@
 // comes in pieces of CHUNK seconds, the next one ahead of time; between its frames the poses
 // are interpolated, so slow motion is smooth.
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {addEffect} from '@react-three/fiber';
 import {Quaternion} from 'three';
 import {ask} from './backend.js';
 
@@ -95,11 +96,11 @@ export default function Replay({seconds, items, jump, replay, onError}) {
 
   useEffect(() => {
     if (!on) return undefined;
-    let id = 0;
     let last = performance.now();
     let told = 0;
-    const tick = now => {
-      id = requestAnimationFrame(tick);
+    // each frame of the view, in a headset too (the page's requestAnimationFrame may stand still there)
+    const stop = addEffect(() => {
+      const now = performance.now();
       const {playing: run, speed: rate, follow: item, items: kinds, seconds: end} = settings.current;
       const dt = Math.min((now - last) / 1000, 1);
       last = now;
@@ -119,10 +120,9 @@ export default function Replay({seconds, items, jump, replay, onError}) {
       if (!run) return;
       time.current = Math.min(time.current + dt * rate, end);
       if (time.current >= end) setPlaying(false);
-    };
-    id = requestAnimationFrame(tick);
+    });
     return () => {
-      cancelAnimationFrame(id);
+      stop();
       frame.current = null;
       setJoints(null); // back to the live state
     };
