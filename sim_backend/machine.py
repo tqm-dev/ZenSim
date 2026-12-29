@@ -38,7 +38,7 @@ class Machine:
 
     robot: the URDF's <robot> (expanded); urdf_path, urdf_dir; expand: its settings or None;
     report: lines on what the expansion did; model (kinematics.Model), scene, static_poses;
-    config (PhysicsConfig); name: the robot's name."""
+    config (PhysicsConfig); name: the robot's name; display_tolerance: m (display_meshes.py)."""
 
     def __init__(self, path, max_linear=0.05, max_angular=3.0):
         self.path = Path(path).resolve()
@@ -46,6 +46,7 @@ class Machine:
         m = model_settings(self.path, data)
         self.urdf_path, self.expand = m["urdf"], m["expand"]
         self.urdf_dir = self.urdf_path.parent
+        self.display_tolerance = m["display_tolerance"]
         try:
             self.robot = ET.parse(self.urdf_path).getroot()
         except ET.ParseError as e:

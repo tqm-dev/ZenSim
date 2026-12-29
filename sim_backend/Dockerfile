@@ -17,10 +17,17 @@
 
 # Only the dependencies are in the image, and the MuJoCo plugin of the magnets; the code is mounted at /app
 # (see docker-compose.yaml)
+FROM python:3.12-slim AS wheels
+# meshoptimizer comes as source only
+RUN apt-get update && apt-get install -y --no-install-recommends g++ && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt /tmp/requirements.txt
+RUN pip wheel --no-cache-dir --wheel-dir /wheels -r /tmp/requirements.txt
+
 FROM python:3.12-slim AS dependencies
 
 COPY requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt
+RUN --mount=type=bind,from=wheels,source=/wheels,target=/wheels \
+    pip install --no-cache-dir --no-index --find-links=/wheels -r /tmp/requirements.txt
 
 FROM dependencies AS magnets-plugin
 RUN apt-get update && apt-get install -y --no-install-recommends g++ && rm -rf /var/lib/apt/lists/*

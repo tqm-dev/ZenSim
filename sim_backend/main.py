@@ -67,6 +67,7 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
                              The scene has no object poses: they come over the WebSocket.
   GET  /mesh/<file>          a mesh (STL) of the scene
   GET  /mesh/items/<kind>/<file>  a mesh (STL) of a kind of items
+  GET  /mesh/display/<file>  one of them simplified for drawing: what the scene's visuals name (display_meshes.py)
   GET  /urdf/<file>          the expanded URDF (and its meshes), for other tools
   GET  /api/state            one state message
   WS   /api/ws               WebSocket. On connecting, the server sends the model
@@ -180,6 +181,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError,
 
 from physics.geometry import srt_matrix
 from device_emulation.devices import DeviceError, DeviceHub
+from display_meshes import DisplayMeshes
 from machine import Machine
 from physics_config import ConfigError
 from sim import MAX_SUBSTEPS, Sim
@@ -287,6 +289,14 @@ print("outputs: " + (", ".join(f"{d} {o['type']} ({o['model']}) on {o['part']}" 
                      or "none"), flush=True)
 
 
+def mesh_path(url):
+    """The file of a mesh of the scene (/mesh/<file>, /mesh/items/<kind>/<file>), or None: another URL."""
+    kind, _, name = url.removeprefix("/mesh/items/").partition("/") if url.startswith("/mesh/items/") \
+        else (None, "", url.removeprefix("/mesh/"))
+    path = (ITEMS[kind].dir if kind else URDF_DIR) / name
+    return path if path.is_file() else None
+
+
 def versioned_meshes(node):
     """A copy of the scene whose mesh URLs carry the file's modification time (?v=): a browser
     may keep using a cached STL, even on a forced reload, so a changed file needs a new URL."""
@@ -296,17 +306,19 @@ def versioned_meshes(node):
         return node
     out = {k: versioned_meshes(v) for k, v in node.items()}
     url = node.get("mesh")
-    if isinstance(url, str) and url.startswith("/mesh/"):
-        kind, _, name = url.removeprefix("/mesh/items/").partition("/") if url.startswith("/mesh/items/") \
-            else (None, "", url.removeprefix("/mesh/"))
-        path = (ITEMS[kind].dir if kind else URDF_DIR) / name
-        if path.is_file():
-            out["mesh"] = f"{url}?v={path.stat().st_mtime_ns}"
+    if isinstance(url, str) and url.startswith("/mesh/") and (path := mesh_path(url)):
+        out["mesh"] = f"{url}?v={path.stat().st_mtime_ns}"
     return out
 
 
 TRACE_UNITS = item_trace.unit_frames(SCENE["objects"], STATIC_POSES, MACHINE.group_of, srt_matrix)
-SCENE_JSON = json.dumps(versioned_meshes(SCENE), separators=(",", ":"))
+try:
+    DISPLAY = DisplayMeshes(SCENE, mesh_path, MACHINE.display_tolerance, os.environ.get("MESH_CACHE"))
+except ModuleNotFoundError as e:
+    sys.exit(f"error: no Python module {e.name}: build the image again (docker compose build sim-backend), or on the "
+             "host install sim_backend/requirements.txt")
+print(DISPLAY.describe(), flush=True)
+SCENE_JSON = json.dumps(versioned_meshes(DISPLAY.scene), separators=(",", ":"))
 STATIC_JSON = json.dumps({"type": "static", "bodies": STATIC_POSES}, separators=(",", ":"))
 
 
@@ -346,6 +358,13 @@ def file_in(folder, name, suffixes):
 @app.get("/mesh/{name}", summary="A mesh (STL) of the scene")
 def mesh(name: str):
     return FileResponse(file_in(URDF_DIR, name, {".stl"}), media_type="model/stl")
+
+
+@app.get("/mesh/display/{name}", summary="A mesh (STL) simplified for drawing")
+def display_mesh(name: str):
+    if name not in DISPLAY.files:
+        raise HTTPException(404, "not found")
+    return Response(DISPLAY.files[name], media_type="model/stl")
 
 
 @app.get("/mesh/items/{kind}/{name}", summary="A mesh (STL) of a kind of items")

@@ -4,3 +4,4 @@ numpy==2.5.5
 PyYAML==6.0.4
 mujoco==4.1.0
 coacd==1.0.14
+meshoptimizer==0.2.30a0
