@@ -114,7 +114,7 @@ export function XrButtons({gl, presenting, onError}) {
   return (
     <div className="xr">
       {presenting
-        ? <button onClick={() => gl.xr.getSession()?.end()}>Exit the headset</button>
+        ? <button onClick={() => gl.xr.getSession()?.end()}>Exit</button>
         : modes.map(([mode, label]) => <button key={mode} onClick={() => enter(mode)}>{label}</button>)}
     </div>
   );

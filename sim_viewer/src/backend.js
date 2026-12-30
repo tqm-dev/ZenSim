@@ -57,7 +57,8 @@ export function useScene() {
  * once; `ground` (a ref) keeps them, with a version that changes when they arrive.
  * `latest` (a ref) always holds the last state message (the moving objects), for the
  * 3D view to read every frame without re-rendering React; `panelState` is a copy at
- * `panelHz` for the panel. The socket reconnects by itself.
+ * `panelHz` for the panel. `powerSaving`: the setting that saves power on the backend's
+ * computer, or null (host_power.py). The socket reconnects by itself.
  */
 export function useStream(panelHz = 10) {
   const latest = useRef(null);
@@ -66,6 +67,7 @@ export function useStream(panelHz = 10) {
   const [connected, setConnected] = useState(false);
   const [panelState, setPanelState] = useState(null);
   const [error, setError] = useState(null);
+  const [powerSaving, setPowerSaving] = useState(null);
 
   useEffect(() => {
     let closed = false;
@@ -86,6 +88,8 @@ export function useStream(panelHz = 10) {
           }
         } else if (msg.type === 'static') {
           ground.current = {bodies: msg.bodies, version: ground.current.version + 1};
+        } else if (msg.type === 'host') {
+          setPowerSaving(msg.power_saving);
         } else if (msg.type === 'error') {
           setError(`Backend: ${msg.error}`);
         }
@@ -109,7 +113,7 @@ export function useStream(panelHz = 10) {
     else setError('Not connected to the Backend');
   }, []);
 
-  return {latest, ground, connected, panelState, send, error, clearError: () => setError(null)};
+  return {latest, ground, connected, panelState, powerSaving, send, error, clearError: () => setError(null)};
 }
 
 /** A request to the backend for JSON; its error message when it refuses. */

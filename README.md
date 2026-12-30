@@ -91,6 +91,15 @@ $ docker compose restart sim-backend
 $ PROJECT_DIR=samples/<project-name> docker compose --profile build up
 ```
 
+### When the simulation is slow
+
+Desktops usually save power by default (the profile "balanced"). The CPU's clock then stays low while ZenSim runs, and the simulation can fall behind real time, which makes the controls respond late. The viewer says so when it finds such a setting on the computer that runs ZenSim (Linux). There, not in a container:
+
+```bash
+$ powerprofilesctl set performance   # or the power mode in the desktop's settings
+$ powerprofilesctl set balanced      # back again
+```
+
 ## Opening from another device (VPN)
 
 By default the viewer answers only on this computer (`localhost`). To open it from other devices too, over a VPN such as Tailscale or WireGuard, write this computer's IPv4 address there in `.env`, next to `docker-compose.yaml` (git ignores the file), and start as usual:
@@ -135,7 +144,7 @@ The headset needs developer mode, and the PC needs `adb` (Android SDK Platform-T
 | Menu button (☰, on the left controller) | Show the panels at the left hand (they are there at first), or hide them |
 | B | Show the panels at the right hand, or hide them |
 
-The panels are those of the page: the side panel, the switches and the messages. Downloads are left out. To leave, press **Exit the headset** on them.
+The panels are those of the page: the side panel, the switches and the messages. Downloads are left out. To leave, press **Exit** on them.
 
 ## License
 

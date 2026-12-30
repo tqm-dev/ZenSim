@@ -84,7 +84,9 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
                                 "physics": {"substeps", "ms_per_step"},     below
                                 "switches": {name: on},
                                 "lamps": {name: lit}}                     (lamps.py)
-                             in world (model) coordinates. The client may send:
+                             in world (model) coordinates; and at first and at each change
+                               {"type": "host", "power_saving": the setting | null}  (host_power.py)
+                             The client may send:
                                {"type": "joints", "targets": {"<joint>": target, ...}}
                                {"type": "items", "kind", "drop": count}  or
                                {"type": "items", "kind" (optional: all), "clear": true}
@@ -187,6 +189,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError,
 from physics.geometry import srt_matrix
 from device_emulation.devices import DeviceError, DeviceHub
 from display_meshes import DisplayMeshes
+from host_power import HostPower
 from machine import Machine
 from physics_config import ConfigError
 from sim import MAX_SUBSTEPS, Sim
@@ -610,6 +613,9 @@ def handle_command(msg, page):
         raise ValueError(f"unknown message type: {kind}")
 
 
+host_power = HostPower()
+
+
 @app.websocket("/api/ws")
 async def ws_endpoint_sim_viewer(ws: WebSocket):
     await ws.accept()
@@ -617,7 +623,11 @@ async def ws_endpoint_sim_viewer(ws: WebSocket):
 
     async def send_states():
         period = 1.0 / RATE
+        told = ...  # nothing yet
         while True:
+            if host_power.saving != told:
+                told = host_power.saving
+                await ws.send_text(json.dumps({"type": "host", "power_saving": told}))
             await ws.send_text(sim.snapshot)
             await asyncio.sleep(period)
 

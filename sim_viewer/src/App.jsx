@@ -23,12 +23,13 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import * as THREE from 'three';
 import Viewer from './Viewer.jsx';
 import Panel from './Panel.jsx';
+import PowerNotice from './PowerNotice.jsx';
 import ProjectPanel, {useControllers} from './ProjectPanel.jsx';
 import {useScene, useStream} from './backend.js';
 
 export default function App() {
   const {scene, error: sceneError} = useScene();
-  const {latest, ground, connected, panelState, send, error: streamError, clearError} = useStream();
+  const {latest, ground, connected, panelState, powerSaving, send, error: streamError, clearError} = useStream();
   const [show, setShow] = useState({visual: true, collision: false, frames: false});
   // while the recording is replayed (Replay.jsx), the view shows `frame` instead of the live state
   const frame = useRef(null);
@@ -97,6 +98,7 @@ export default function App() {
           replay={replay}
         />
       )}
+      {connected && powerSaving && <PowerNotice setting={powerSaving} />}
     </>
   );
 }
