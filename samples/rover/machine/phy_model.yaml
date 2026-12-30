@@ -26,22 +26,24 @@ world:
 devices:
   steering_servo:
     type: servo
-    min_pulse_us: 500
-    max_pulse_us: 2500
-    max_angle: 180
-    speed_dps: 400
-    signal_off: hold
     model: ideal
+    params:
+      min_pulse_us: 500
+      max_pulse_us: 2500
+      max_angle: 180
+      speed_dps: 400
+      signal_off: hold
   # The maximum speed at which Cerebri's signal for the B3RB (center 25 µs, 717 ns per rad/s) gives the
   # commanded speed
   drive_motor:
     type: motor
-    min_pulse_us: 0
-    max_pulse_us: 50
-    max_rpm: 333
-    stall_torque: 0.3
-    signal_off: stop
     model: ideal
+    params:
+      min_pulse_us: 0
+      max_pulse_us: 50
+      max_rpm: 333
+      stall_torque: 0.3
+      signal_off: stop
 
 # The devices' ids are the numbers in device-ids of app/boards/mps2_an521_cpu0.overlay
 parts:
@@ -53,11 +55,11 @@ parts:
     collision: none
   knuckle_left:
     # 1 rad of steering is 800 µs (straight ahead at 1500 µs)
-    actuator: {device: steering_servo, id: 0, angle_at_lower: 57.6, angle_at_upper: 122.4}
+    actuator: {device: steering_servo, id: 0, params: {angle_at_lower: 57.6, angle_at_upper: 122.4}}
   drive_gear:
     type: jointed
+    params: {differential: [wheel_rear_left, wheel_rear_right]}
     collision: none
-    differential: [wheel_rear_left, wheel_rear_right]
     actuator: {device: drive_motor, id: 1, positive: increase}
   rover:
     type: dynamic

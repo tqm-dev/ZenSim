@@ -21,11 +21,19 @@
 gpio_inputs: [10, 11, 12, 13, 14, 15]
 
 sensors:
-  rover:
-    - {id: 2, type: imu, model: ideal, link: imu, rate_hz: 500}
-  drive_gear:
+  imu:
+    part: rover
+    type: imu
+    model: ideal
+    params: {link: imu, rate_hz: 500}
+    id: 2
+  encoder:
+    part: drive_gear
+    type: encoder
+    model: ideal
     # As with the B3RB's encoder, the count decreases when driving forward
-    - {id: 3, type: encoder, model: ideal, rate_hz: 100, counts_per_rev: 4096, positive: decrease}
+    params: {rate_hz: 100, counts_per_rev: 4096, positive: decrease}
+    id: 3
 
 switches:
   forward: {label: Forward, key: KeyW, gpio_input: 10}

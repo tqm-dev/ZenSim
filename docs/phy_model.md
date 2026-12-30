@@ -6,6 +6,7 @@ What does not bear on the physics (sensors, GPIO, buttons, recording, display) g
 
 - It is read by the Backend (at startup) and by the build of the Zephyr application (which generates ranges of motion and servo values). After a change, run `docker compose restart sim-backend`. If you changed a device's values or how it is mounted, rebuild the application too.
 - **Do not repeat what is in the URDF**: the kinds of the parts, the joints' ranges, speeds and mimic ratios, masses, shapes and dimensions.
+- What a thing has whatever its type is written directly; **the settings that only its `type` takes go in `params`** (`devices`, `actuator`, and `parts` with a `type`).
 - Unknown keys, out-of-range values and duplicate keys are errors at startup.
 - Paths are relative to this file. Units are m, kg, s and N unless stated otherwise.
 - The checks and the defaults are implemented in [`sim_backend/physics_config.py`](../sim_backend/physics_config.py).
@@ -33,16 +34,17 @@ world:
 devices:
   servo:
     type: servo
-    min_pulse_us: 500
-    max_pulse_us: 2500
-    max_angle: 180
-    speed_dps: 600
-    signal_off: hold
     model: ideal
+    params:
+      min_pulse_us: 500
+      max_pulse_us: 2500
+      max_angle: 180
+      speed_dps: 600
+      signal_off: hold
 
 parts:
   arm:
-    actuator: {device: servo, id: 0, angle_at_zero: 90, positive: increase}
+    actuator: {device: servo, id: 0, positive: increase, params: {angle_at_zero: 90}}
 ```
 
 ## model
@@ -92,45 +94,47 @@ The names, meanings and defaults are the same as MuJoCo's (`threads` is the size
 
 ## devices
 
-The specifications of the motors themselves, by name. Which part a motor moves, and how, goes in [`actuator` under `parts`](#actuator). Besides `type`, every key is required for a device that a part uses.
-
-`type: stepper` (stepper motor)
+The specifications of the motors themselves, by name. Which part a motor moves, and how, goes in [`actuator` under `parts`](#actuator). Every key is required for a device that a part uses.
 
 | Key | Description |
 |---|---|
+| `type` | `stepper`, `servo`, `esc` or `motor` |
+| `model` | Only `ideal` (what it leaves out is given with each type) |
+| `params` | The settings of that type (tables below) |
+
+`type: stepper` (stepper motor). `ideal`: never loses steps by stalling
+
+| `params` | Description |
+|---|---|
 | `steps_per_rev` | Full steps per revolution (200 for 1.8°) |
 | `disabled` | Only `hold`: keeps its position even when not energized |
-| `model` | Only `ideal`: never loses steps by stalling |
 
-`type: servo` (PWM servo)
+`type: servo` (PWM servo). `ideal`: moves at a constant speed whatever the load
 
-| Key | Description |
+| `params` | Description |
 |---|---|
 | `min_pulse_us`, `max_pulse_us` | Pulse widths for 0° and `max_angle` [µs]. Outside this range the angle is that of the nearer end |
 | `max_angle` | Maximum angle [°] |
 | `speed_dps` | Rotation speed [°/s] |
 | `signal_off` | Only `hold`: keeps its position even without a signal |
-| `model` | Only `ideal`: moves at a constant speed whatever the load |
 
-`type: esc` (brushless motor and ESC; the PWM sets the speed)
+`type: esc` (brushless motor and ESC; the PWM sets the speed). `ideal`: turns at the speed of the signal whatever the load
 
-| Key | Description |
+| `params` | Description |
 |---|---|
 | `min_pulse_us`, `max_pulse_us` | Pulse widths for stop and full speed [µs]. The speed is proportional in between; outside this range it is that of the nearer end |
 | `max_rpm` | Maximum speed [rpm] |
 | `time_constant_ms` | Time constant of the first-order lag with which the speed follows the signal [ms] |
 | `signal_off` | Only `stop`: stops without a signal |
-| `model` | Only `ideal`: turns at the speed of the signal whatever the load |
 
 `type: motor` (geared DC motor and driver; the PWM turns it in both directions)
 
-| Key | Description |
+| `params` | Description |
 |---|---|
 | `min_pulse_us`, `max_pulse_us` | Pulse widths for full speed in the reverse and the positive direction [µs]. It stops at the center. Proportional in between; outside this range the value is that of the nearer end |
 | `max_rpm` | Maximum speed without load [rpm] |
 | `stall_torque` | Torque at standstill with a full-speed signal [N·m]. The torque falls as the speed approaches the one the signal asks for, and is 0 there |
 | `signal_off` | Only `stop`: no signal is the same as the stop signal |
-| `model` | Only `ideal` |
 
 ## parts
 
@@ -141,16 +145,16 @@ The keys of `parts` are patterns of part names (`*` and `?`). A part is a movabl
 
 ### Kinds of parts
 
-The kind follows from the URDF. Only `belt`, `dynamic` and `jointed` are written as `type`.
+The kind follows from the URDF. Only `belt`, `dynamic` and `jointed` are written as `type`; `params` goes in the same pattern as `type`.
 
-| Kind | How it is decided | Keys only for this kind |
-|---|---|---|
-| `fixed` | A part of the ground (no movable joint) | |
-| `belt` | `type: belt` on a part of the ground | `joint`, `radius` |
-| `kinematic` | A part moved by a joint (without `<mimic>` in the URDF). It is moved by position, so it passes through other parts | `actuator`, `propeller` |
-| `mimic` | A part that follows another joint through `<mimic>` in the URDF | `propeller` |
-| `dynamic` | `type: dynamic` on a part attached to the ground by a fixed joint. The joint is removed, and the part moves freely under gravity, contact and propeller forces | `linear_damping`, `angular_damping` |
-| `jointed` | `type: jointed` on a part attached by a joint to a part of the ground, a `dynamic` part or another `jointed` part. It has mass and contacts, is held only by its joint, and is moved by forces (wheels, doors, passive rollers, ...) | `actuator`, `differential`, `propeller` |
+| Kind | How it is decided | `params` | Other keys of this kind |
+|---|---|---|---|
+| `fixed` | A part of the ground (no movable joint) | | |
+| `belt` | `type: belt` on a part of the ground | `joint`, `radius` | |
+| `kinematic` | A part moved by a joint (without `<mimic>` in the URDF). It is moved by position, so it passes through other parts | | `actuator`, `propeller` |
+| `mimic` | A part that follows another joint through `<mimic>` in the URDF | | `propeller` |
+| `dynamic` | `type: dynamic` on a part attached to the ground by a fixed joint. The joint is removed, and the part moves freely under gravity, contact and propeller forces | `linear_damping`, `angular_damping` | |
+| `jointed` | `type: jointed` on a part attached by a joint to a part of the ground, a `dynamic` part or another `jointed` part. It has mass and contacts, is held only by its joint, and is moved by forces (wheels, doors, passive rollers, ...) | `differential` | `actuator`, `propeller` |
 
 ### Common keys
 
@@ -174,7 +178,7 @@ All of these except `extend` can be written in `parts.defaults`.
 
 `<box>`, `<cylinder>` and `<sphere>` in the URDF are used as they are, except with `none`. The result of the splitting is cached, so it takes time only the first time and after a change of the shape or these settings.
 
-### Keys of belt
+### params of belt
 
 | Key | Description |
 |---|---|
@@ -183,7 +187,7 @@ All of these except `extend` can be written in `parts.defaults`.
 
 The belt's shape does not move; only the velocity of its surface carries things.
 
-### Keys of dynamic
+### params of dynamic
 
 | Key | Default | Description |
 |---|---|---|
@@ -191,7 +195,7 @@ The belt's shape does not move; only the velocity of its surface carries things.
 
 The pattern matches the link's name in the URDF. The initial position is the one in the URDF. Mass, center of mass and inertia combine the `<inertial>` of the links of the part and of the parts it carries on joints (propellers and so on, but not `jointed` ones). The carried parts remain `kinematic` or `mimic`, move by their joints and travel with the `dynamic` part. A `dynamic` part makes contact with the ground, moving parts and items. To put it back at its initial position, use "Reset to start" in the viewer or `POST /api/bodies/reset` (the joints of `jointed` parts are reset too).
 
-### Keys of jointed
+### params of jointed
 
 | Key | Default | Description |
 |---|---|---|
@@ -222,15 +226,19 @@ The forces act on the `dynamic` part that carries the propeller (for a `jointed`
 
 The device that moves a `kinematic` or `jointed` part. A part can have only one.
 
-| Key | Applies to | Description |
+| Key | Description |
+|---|---|
+| `device` | A name in `devices`. Its type decides what `params` takes |
+| `id` | `device_id` (an integer from 0, unique in this file and `io_model.yaml` together). Use the same number as in `device-ids` of the Sim Frontend's devicetree. When the pattern matches several parts, a list in the order of the part names |
+| `positive` | `increase` or `decrease`: whether a step in the positive direction (for a servo a larger angle, for an ESC or DC motor its rotation) increases or decreases the joint's value. Left out for a servo with `angle_at_lower` and `angle_at_upper` |
+| `params` | What only that type of device takes (table below). None for an ESC and a DC motor |
+
+| Device's type | `params` | Description |
 |---|---|---|
-| `device` | All | A name in `devices` |
-| `id` | All | `device_id` (an integer from 0, unique in this file and `io_model.yaml` together). Use the same number as in `device-ids` of the Sim Frontend's devicetree. When the pattern matches several parts, a list in the order of the part names |
-| `gear` | Stepper, rotating joint | Motor revolutions per revolution of the joint |
-| `lead_mm` | Stepper, linear joint | Travel of the joint per motor revolution [mm] |
-| `positive` | Stepper, servo on the joint's axis, ESC, DC motor | `increase` or `decrease`: whether a step in the positive direction (for a servo a larger angle, for an ESC or DC motor its rotation) increases or decreases the joint's value |
-| `angle_at_zero` | Servo on the joint's axis | The servo's angle at joint value 0 [°]. Written together with `positive`. Only for a rotating joint with a range |
-| `angle_at_lower`, `angle_at_upper` | Servo through a linkage or the like | The servo's angles at the joint's lower and upper limits [°], proportional in between. Cannot be combined with `angle_at_zero` |
+| `stepper` | `gear` | On a rotating joint: motor revolutions per revolution of the joint |
+| | `lead_mm` | On a linear joint: travel of the joint per motor revolution [mm] |
+| `servo` | `angle_at_zero` | On the joint's axis: the servo's angle at joint value 0 [°]. Written together with `positive`. Only for a rotating joint with a range |
+| | `angle_at_lower`, `angle_at_upper` | Through a linkage or the like: the servo's angles at the joint's lower and upper limits [°], proportional in between. Cannot be combined with `angle_at_zero` |
 
 An ESC (on a `kinematic` part) and a DC motor (on a `jointed` part) go on a rotating joint without a range (`continuous`). For a servo, the whole range of motion must fit within the servo's 0 to `max_angle`.
 

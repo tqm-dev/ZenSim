@@ -33,12 +33,13 @@ world:
 devices:
   motor:
     type: esc
-    min_pulse_us: 1000
-    max_pulse_us: 2000
-    max_rpm: 10504
-    time_constant_ms: 12.5
-    signal_off: stop
     model: ideal
+    params:
+      min_pulse_us: 1000
+      max_pulse_us: 2000
+      max_rpm: 10504
+      time_constant_ms: 12.5
+      signal_off: stop
 
 # The devices' ids are the numbers in device-ids of app/boards/mps2_an521_cpu0.overlay.
 # Seen from above, the front right and rear left propellers turn counterclockwise, the front left and
@@ -61,4 +62,5 @@ parts:
     actuator: {device: motor, id: 3, positive: decrease}
   drone:
     type: dynamic
-    linear_damping: 0.06      # air drag of rdd2's airframe model, 0.12 N/(m/s) ÷ 2 kg
+    params:
+      linear_damping: 0.06    # air drag of rdd2's airframe model, 0.12 N/(m/s) ÷ 2 kg

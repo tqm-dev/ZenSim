@@ -21,10 +21,24 @@
 gpio_inputs: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
 
 sensors:
-  drone:
-    - {id: 4, type: imu, model: ideal, link: imu, rate_hz: 500}
-    - {id: 5, type: optical_flow, model: ideal, link: flow_sensor, rate_hz: 50, max_range: 8}
-    - {id: 6, type: magnetometer, model: ideal, link: imu, rate_hz: 50}
+  imu:
+    part: drone
+    type: imu
+    model: ideal
+    params: {link: imu, rate_hz: 500}
+    id: 4
+  flow:
+    part: drone
+    type: optical_flow
+    model: ideal
+    params: {link: flow_sensor, rate_hz: 50, max_range: 8}
+    id: 5
+  magnetometer:
+    part: drone
+    type: magnetometer
+    model: ideal
+    params: {link: imu, rate_hz: 50}
+    id: 6
 
 switches:
   takeoff: {label: Take off, key: KeyT, gpio_input: 10}

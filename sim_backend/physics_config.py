@@ -16,7 +16,7 @@
 
 """The simulation's model (phy_model.yaml): how the physics world (MuJoCo) treats each part
 of the URDF, where the URDF cannot say it, and the motors (abstract_device) that move the parts.
-What does not bear on the physics (the frontend's inputs and outputs, the switches, the detectors, the
+What does not bear on the physics (the frontend's inputs and outputs, the switches, the sensors, the
 recording, the display) is in io_model.yaml next to it (io_config.py).
 
 A part is an object of the scene: a moving link (with the fixed links below it) or a
@@ -52,9 +52,10 @@ one, on top of `parts.defaults`. `defaults` is no pattern.
         actuator: {...}          # a kinematic part (the URDF says so): placed by its joint's value
 
 A part's type says which settings it takes (PART_TYPES, over the settings every part takes,
-PART_COMMON_KEYS). The URDF gives it: what the URDF says is not written again here (fixed,
+PART_COMMON_KEYS); those of one type only go in its `params` (PART_PARAMS), as those of a device or of an
+actuator do (`unfold`). The URDF gives the type: what the URDF says is not written again here (fixed,
 kinematic and mimic are not written; only belt, dynamic and jointed, which the URDF does not say,
-are, as `type: belt`):
+are, as `type: belt`, with the settings listed here in `params`):
   fixed        a ground part (no moving joint)
   belt         a ground part whose surface a joint runs (MuJoCo's geom surfacevel). The part keeps
                its place and shape; its contacts carry
@@ -127,38 +128,38 @@ Settings of type kinematic:
                  id: its device_id, or, for a pattern several parts match, a list of them
                      in the order of the parts' names; unique over the file
                  device: the name of a device under `devices`
+                 positive (increase / decrease): what a step in the positive direction does to the
+                     joint; motor, esc: which way the motor turns the joint (motor: forward); servo: see
+                     angle_at_zero
+                 params: what the device's type needs:
                  stepper: gear (revolute / continuous joint: motor turns per joint turn) or
-                 lead_mm (prismatic: mm per motor turn), positive (increase / decrease: what a
-                 step in the positive direction does to the joint)
+                 lead_mm (prismatic: mm per motor turn)
                  servo (its joint needs limits): where the joint is at which angle, one of:
-                   angle_at_zero, positive (a revolute joint that turns with the servo's
-                   shaft, such as a pinion on it: the servo's angle in degrees at the joint's
-                   0, and whether it increases or decreases as the joint turns positive;
+                   angle_at_zero, with positive outside params (a revolute joint that turns with
+                   the servo's shaft, such as a pinion on it: the servo's angle in degrees at the
+                   joint's 0, and whether it increases or decreases as the joint turns positive;
                    exact)
                    angle_at_lower, angle_at_upper (degrees: the servo's angle at the joint's
                    lower and upper limit; linear between)
-                 motor (a jointed part whose joint is continuous): positive (increase / decrease:
-                 which way the motor turns the joint forward)
-                 esc (its joint is continuous): positive (increase / decrease: which way the motor
-                 turns the joint)
+                 motor (a jointed part whose joint is continuous), esc (its joint is continuous): none
                A part takes its actuator from one pattern only (two are an error, so that a
                device never changes hands unseen).
 
 The devices (the top-level `devices`): what each motor is, whatever part it moves, by a name
-the parts' actuators refer to; a type and the settings of that type (DEVICE_KEYS):
-  stepper      steps_per_rev, disabled: hold, model: ideal
+the parts' actuators refer to; a type, model: ideal, and in params the settings of that type
+(DEVICE_PARAMS):
+  stepper      steps_per_rev, disabled: hold
   servo        a hobby servo on a PWM signal: min_pulse_us, max_pulse_us (the pulse widths of the
                angles 0 and max_angle), max_angle (degrees), speed_dps (degrees per second),
-               signal_off: hold (`off` alone is a boolean in YAML), model: ideal
+               signal_off: hold (`off` alone is a boolean in YAML)
   esc          a brushless motor with its speed controller, on a PWM signal: min_pulse_us,
                max_pulse_us (the pulse widths of 0 and max_rpm; linear between), max_rpm,
                time_constant_ms (the speed follows the signal as a first-order lag, whatever the
-               load). signal_off: stop, model: ideal
+               load). signal_off: stop
   motor        a DC motor (with its gear) and its driver, on a PWM signal: min_pulse_us, max_pulse_us
                (the pulse widths of full speed backward and forward; standstill halfway, linear
                between), max_rpm (without a load), stall_torque (N m at standstill, at full signal:
-               the torque falls linearly to 0 at the speed of the signal). signal_off: stop, model:
-               ideal
+               the torque falls linearly to 0 at the speed of the signal). signal_off: stop
 
 The model (the `model` section, required): the machine's URDF, as SolidCraft exports it, and
 the placements of a repeated unit to expand (expand_units.py):
@@ -246,29 +247,34 @@ COLLISIONS = {
 PART_COMMON_KEYS = {"type", "collision", "simplify", "extend", "friction", "concavity"}
 PART_TYPES = {
     "fixed": set(),                     # a ground part (no moving joint)
-    "belt": {"joint", "radius"},        # a ground part whose surface a joint runs
+    "belt": set(),                      # a ground part whose surface a joint runs
     "kinematic": {"actuator", "propeller"},   # a part placed by its own joint's value
     "mimic": {"propeller"},             # a part whose joint follows another (URDF <mimic>)
-    "dynamic": {"linear_damping", "angular_damping"},   # a part that nothing holds
-    "jointed": {"actuator", "differential", "propeller"},   # a part that only its joint holds
+    "dynamic": set(),                   # a part that nothing holds
+    "jointed": {"actuator", "propeller"},   # a part that only its joint holds
 }
+# What only one type takes: in the `params` of a part of that type
+PART_PARAMS = {"belt": {"joint", "radius"}, "dynamic": {"linear_damping", "angular_damping"}, "jointed": {"differential"}}
 WRITTEN_TYPES = ("belt", "dynamic", "jointed")     # the types the URDF does not give (the others are not written)
-# A device of the top-level `devices` (what the device is, whatever it moves), by its type
-DEVICE_KEYS = {
-    "stepper": {"type", "steps_per_rev", "disabled", "model"},
-    "servo": {"type", "min_pulse_us", "max_pulse_us", "max_angle", "speed_dps", "signal_off", "model"},
-    "esc": {"type", "min_pulse_us", "max_pulse_us", "max_rpm", "time_constant_ms", "signal_off", "model"},
-    "motor": {"type", "min_pulse_us", "max_pulse_us", "max_rpm", "stall_torque", "signal_off", "model"},
+# A device of the top-level `devices` (what the device is, whatever it moves), and its `params` by its type
+DEVICE_KEYS = {"type", "model"}
+DEVICE_PARAMS = {
+    "stepper": {"steps_per_rev", "disabled"},
+    "servo": {"min_pulse_us", "max_pulse_us", "max_angle", "speed_dps", "signal_off"},
+    "esc": {"min_pulse_us", "max_pulse_us", "max_rpm", "time_constant_ms", "signal_off"},
+    "motor": {"min_pulse_us", "max_pulse_us", "max_rpm", "stall_torque", "signal_off"},
 }
-# A part's actuator: which device (by name) and how it is fitted to the part's joint
-MOUNT_KEYS = {
-    "stepper": {"id", "device", "gear", "lead_mm", "positive"},
-    "servo": {"id", "device", "angle_at_zero", "positive", "angle_at_lower", "angle_at_upper"},
-    "esc": {"id", "device", "positive"},
-    "motor": {"id", "device", "positive"},
+# A part's actuator: which device (by name) and how it is fitted to the part's joint, and its `params` by the
+# device's type
+MOUNT_KEYS = {"id", "device", "positive"}
+MOUNT_PARAMS = {
+    "stepper": {"gear", "lead_mm"},
+    "servo": {"angle_at_zero", "angle_at_lower", "angle_at_upper"},
+    "esc": set(),
+    "motor": set(),
 }
-# The two together, as an actuator is checked (`device`: its type)
-ACTUATOR_KEYS = {k: (DEVICE_KEYS[k] - {"type"}) | MOUNT_KEYS[k] for k in DEVICE_KEYS}
+# All of these together, unfolded, as an actuator is checked (`device`: its type)
+ACTUATOR_KEYS = {k: DEVICE_KEYS - {"type"} | DEVICE_PARAMS[k] | MOUNT_KEYS | MOUNT_PARAMS[k] for k in DEVICE_PARAMS}
 ACTUATOR_TYPES = tuple(ACTUATOR_KEYS)
 PROPELLER = ("thrust", "torque", "rpm", "rotation")  # a part's propeller: what it needs
 PART_DEFAULT_KEYS = {"collision", "simplify", "friction", "concavity"}  # parts.defaults
@@ -320,8 +326,9 @@ DEFAULTS = {"collision": "mesh", "simplify": None, "friction": 0.5, "concavity":
 
 
 # What io_model.yaml has (io_config.py), by where it could be looked for here: an error says where it goes
-IN_IO = {"switches": "switches", "sensors": "detectors", "trace": "trace", "gpio_inputs": "gpio_inputs",
-         "detectors": "detectors", "outputs": "outputs", "display": "display"}   # sections
+IN_IO = {"switches": "switches", "sensors": "sensors", "trace": "trace", "gpio_inputs": "gpio_inputs",
+         "detectors": "sensors", "gpio_outputs": "gpio_outputs", "lamps": "lamps",
+         "outputs": "outputs", "display": "display"}   # sections
 
 
 class ConfigError(ValueError):
@@ -334,13 +341,37 @@ def _number(where, key, v, positive=False):
     return float(v)
 
 
+def unfold(where, a, common, own, what, hint=""):
+    """The settings `a` of something whose type decides what it takes (`what`: "a servo"), as one mapping: `common`
+    are at its top, and `own`, those of its type, in its `params`. Checked: each is known and in its place.
+    `hint`: where else a setting may belong."""
+    if not isinstance(a, dict):
+        raise ConfigError(f"{where}: expected a mapping of settings, not {a!r}")
+    names = lambda keys: ", ".join(sorted(map(str, keys)))
+    top = {k: v for k, v in a.items() if k != "params"}
+    params = a.get("params", {})
+    if not isinstance(params, dict):
+        raise ConfigError(f"{where}: params must be a mapping of settings, not {params!r}")
+    if inside := set(top) & own:
+        raise ConfigError(f"{where}: {names(inside)}: goes in params (the settings of {what} only)")
+    if unknown := set(top) - common:
+        raise ConfigError(f"{where}: unknown setting {names(unknown)} for {what} (allowed: {names(common)}"
+                          + (f", and in params: {names(own)}" if own else "") + f"{hint})")
+    if outside := set(params) & common:
+        raise ConfigError(f"{where}: params: {names(outside)}: goes outside params, next to it")
+    if unknown := set(params) - own:
+        raise ConfigError(f"{where}: params: unknown setting {names(unknown)} for {what} "
+                          f"({'allowed: ' + names(own) if own else 'it takes none'}{hint})")
+    return {**top, **params}
+
+
 def _check(where, settings, allowed):
     if not isinstance(settings, dict):
         raise ConfigError(f"{where}: expected a mapping of settings, not {settings!r}")
     unknown = set(settings) - allowed
     if moved := sorted(unknown & {"sensors", "outputs"}):
-        raise ConfigError(f"{where}: {', '.join(moved)} of a part go in io_model.yaml ({', '.join(moved)}, by part name "
-                          "pattern; a gpio_input with model wired goes in its gpio_inputs)")
+        raise ConfigError(f"{where}: {', '.join(moved)} of a part go in io_model.yaml ({', '.join(moved)}, by name, with "
+                          "part; a gpio_input with model wired goes in its gpio_inputs)")
     if unknown:
         raise ConfigError(f"{where}: unknown setting {', '.join(sorted(unknown))} (allowed: {', '.join(sorted(allowed))})")
     out = {}
@@ -386,19 +417,25 @@ def _part_rule(where, settings):
         raise ConfigError(f"{where}: expected a mapping of settings, not {settings!r}")
     t = settings.get("type")
     if t is None:
+        if "params" in settings:
+            raise ConfigError(f"{where}: params is for a part whose type is written ({' | '.join(WRITTEN_TYPES)})")
         return _check(where, settings, PART_COMMON_KEYS - {"type"} | PART_TYPES["kinematic"])
     if t not in WRITTEN_TYPES:
         raise ConfigError(f"{where}: type {t!r}: only {' | '.join(WRITTEN_TYPES)} is written; fixed, kinematic "
                           "and mimic come from the URDF (a moving joint, a <mimic>)")
-    out = _check(f"{where} (type {t})", settings, PART_COMMON_KEYS | PART_TYPES[t])
+    where = f"{where} (type {t})"
+    if not {"sensors", "outputs"} & set(settings):    # (_check says where these go)
+        settings = unfold(where, settings, PART_COMMON_KEYS | PART_TYPES[t], PART_PARAMS[t], f"a {t} part")
+    out = _check(where, settings, PART_COMMON_KEYS | PART_TYPES[t] | PART_PARAMS[t])
     missing = sorted(k for k in ("joint", "radius") if t == "belt" and k not in out)
     if missing:
-        raise ConfigError(f"{where} (type {t}): give {', '.join(missing)}")
+        raise ConfigError(f"{where}: params: give {', '.join(missing)}")
     return out
 
 
-def read_yaml(path, sections=SECTIONS):
-    """The sections of a phy_model.yaml (a mapping), each key once; or those of another file, `sections`."""
+def read_yaml(path, sections=SECTIONS, gone=None):
+    """The sections of a phy_model.yaml (a mapping), each key once; or those of another file, `sections`.
+    `gone`: {a section it had once: what became of it}."""
     path = Path(path)
     try:
         data = yaml.load(path.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader) or {}
@@ -409,6 +446,8 @@ def read_yaml(path, sections=SECTIONS):
     unknown = set(data) - set(sections)
     if sections is SECTIONS and (moved := sorted(k for k in unknown if k in IN_IO)):
         raise ConfigError(f"{path}: " + "; ".join(f"the section {k} goes in io_model.yaml, as {IN_IO[k]}" for k in moved))
+    for k in sorted(unknown & set(gone or {})):
+        raise ConfigError(f"{path}: the section {k} {gone[k]}")
     if unknown:
         raise ConfigError(f"{path}: unknown section {', '.join(sorted(map(str, unknown)))} ({', '.join(sections)})")
     return data
@@ -703,21 +742,17 @@ class PhysicsConfig:
         return out
 
     def _devices(self, defs):
-        """{name: device} from the top-level `devices`: each a type (stepper | servo) and the settings
-        of that type (DEVICE_KEYS), checked when an actuator uses it."""
+        """{name: device} from the top-level `devices`: each a type, a model and the settings of that type
+        (DEVICE_PARAMS), unfolded; checked when an actuator uses it."""
         if not isinstance(defs, dict):
             raise ConfigError(f"{self.path}: devices must map device names to settings")
         out = {}
         for name, d in defs.items():
             where = f"{self.path}: devices.{name}"
-            if not isinstance(d, dict) or d.get("type") not in DEVICE_KEYS:
-                raise ConfigError(f"{where}: give type ({' | '.join(DEVICE_KEYS)}) and the settings of that type")
-            unknown = set(d) - DEVICE_KEYS[d["type"]]
-            if unknown:
-                raise ConfigError(f"{where}: unknown setting {', '.join(sorted(map(str, unknown)))} for a "
-                                  f"{d['type']} (allowed: {', '.join(sorted(DEVICE_KEYS[d['type']]))}; how it is "
-                                  "fitted to a part goes in the part's actuator)")
-            out[str(name)] = dict(d)
+            if not isinstance(d, dict) or d.get("type") not in DEVICE_PARAMS:
+                raise ConfigError(f"{where}: give type ({' | '.join(DEVICE_PARAMS)}) and in params the settings of that type")
+            out[str(name)] = unfold(where, d, DEVICE_KEYS, DEVICE_PARAMS[d["type"]], f"a device of type {d['type']}",
+                                    "; how it is fitted to a part goes in the part's actuator")
         return out
 
     def _actuators(self, rules, model):
@@ -734,11 +769,8 @@ class PhysicsConfig:
                 raise ConfigError(f"{where}: device must name a device of devices "
                                   f"({', '.join(self.devices) or 'none given'}), not {name!r}")
             d = self.devices[name]
-            unknown = set(a) - MOUNT_KEYS[d["type"]]
-            if unknown:
-                raise ConfigError(f"{where}: unknown setting {', '.join(sorted(map(str, unknown)))} for an actuator "
-                                  f"of a {d['type']} (allowed: {', '.join(sorted(MOUNT_KEYS[d['type']]))}; what the "
-                                  f"device is goes in devices.{name})")
+            a = unfold(where, a, MOUNT_KEYS, MOUNT_PARAMS[d["type"]], f"an actuator with a device of type {d['type']}",
+                       f"; what the device is goes in devices.{name}")
             ids = a.get("id")
             if isinstance(ids, list):
                 if len(ids) != len(matched):

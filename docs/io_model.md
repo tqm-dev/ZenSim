@@ -12,12 +12,11 @@ The settings of a machine that do not bear on the physics: the inputs and output
 
 | Section | Contents |
 |---|---|
-| [`gpio_inputs`](#gpio_inputs) | The GPIO inputs that a switch or a detector can turn on and off |
+| [`gpio_inputs`](#gpio_inputs) | The GPIO inputs that a switch or a sensor can turn on and off |
 | [`gpio_outputs`](#gpio_outputs) | The GPIO outputs that a lamp can show |
-| [`sensors`](#sensors) | Sensors of the parts |
+| [`sensors`](#sensors) | Sensors: of items touching or near a part, and of the parts' motion |
 | [`outputs`](#outputs) | GPIO outputs that act on the parts |
 | [`switches`](#switches) | Switches operated from the browser |
-| [`detectors`](#detectors) | Parts that detect items |
 | [`lamps`](#lamps) | Lamps shown in the browser |
 | [`trace`](#trace) | Defaults for recording the items' motion |
 | [`display`](#display) | The display in the viewer |
@@ -29,14 +28,20 @@ gpio_inputs: [10, 11]
 gpio_outputs: [12]
 
 sensors:
-  body:
-    - {id: 2, type: imu, model: ideal, link: imu, rate_hz: 500}
+  stopper:
+    part: stopper_sensor
+    type: contact
+    params: {min_force: 0.2}
+    gpio_input: 11
+  imu:
+    part: body
+    type: imu
+    model: ideal
+    params: {link: imu, rate_hz: 500}
+    id: 2
 
 switches:
   start: {label: Start, key: KeyS, gpio_input: 10}
-
-detectors:
-  stopper: {part: stopper_sensor, type: contact, min_force: 0.2, gpio_input: 11}
 
 lamps:
   ready: {label: Ready, gpio_output: 12}
@@ -44,7 +49,7 @@ lamps:
 
 ## gpio_inputs
 
-A list of `device_id`s: the application's GPIO inputs. They exist whatever is connected to them. A switch or a detector refers to one by its number in `gpio_input`; a number that is not in the list is an error, and an input with nothing connected gives a warning in the startup log.
+A list of `device_id`s: the application's GPIO inputs. They exist whatever is connected to them. A switch or a sensor refers to one by its number in `gpio_input`; a number that is not in the list is an error, and an input with nothing connected gives a warning in the startup log.
 
 ## gpio_outputs
 
@@ -52,34 +57,51 @@ A list of `device_id`s: the application's GPIO outputs, likewise. A [lamp](#lamp
 
 ## sensors
 
-The keys are patterns of part names (`*` and `?`), as in `parts` of `phy_model.yaml`; each has a list of sensors with `id`, `type` and `model`. When the pattern matches several parts, `id` is a list in the order of the part names. A pattern that matches no part gives a warning in the startup log.
+The keys are the names of the sensors (letters, digits, `_`, `-`). The type decides what `params` takes and how the sensor reaches the application.
 
-| `type` | `model` | Behavior |
-|---|---|---|
-| `hall`, `gpio_input` | `dummy` | Ignores the part's position and takes the value set by the test API `POST /api/dummy_sensors/{device_id}` |
-| `imu` | `ideal` | Measures the part's motion: angular velocity and specific force (acceleration − gravity; 1 g upward at rest) |
-| `optical_flow` | `ideal` | Measures the part's motion: the distance along the link's −z and the ground velocity along x and y |
-| `magnetometer` | `ideal` | Measures the magnetic field at the part (`magnetic` in `world.mujoco` of `phy_model.yaml`) |
-| `encoder` | `ideal` | Measures the angle of the joint that turns the part, in counts. It starts from 0 when the Sim Frontend connects |
+| Key | Description |
+|---|---|
+| `part` | Name of the part the sensor is on |
+| `type` | The type of the sensor (tables below) |
+| `params` | The settings that only this type takes. Left out for a type that has none |
+| `gpio_input` | `contact` and `proximity`: the connected input, one of [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or sensor |
+| `model` | The other types: how the sensor is simulated, `ideal` or `dummy` |
+| `id` | The other types: `device_id`; the sensor is a device itself. When `part` is a pattern (`*` and `?`) that matches several parts, a list in the order of the part names. A `part` that matches no part gives a warning in the startup log |
 
-`imu`, `optical_flow`, `magnetometer` and `encoder` also take the following keys. Except for `encoder`, values are measured in the frame of the sensor's link (x, y, z).
+`contact` and `proximity` detect items with the surface of the part, which needs a collision shape. They turn the GPIO input on and off, decided by the threshold alone. `part` is the name of one part.
 
-| Key | Applies to | Description |
-|---|---|---|
-| `link` | All but `encoder` | Name of the sensor's link (a link fixed to the part) |
-| `rate_hz` | All | Measurements per second. The physics rate (`1 / timestep`) must be a multiple of it |
-| `max_range` | `optical_flow` | Measurable distance [m]. With nothing inside it, the sensor reports that it could not measure |
-| `counts_per_rev` | `encoder` | Counts per revolution |
-| `positive` | `encoder` | `increase` or `decrease`: whether the count goes up or down when the joint's value increases |
+| `type` | `params` | Default | Description |
+|---|---|---|---|
+| `contact` | `min_force` | Required | On when an item presses the part with at least this force [N] |
+| `proximity` | `range` | Required | On when the distance between the surfaces of an item and the part is within this [m] |
+| Both | `detects` | All kinds | List of the kinds of items to detect (names in `items` of `phy_model.yaml`) |
+| | `hold_ms` | 0 | How long it stays on after the detection ends [ms]. Keeps short hits from being missed and chatter from being counted repeatedly |
+
+The other types:
+
+| `type` | `model` | `params` (all required) | Behavior |
+|---|---|---|---|
+| `imu` | `ideal` | `link`, `rate_hz` | Measures the part's motion: angular velocity and specific force (acceleration − gravity; 1 g upward at rest) |
+| `optical_flow` | `ideal` | `link`, `rate_hz`, `max_range` | Measures the part's motion: the distance along the link's −z and the ground velocity along x and y |
+| `magnetometer` | `ideal` | `link`, `rate_hz` | Measures the magnetic field at the part (`magnetic` in `world.mujoco` of `phy_model.yaml`) |
+| `encoder` | `ideal` | `rate_hz`, `counts_per_rev`, `positive` | Measures the angle of the joint that turns the part, in counts. It starts from 0 when the Sim Frontend connects |
+| `hall`, `gpio_input` | `dummy` | None | Ignores the part's position and takes the value set by the test API `POST /api/dummy_sensors/{device_id}` |
+
+| `params` | Description |
+|---|---|
+| `link` | Name of the sensor's link (a link fixed to the part). Values are measured in its frame (x, y, z) |
+| `rate_hz` | Measurements per second. The physics rate (`1 / timestep`) must be a multiple of it |
+| `max_range` | Measurable distance [m]. With nothing inside it, the sensor reports that it could not measure |
+| `counts_per_rev` | Counts per revolution |
+| `positive` | `increase` or `decrease`: whether the count goes up or down when the joint's value increases |
 
 ## outputs
 
-Written as `sensors`. The only `type` is `gpio_output` and the only `model` is `dummy`, which records the value and does not move the part.
+Outputs that act on a part, by name, with `part`, `type`, `model` and `id` as for [sensors](#sensors). The only `type` is `gpio_output` and the only `model` is `dummy`, which records the value and does not move the part.
 
 ```yaml
 outputs:
-  valve:
-    - {id: 24, type: gpio_output, model: dummy}
+  valve: {part: valve, type: gpio_output, model: dummy, id: 24}
 ```
 
 ## switches
@@ -88,23 +110,9 @@ Push buttons shown in the browser, on only while pressed. The keys are the names
 
 | Key | Default | Description |
 |---|---|---|
-| `gpio_input` | Required | The connected input, one of [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or detector |
+| `gpio_input` | Required | The connected input, one of [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or sensor |
 | `label` | The name | The name shown in the viewer |
 | `key` | None | The keyboard key that presses it ([KeyboardEvent.code](https://developer.mozilla.org/docs/Web/API/KeyboardEvent/code), e.g. `ArrowLeft`) |
-
-## detectors
-
-Parts that detect items by contact or distance. The keys are the names of the detectors (letters, digits, `_`, `-`).
-
-| Key | Default | Description |
-|---|---|---|
-| `part` | Required | Name of the part whose surface detects (no patterns). It needs a collision shape |
-| `type` | Required | `contact` (pressed) or `proximity` (close). Decided by the threshold alone |
-| `min_force` | Required for `contact` | On when pressed with at least this force [N] |
-| `range` | Required for `proximity` | On when the distance between the surfaces is within this [m] |
-| `detects` | All kinds | List of the kinds of items to detect (names in `items` of `phy_model.yaml`) |
-| `hold_ms` | 0 | How long it stays on after the detection ends [ms]. Keeps short hits from being missed and chatter from being counted repeatedly |
-| `gpio_input` | Required | The connected input, one of [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or detector |
 
 ## lamps
 

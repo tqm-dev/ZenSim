@@ -21,20 +21,36 @@ phy_model.yaml's (physics_config.py).
 
 The device ids here and those of phy_model.yaml's actuators are one numbering: each is one device.
 
-    gpio_inputs: [20, 21]        # the frontend's digital inputs (GPIO) that a switch or a detector can turn
-                                 # on and off, by device_id. The frontend has them whatever is wired to them
-    sensors:                     # the sensors of the parts, by part name pattern (fnmatch: * and ?)
-      body:
-        - {id: 2, type: imu, model: ideal, link: imu, rate_hz: 500}
+    gpio_inputs: [20, 21]        # the frontend's digital inputs (GPIO) that a switch or a sensor can turn on
+                                 # and off, by device_id. The frontend has them whatever is wired to them
     gpio_outputs: [22]           # the frontend's digital outputs (GPIO) that a lamp can show, likewise
-    outputs:                     # the frontend's outputs that act on the parts, by part name pattern
-      valve:
-        - {id: 3, type: gpio_output, model: dummy}
+    sensors:                     # the machine's sensors, by name ([A-Za-z0-9_-])
+      stopper:
+        part: stopper_sensor     # the part it is on
+        type: contact
+        params: {min_force: 0.2} # what only this type takes (SENSOR_PARAMS)
+        gpio_input: 21
+      imu:
+        part: body
+        type: imu
+        model: ideal
+        params: {link: imu, rate_hz: 500}
+        id: 2
+    outputs:                     # the frontend's outputs that act on the parts, by name
+      valve: {part: valve, type: gpio_output, model: dummy, id: 3}
 
-Sensors (SENSOR_KEYS): each has an id (or, for a pattern several parts match, a list of them in the order of
-the parts' names), a type and a model:
-  hall, gpio_input   model dummy: the part is not watched: the sensor senses only what the backend's test
-               API (POST /api/dummy_sensors/{device_id}) says it does
+Sensors of the items (ITEM_SENSORS; device_emulation/sensors.py): on or off, so one only knows which GPIO input it
+is wired to, gpio_input: which of gpio_inputs it turns on and off. The part (a component of the design) is where
+the sensor is and what shape it has; it needs a collision shape. params:
+  contact      an item pushes the part: min_force: N: pushed this hard or harder
+  proximity    an item is near the part: range: m: from the part's surface to the item's
+  both, optional: detects: the kinds of items it detects (default: all); hold_ms (default 0): it stays on this
+               long after the last detection
+
+Sensors that are devices of the frontend themselves: each has a model and an id (or, when part is a pattern
+(fnmatch: * and ?) that several parts match, a list of them in the order of the parts' names). params:
+  hall, gpio_input   model dummy, no params: the part is not watched: the sensor senses only what the backend's
+               test API (POST /api/dummy_sensors/{device_id}) says it does
   imu, optical_flow, magnetometer (MOTION_SENSORS; device_emulation/motion_sensors.py): the part's motion,
                model ideal (no noise, no bias), with link: the link of the part that is the sensor (where it
                is, and its x, y, z), and rate_hz: samples per second (a whole number of physics steps each):
@@ -47,7 +63,7 @@ the parts' names), a type and a model:
                a turn, and positive: increase or decrease: whether it counts up or down as the joint turns
                positive; it counts from the start of the frontend's session
 
-Outputs (OUTPUT_KEYS): each has an id (or a list of them), a type (gpio_output) and a model:
+Outputs: each has a part, an id (or a list of them) as above, a type (gpio_output) and a model:
   dummy        the backend keeps the output's level and moves nothing
 
 Switches (switches.py): the push buttons a person operates in the browser, by name; on while held down. A
@@ -58,20 +74,6 @@ switch only knows which GPIO input it is wired to:
         gpio_input: 20           # which of gpio_inputs it turns on and off
         label: Start             # optional: the viewer's name for it (default: the name)
         key: KeyS                # optional: the keyboard key that holds it, a KeyboardEvent.code
-
-Detectors (device_emulation/sensors.py): parts of the model that detect the items, by name. The part (a
-component of the design) is where the detector is and what shape it has; it needs a collision shape. A
-detector, too, only knows which GPIO input it is wired to:
-
-    detectors:
-      stopper:                   # the detector's name ([A-Za-z0-9_-])
-        part: stopper_sensor     # the part that senses
-        type: contact            # contact: an item pushes the part; proximity: one is near it
-        min_force: 0.2           # contact: N: pushed this hard or harder
-        range: 0.005             # proximity: m: from the part's surface to the item's
-        detects: [block]         # optional: the kinds of items it detects (default: all)
-        hold_ms: 20              # optional (default 0): stays on this long after the last detection
-        gpio_input: 21           # which of gpio_inputs it turns on and off
 
 Lamps (device_emulation/lamps.py): shown in the browser, by name; lit while the GPIO output is active. A lamp
 only knows which GPIO output it is wired to:
@@ -105,22 +107,25 @@ import fnmatch
 import re
 from pathlib import Path
 
-from physics_config import ConfigError, _number, read_yaml
+from physics_config import ConfigError, _number, read_yaml, unfold
 
 FILE = "io_model.yaml"
-SECTIONS = ("gpio_inputs", "gpio_outputs", "sensors", "outputs", "switches", "detectors", "lamps", "trace", "display")
-SENSOR_KEYS = {"id", "type", "model"}
-MOTION_SENSORS = {"imu": {"link", "rate_hz"},   # the sensors of a part's motion, and what each needs
+SECTIONS = ("gpio_inputs", "gpio_outputs", "sensors", "outputs", "switches", "lamps", "trace", "display")
+GONE = {"detectors": "is now part of sensors: the same names, with what only the type takes (min_force, range, "
+                     "detects, hold_ms) in params"}
+SENSOR_KEYS = {"part", "type", "model", "id"}     # a sensor that is a device, and what its params need, by its type
+MOTION_SENSORS = {"imu": {"link", "rate_hz"},   # those of a part's motion
                   "optical_flow": {"link", "rate_hz", "max_range"},
                   "magnetometer": {"link", "rate_hz"}}
-ENCODER = {"rate_hz", "counts_per_rev", "positive"}  # the sensor of a joint's angle, and what it needs
+SENSOR_PARAMS = {"hall": set(), "gpio_input": set(), **MOTION_SENSORS,     # pressure is planned (sim_frontend_api.yaml)
+                 "encoder": {"rate_hz", "counts_per_rev", "positive"}}     # that of a joint's angle
+ITEM_SENSOR_KEYS = {"part", "type", "gpio_input"}     # a sensor of the items, and its params
+ITEM_SENSORS = {"contact": "min_force", "proximity": "range"}     # what each type needs
+ITEM_SENSOR_OPTIONS = {"detects", "hold_ms"}                      # and what both may have
 SWITCH_KEYS = {"gpio_input", "label", "key"}
 LAMP_KEYS = {"gpio_output", "label"}
-DETECTOR_KEYS = {"part", "type", "detects", "hold_ms", "gpio_input"}
-DETECTOR_TYPES = {"contact": "min_force", "proximity": "range"}     # and what each type needs
-SENSOR_TYPES = ("hall", "gpio_input", "encoder", *MOTION_SENSORS)     # pressure is planned (sim_frontend_api.yaml)
 SENSOR_MODELS = {"hall": ("dummy",), "gpio_input": ("dummy",), "encoder": ("ideal",), **{k: ("ideal",) for k in MOTION_SENSORS}}
-OUTPUT_KEYS = {"id", "type", "model"}
+OUTPUT_KEYS = {"part", "type", "model", "id"}
 OUTPUT_TYPES = ("gpio_output",)
 OUTPUT_MODELS = ("dummy",)
 # the trace of the items' motion (item_trace.py), with its defaults
@@ -130,21 +135,25 @@ DISPLAY = {"tolerance": 0.00005, "labels": {}}   # m; {kind of items: name}
 
 
 class IoConfig:
-    """io_model.yaml resolved against a machine: `sensors` (the parts' and the GPIO inputs), `outputs`
-    (the parts' and the GPIO outputs), `switches`, `detectors`, `lamps`, `trace`, `display` and `warnings`. `path`: the file, which may be missing
-    (then there are none); `config`: the machine's PhysicsConfig."""
+    """io_model.yaml resolved against a machine: `sensors` ({device_id: sensor}: those that are devices, and the
+    GPIO inputs), `item_sensors` ({name: sensor}: those of the items), `outputs` ({device_id: output}: the parts' and
+    the GPIO outputs), `switches`, `lamps`, `trace`, `display` and `warnings`. Settings are unfolded
+    (physics_config.unfold). `path`: the file, which may be missing (then there are none); `config`: the machine's
+    PhysicsConfig."""
 
     def __init__(self, path, config, model):
         self.path = Path(path)
-        data = read_yaml(self.path, SECTIONS) if self.path.exists() else {}
+        data = read_yaml(self.path, SECTIONS, GONE) if self.path.exists() else {}
         self.parts, self.items, self.actuators = config.parts, config.items, config.actuators
         self.timestep = config.world["mujoco"]["timestep"]
         self.warnings = []
-        listed = self._listed(data, "sensors", _sensor)
+        sensors = self._by_name(data, "sensors")
+        items = {n: a for n, a in sensors.items() if a.get("type") in ITEM_SENSORS}
+        listed = self._devices("sensors", {n: a for n, a in sensors.items() if n not in items}, _sensor)
         self._motion_sensors(listed, model)
         gpio = self._gpio(data, "gpio_inputs", "gpio_input")
         gpio_out = self._gpio(data, "gpio_outputs", "gpio_output")
-        acting = self._listed(data, "outputs", _output)
+        acting = self._devices("outputs", self._by_name(data, "outputs"), _output)
         kinds = (("an actuator (phy_model.yaml)", self.actuators), ("in gpio_inputs", gpio), ("in sensors", listed),
                  ("in gpio_outputs", gpio_out), ("in outputs", acting))
         for n, (what, ids) in enumerate(kinds):
@@ -155,9 +164,9 @@ class IoConfig:
         self.outputs = dict(sorted({**acting, **gpio_out}.items()))
         self.gpio_inputs, self.gpio_outputs = list(gpio), list(gpio_out)
         self.switches = self._switches(data.get("switches") or {})
-        self.detectors = self._detectors(data.get("detectors") or {})
+        self.item_sensors = self._item_sensors(items)
         self.lamps = self._lamps(data.get("lamps") or {})
-        wired = {s["gpio_input"] for s in (*self.switches.values(), *self.detectors.values())}
+        wired = {s["gpio_input"] for s in (*self.switches.values(), *self.item_sensors.values())}
         self.warnings += [f"gpio_inputs: nothing is wired to {d}" for d in gpio if d not in wired]
         lit = {s["gpio_output"] for s in self.lamps.values()}
         self.warnings += [f"gpio_outputs: nothing is wired to {d}" for d in gpio_out if d not in lit]
@@ -174,41 +183,55 @@ class IoConfig:
             _device_id(where, did)
         if twice := sorted({d for d in ids if ids.count(d) > 1}):
             raise ConfigError(f"{where}: has {', '.join(map(str, twice))} more than once")
-        # wired: an input is on and off as the switch or the detector wired to it says (devices.GpioInput), and an
+        # wired: an input is on and off as the switch or the sensor wired to it says (devices.GpioInput), and an
         # output lights the lamp wired to it (devices.GpioOutput)
         return {did: {"id": did, "type": kind, "model": "wired", "part": None} for did in sorted(ids)}
 
-    def _listed(self, data, key, check):
-        """{device_id: device} of the section `key` (`sensors` or `outputs`: a list for each part name
-        pattern), each checked by `check`."""
-        rules = data.get(key) or {}
-        if not isinstance(rules, dict):
-            raise ConfigError(f"{self.path}: {key} must map part name patterns to lists of {key}")
+    def _by_name(self, data, key):
+        """{name: settings} of the section `key` (`sensors` or `outputs`)."""
+        listed = data.get(key) or {}
+        if not isinstance(listed, dict):
+            raise ConfigError(f"{self.path}: {key} must map the {key}' names to their settings")
+        for name, a in listed.items():
+            where = f"{self.path}: {key}.{name}"
+            if isinstance(a, list):
+                raise ConfigError(f"{where}: {key} are now written by name, not in a list for each part: "
+                                  f"<name>: {{part: {name}, type: ..., ...}}")
+            if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+                raise ConfigError(f"{where}: a name must be of A-Z, a-z, 0-9, _ and -")
+            if not isinstance(a, dict):
+                raise ConfigError(f"{where}: expected a mapping of settings, not {a!r}")
+            if not isinstance(a.get("type"), str):
+                raise ConfigError(f"{where}: give its type")
+        return listed
+
+    def _devices(self, key, listed, check):
+        """{device_id: device} of those of the section `key` that are devices ({name: settings}), each checked by
+        `check`: one for each part that its `part` (a name pattern) matches."""
         out = {}
-        for pattern, listed in rules.items():
-            pattern = str(pattern)
-            if not isinstance(listed, list) or not all(isinstance(x, dict) for x in listed):
-                raise ConfigError(f"{self.path}: {key}.{pattern} must be a list of mappings of settings, not {listed!r}")
+        for name, a in listed.items():
+            where = f"{self.path}: {key}.{name}"
+            a = check(where, a)
+            pattern, ids = a.get("part"), a.get("id")
+            if not isinstance(pattern, str):
+                raise ConfigError(f"{where}: part must be the name of a part, or a pattern, not {pattern!r}")
             matched = sorted(oid for oid in self.parts if fnmatch.fnmatchcase(oid, pattern))
             if not matched:
-                self.warnings.append(f"{key}.{pattern}: matches no part")
+                self.warnings.append(f"{key}.{name}: {pattern} matches no part")
                 continue
-            for n, a in enumerate(listed):
-                where = f"{self.path}: {key}.{pattern}[{n}]"
-                ids = a.get("id")
-                if isinstance(ids, list):
-                    if len(ids) != len(matched):
-                        raise ConfigError(f"{where}: {len(ids)} ids for {len(matched)} parts ({', '.join(matched)})")
-                elif len(matched) == 1:
-                    ids = [ids]
-                else:
-                    raise ConfigError(f"{where}: the pattern matches {len(matched)} parts ({', '.join(matched)}): "
-                                      "give a list of ids, one per part in this order")
-                for oid, did in zip(matched, ids):
-                    spec = check(f"{where} ({oid})", {**a, "id": did})
-                    if spec["id"] in out:
-                        raise ConfigError(f"{where}: device {spec['id']} is in {key} of {out[spec['id']]['part']} already")
-                    out[spec["id"]] = {**spec, "part": oid}
+            if isinstance(ids, list):
+                if len(ids) != len(matched):
+                    raise ConfigError(f"{where}: {len(ids)} ids for {len(matched)} parts ({', '.join(matched)})")
+            elif len(matched) == 1:
+                ids = [ids]
+            else:
+                raise ConfigError(f"{where}: {pattern} matches {len(matched)} parts ({', '.join(matched)}): "
+                                  "give a list of ids, one per part in this order")
+            for oid, did in zip(matched, ids):
+                _device_id(where, did)
+                if did in out:
+                    raise ConfigError(f"{where}: device {did} is that of {key}.{out[did]['name']} already")
+                out[did] = {**a, "id": did, "part": oid, "name": name}
         return dict(sorted(out.items()))
 
     def _motion_sensors(self, sensors, model):
@@ -219,7 +242,7 @@ class IoConfig:
         for did, a in sensors.items():
             if a["type"] not in MOTION_SENSORS and a["type"] != "encoder":
                 continue
-            where = f"{self.path}: part {a['part']}: sensor {did} ({a['type']})"
+            where = f"{self.path}: sensors.{a['name']} (type {a['type']})"
             if a["type"] == "encoder":
                 a["joint"] = self.parts[a["part"]].get("joint")
                 if a["joint"] is None or model.by_name[a["joint"]].type == "prismatic":
@@ -292,33 +315,26 @@ class IoConfig:
                               f"({', '.join(map(str, ids)) or 'there are none'}), not {gpio!r}")
         return gpio
 
-    def _detectors(self, listed):
-        """{name: {"part", "type", "detects", "hold" (s), "gpio_input", "min_force" or "range"}} of the
-        `detectors` section, checked."""
-        if not isinstance(listed, dict):
-            raise ConfigError(f"{self.path}: detectors must map the detectors' names to their settings")
+    def _item_sensors(self, listed):
+        """{name: {"part", "type", "detects", "hold" (s), "gpio_input", "min_force" or "range"}} of the sensors
+        of the items among `sensors`, checked."""
         out = {}
         taken = {s["gpio_input"]: f"switches.{n}" for n, s in self.switches.items()}
         for name, a in listed.items():
-            where = f"{self.path}: detectors.{name}"
-            if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", name):
-                raise ConfigError(f"{where}: a detector's name must be of A-Z, a-z, 0-9, _ and -")
+            kind = a["type"]
+            where = f"{self.path}: sensors.{name} (type {kind})"
             _renamed(where, a)
-            kind = a.get("type") if isinstance(a, dict) else None
-            if not isinstance(kind, str) or kind not in DETECTOR_TYPES:
-                raise ConfigError(f"{where}: type must be {' or '.join(DETECTOR_TYPES)}, not {kind!r}")
-            limit = DETECTOR_TYPES[kind]
-            allowed = DETECTOR_KEYS | {limit}
-            if unknown := set(a) - allowed:
-                raise ConfigError(f"{where}: unknown setting {', '.join(sorted(map(str, unknown)))} "
-                                  f"(allowed for {kind}: {', '.join(sorted(allowed))})")
-            if missing := {"part", "gpio_input", limit} - set(a):
-                raise ConfigError(f"{where} (type {kind}): give {', '.join(sorted(missing))}")
+            limit = ITEM_SENSORS[kind]
+            a = unfold(where, a, ITEM_SENSOR_KEYS, ITEM_SENSOR_OPTIONS | {limit}, f"a {kind} sensor")
+            if missing := ITEM_SENSOR_KEYS - set(a):
+                raise ConfigError(f"{where}: give {', '.join(sorted(missing))}")
+            if limit not in a:
+                raise ConfigError(f"{where}: params: give {limit}")
             part = a["part"]
             if not isinstance(part, str) or part not in self.parts:
                 raise ConfigError(f"{where}: no part {part!r} in the model")
             if self.parts[part]["collision"] == "none":
-                raise ConfigError(f"{where}: part {part} has collision none: a detector senses with its collision shape")
+                raise ConfigError(f"{where}: part {part} has collision none: it senses with its collision shape")
             detects = a.get("detects", list(self.items))
             if not isinstance(detects, list) or not detects or any(
                     not isinstance(k, str) or k not in self.items for k in detects):
@@ -330,7 +346,7 @@ class IoConfig:
             gpio = self._wired(where, a, "gpio_input", self.gpio_inputs)
             if gpio in taken:
                 raise ConfigError(f"{where}: has the same gpio_input as {taken[gpio]}")
-            taken[gpio] = f"detectors.{name}"
+            taken[gpio] = f"sensors.{name}"
             out[name] = {"part": part, "type": kind, "detects": detects, "hold": hold / 1000, "gpio_input": gpio,
                          limit: _number(where, limit, a[limit], positive=True)}
         return out
@@ -387,39 +403,34 @@ def _device_id(where, did):
 
 
 def _sensor(where, a):
-    """One part's sensor: the settings, checked."""
-    kind = a.get("type")
-    if kind not in SENSOR_TYPES:
-        raise ConfigError(f"{where}: type must be {' or '.join(SENSOR_TYPES)}, not {kind!r} (pressure is not implemented yet)")
+    """A sensor that is a device: its settings, checked and unfolded."""
+    kind = a["type"]
+    if kind not in SENSOR_PARAMS:
+        raise ConfigError(f"{where}: type must be {' or '.join((*ITEM_SENSORS, *SENSOR_PARAMS))}, not {kind!r} "
+                          "(pressure is not implemented yet)")
+    where = f"{where} (type {kind})"
+    needs = SENSOR_PARAMS[kind]
+    a = unfold(where, a, SENSOR_KEYS, needs, f"a sensor of type {kind}")
     if kind == "gpio_input" and a.get("model") == "wired":
-        raise ConfigError(f"{where}: a gpio_input that a switch or a detector turns on goes in gpio_inputs")
+        raise ConfigError(f"{where}: a gpio_input that a switch or a sensor turns on goes in gpio_inputs")
     if a.get("model") not in SENSOR_MODELS[kind]:
         raise ConfigError(f"{where}: model must be {' or '.join(SENSOR_MODELS[kind])}, not {a.get('model')!r}")
-    needs = ENCODER if kind == "encoder" else MOTION_SENSORS.get(kind, set())
-    unknown = set(a) - SENSOR_KEYS - needs
-    if unknown:
-        raise ConfigError(f"{where}: unknown setting {', '.join(sorted(unknown))} for a sensor of type {kind} "
-                          f"(allowed: {', '.join(sorted(SENSOR_KEYS | needs))})")
     if missing := needs - set(a):
-        raise ConfigError(f"{where} (type {kind}): give {', '.join(sorted(missing))}")
+        raise ConfigError(f"{where}: params: give {', '.join(sorted(missing))}")
     a = {**a, **{k: _number(where, k, a[k], positive=True) for k in needs - {"link", "positive"}}}
     if kind == "encoder" and a["positive"] not in ("increase", "decrease"):
         raise ConfigError(f"{where}: positive must be increase or decrease, not {a['positive']!r}")
     if kind == "encoder" and (a["counts_per_rev"] % 1 or a["counts_per_rev"] > 1 << 24):
         raise ConfigError(f"{where}: counts_per_rev must be a whole number up to {1 << 24}, not {a['counts_per_rev']:g}")
-    _device_id(where, a["id"])
-    return dict(a)
+    return a
 
 
 def _output(where, a):
-    """One part's output: the settings, checked."""
-    kind = a.get("type")
+    """An output that acts on a part: its settings, checked."""
+    kind = a["type"]
     if kind not in OUTPUT_TYPES:
         raise ConfigError(f"{where}: type must be {' or '.join(OUTPUT_TYPES)}, not {kind!r}")
-    unknown = set(a) - OUTPUT_KEYS
-    if unknown:
-        raise ConfigError(f"{where}: unknown setting {', '.join(sorted(unknown))} (allowed: {', '.join(sorted(OUTPUT_KEYS))})")
-    _device_id(where, a["id"])
+    a = unfold(where, a, OUTPUT_KEYS, set(), f"an output of type {kind}")
     if a.get("model") not in OUTPUT_MODELS:
         raise ConfigError(f"{where}: model must be {' or '.join(OUTPUT_MODELS)}, not {a.get('model')!r}")
-    return dict(a)
+    return a

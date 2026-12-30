@@ -139,7 +139,7 @@ info:
       and, in Zephyr, sets the input pin of gpio-emul (the application learns of it from an interrupt callback, as on the real machine).
     - `model: dummy` in the BE ignores the parts' positions and follows what the test API sets.
     - An input of `gpio_inputs` in the BE's `io_model.yaml` follows what it is connected to inside the BE (`switches` = switches
-      operated from the browser, `detectors` = parts that detect items). The FE sees no difference.
+      operated from the browser, `sensors` of type `contact` or `proximity` = parts that detect items). The FE sees no difference.
     - If the FE sends `gpio_output` to a GPIO input, it is an `error` (the BE decides the inputs).
 servers:
   - url: http://192.0.2.254:8000

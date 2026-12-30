@@ -17,7 +17,7 @@
 """The machine's sensors that watch the items: parts of the model (components of the CAD design)
 that detect an item by its contact or its distance in the physics world.
 
-io_model.yaml `detectors` says of each which part it is, what it detects and when (io_config).
+io_model.yaml `sensors` (types contact and proximity) says of each which part it is, what it detects and when (io_config).
 A sensor knows nothing of GPIO, as a switch (switches.py) does not: when it goes on or off the
 array calls `set_gpio` with the GPIO input it is wired to.
 
@@ -46,7 +46,7 @@ class Sensor:
 
 class SensorArray:
     def __init__(self, specs, physics, set_gpio):
-        """`specs`: {name: settings} (io_config.IoConfig.detectors); `set_gpio(device_id,
+        """`specs`: {name: settings} (io_config.IoConfig.item_sensors); `set_gpio(device_id,
         on)`: turns a GPIO input on or off (devices.DeviceHub.set_gpio)."""
         self.sensors = {name: Sensor(name, s) for name, s in specs.items()}
         self.physics = physics

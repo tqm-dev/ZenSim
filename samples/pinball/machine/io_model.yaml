@@ -26,28 +26,31 @@ switches:
   right: {label: Right flipper, key: ArrowRight, gpio_input: 3}
 
 # The bumpers' contact sensors
-detectors:
+sensors:
   bumper_top:
     part: bumper_top_sensor
-    type: contact
-    detects: [ball]
-    min_force: 0.2
-    hold_ms: 20               # the application does not miss short hits, and chatter counts as one
     gpio_input: 4
+    type: contact
+    params:
+      detects: [ball]
+      min_force: 0.2
+      hold_ms: 20             # the application does not miss short hits, and chatter counts as one
   bumper_left:
     part: bumper_left_sensor
-    type: contact
-    detects: [ball]
-    min_force: 0.2
-    hold_ms: 20
     gpio_input: 5
+    type: contact
+    params:
+      detects: [ball]
+      min_force: 0.2
+      hold_ms: 20
   bumper_right:
     part: bumper_right_sensor
-    type: contact
-    detects: [ball]
-    min_force: 0.2
-    hold_ms: 20
     gpio_input: 6
+    type: contact
+    params:
+      detects: [ball]
+      min_force: 0.2
+      hold_ms: 20
 
 lamps:
   score: {label: Score, gpio_output: 7}

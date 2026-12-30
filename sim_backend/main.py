@@ -104,7 +104,8 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
                              ground) back where they started, at rest
   GET  /api/switches         {name: on}
   GET  /api/sensors          {name: {"on", "count"}}: the sensors that watch the items (sensors.py,
-                             io_model.yaml `detectors`); count: how many times each went on
+                             io_model.yaml `sensors` of type contact or proximity); count: how
+                             many times each went on
   POST /api/switches/{name}  {"on": true | false}: as the switch message, held until let go here
   POST /api/joints           {"<joint>": target, ...}: move there and hold (refused for a
                              joint a device of a frontend session moves and a joint that
@@ -259,7 +260,7 @@ switches = SwitchPanel(IO.switches, devices.set_gpio)
 SCENE["switches"] = switches.scene()
 lamps = LampPanel(IO.lamps, devices.gpio_output)
 SCENE["lamps"] = lamps.scene()
-sensors = SensorArray(IO.detectors, physics, devices.set_gpio)
+sensors = SensorArray(IO.item_sensors, physics, devices.set_gpio)
 motion_sensors = MotionSensorArray(IO.sensors, model, physics, CONFIG.world["gravity"],
                                    CONFIG.world["mujoco"]["magnetic"], devices.sample)
 _clock = None
@@ -287,11 +288,11 @@ if CONFIG.surfaces:  # the belts: their drive joints' axes, in the world at the 
           flush=True)
 print("devices: " + (", ".join(f"{d} {a['type']} -> {a['part']}" for d, a in CONFIG.actuators.items()) or "none"),
       flush=True)
-print("sensors: " + (", ".join(f"{d} {s['type']} ({s['model']})" + (f" on {s['part']}" if s["part"] else "") for d, s in IO.sensors.items())
+print("sensors: " + (", ".join([f"{n} ({s['type']}) {s['part']} -> gpio {s['gpio_input']}" for n, s in IO.item_sensors.items()]
+                               + [f"{s['name']} ({s['type']}, {s['model']}) {s['part']} = {d}" for d, s in IO.sensors.items() if s["part"]])
                      or "none"), flush=True)
+print("gpio inputs: " + (", ".join(map(str, IO.gpio_inputs)) or "none"), flush=True)
 print("switches: " + (", ".join(f"{n} -> gpio {s['gpio_input']}" for n, s in IO.switches.items()) or "none"), flush=True)
-print("detectors: " + (", ".join(f"{n} ({s['type']}) {s['part']} -> gpio {s['gpio_input']}" for n, s in IO.detectors.items())
-                          or "none"), flush=True)
 print("lamps: " + (", ".join(f"{n} <- gpio {s['gpio_output']}" for n, s in IO.lamps.items()) or "none"), flush=True)
 print("outputs: " + (", ".join(f"{d} {o['type']} ({o['model']})" + (f" on {o['part']}" if o["part"] else "") for d, o in IO.outputs.items())
                      or "none"), flush=True)

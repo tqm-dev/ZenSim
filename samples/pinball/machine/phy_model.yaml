@@ -34,12 +34,13 @@ world:
 devices:
   servo:                      # like an SG90
     type: servo
-    min_pulse_us: 500
-    max_pulse_us: 2500
-    max_angle: 180
-    speed_dps: 600
-    signal_off: hold
     model: ideal
+    params:
+      min_pulse_us: 500
+      max_pulse_us: 2500
+      max_angle: 180
+      speed_dps: 600
+      signal_off: hold
 
 # The devices' ids are the numbers in device-ids of app/boards/mps2_an521_cpu0.overlay.
 # Joint value 0 is the lowered position, and positive hits upward. The left and right servos are mirrored, so
@@ -48,9 +49,9 @@ parts:
   defaults:
     friction: 0.2             # provisional: an estimate for smooth PLA on PLA (not measured)
   flipper_left:
-    actuator: {device: servo, id: 0, angle_at_zero: 60, positive: increase}
+    actuator: {device: servo, id: 0, positive: increase, params: {angle_at_zero: 60}}
   flipper_right:
-    actuator: {device: servo, id: 1, angle_at_zero: 120, positive: decrease}
+    actuator: {device: servo, id: 1, positive: decrease, params: {angle_at_zero: 120}}
   # The rings around the bumpers. hull fills their holes, but the bumpers are inside, so hits are the same
   bumper_top_sensor:
     collision: hull
