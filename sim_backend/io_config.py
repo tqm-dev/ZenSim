@@ -54,7 +54,7 @@ switch only knows which GPIO input it is wired to:
 
     switches:
       start:                     # the switch's name (the API's, [A-Za-z0-9_-])
-        gpio: 20                 # which of gpio_inputs it turns on and off
+        gpio_input: 20           # which of gpio_inputs it turns on and off
         label: Start             # optional: the viewer's name for it (default: the name)
         key: KeyS                # optional: the keyboard key that holds it, a KeyboardEvent.code
 
@@ -70,7 +70,7 @@ detector, too, only knows which GPIO input it is wired to:
         range: 0.005             # proximity: m: from the part's surface to the item's
         detects: [block]         # optional: the kinds of items it detects (default: all)
         hold_ms: 20              # optional (default 0): stays on this long after the last detection
-        gpio: 21                 # which of gpio_inputs it turns on and off
+        gpio_input: 21           # which of gpio_inputs it turns on and off
 
 Trace (the `trace` section, optional): the defaults of a recording of the items' motion
 (item_trace.py, POST /api/trace). It changes nothing in the simulation:
@@ -105,8 +105,8 @@ MOTION_SENSORS = {"imu": {"link", "rate_hz"},   # the sensors of a part's motion
                   "optical_flow": {"link", "rate_hz", "max_range"},
                   "magnetometer": {"link", "rate_hz"}}
 ENCODER = {"rate_hz", "counts_per_rev", "positive"}  # the sensor of a joint's angle, and what it needs
-SWITCH_KEYS = {"gpio", "label", "key"}
-DETECTOR_KEYS = {"part", "type", "detects", "hold_ms", "gpio"}
+SWITCH_KEYS = {"gpio_input", "label", "key"}
+DETECTOR_KEYS = {"part", "type", "detects", "hold_ms", "gpio_input"}
 DETECTOR_TYPES = {"contact": "min_force", "proximity": "range"}     # and what each type needs
 SENSOR_TYPES = ("hall", "gpio_input", "encoder", *MOTION_SENSORS)     # pressure is planned (sim_frontend_api.yaml)
 SENSOR_MODELS = {"hall": ("dummy",), "gpio_input": ("dummy",), "encoder": ("ideal",), **{k: ("ideal",) for k in MOTION_SENSORS}}
@@ -144,7 +144,7 @@ class IoConfig:
         self.gpio_inputs = list(gpio)
         self.switches = self._switches(data.get("switches") or {})
         self.detectors = self._detectors(data.get("detectors") or {})
-        wired = {s["gpio"] for s in (*self.switches.values(), *self.detectors.values())}
+        wired = {s["gpio_input"] for s in (*self.switches.values(), *self.detectors.values())}
         self.warnings += [f"gpio_inputs: nothing is wired to {d}" for d in gpio if d not in wired]
         self.trace = self._trace(data.get("trace") or {}, self.parts)
         self.display = self._display(data.get("display") or {})
@@ -222,7 +222,7 @@ class IoConfig:
                               f"divided by a whole number, not {a['rate_hz']:g}")
 
     def _switches(self, listed):
-        """{name: {"gpio", "label", "key"}} of the `switches` section, checked: each on a GPIO input
+        """{name: {"gpio_input", "label", "key"}} of the `switches` section, checked: each on a GPIO input
         of its own."""
         if not isinstance(listed, dict):
             raise ConfigError(f"{self.path}: switches must map the switches' names to their settings")
@@ -231,39 +231,41 @@ class IoConfig:
             where = f"{self.path}: switches.{name}"
             if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", name):
                 raise ConfigError(f"{where}: a switch's name must be of A-Z, a-z, 0-9, _ and -")
-            if not isinstance(a, dict) or "gpio" not in a:
-                raise ConfigError(f"{where}: give the gpio it is wired to")
+            _renamed(where, a)
+            if not isinstance(a, dict) or "gpio_input" not in a:
+                raise ConfigError(f"{where}: give the gpio_input it is wired to")
             if unknown := set(a) - SWITCH_KEYS:
                 raise ConfigError(f"{where}: unknown setting {', '.join(sorted(map(str, unknown)))} "
                                   f"(allowed: {', '.join(sorted(SWITCH_KEYS))})")
             for key in ("label", "key"):
                 if key in a and (not isinstance(a[key], str) or not a[key]):
                     raise ConfigError(f"{where}: {key} must be a text, not {a[key]!r}")
-            gpio = self._wired(where, a["gpio"])
+            gpio = self._wired(where, a["gpio_input"])
             for other, o in out.items():
-                if o["gpio"] == gpio or (o["key"] and o["key"] == a.get("key")):
-                    raise ConfigError(f"{where}: has the same {'gpio' if o['gpio'] == gpio else 'key'} as {other}")
-            out[name] = {"gpio": gpio, "label": a.get("label", name), "key": a.get("key")}
+                if o["gpio_input"] == gpio or (o["key"] and o["key"] == a.get("key")):
+                    raise ConfigError(f"{where}: has the same {'gpio_input' if o['gpio_input'] == gpio else 'key'} as {other}")
+            out[name] = {"gpio_input": gpio, "label": a.get("label", name), "key": a.get("key")}
         return out
 
     def _wired(self, where, gpio):
         """The id of a GPIO input something can be wired to, checked."""
         if isinstance(gpio, bool) or not isinstance(gpio, int) or gpio not in self.gpio_inputs:
-            raise ConfigError(f"{where}: gpio must be one of gpio_inputs "
+            raise ConfigError(f"{where}: gpio_input must be one of gpio_inputs "
                               f"({', '.join(map(str, self.gpio_inputs)) or 'there are none'}), not {gpio!r}")
         return gpio
 
     def _detectors(self, listed):
-        """{name: {"part", "type", "detects", "hold" (s), "gpio", "min_force" or "range"}} of the
+        """{name: {"part", "type", "detects", "hold" (s), "gpio_input", "min_force" or "range"}} of the
         `detectors` section, checked."""
         if not isinstance(listed, dict):
             raise ConfigError(f"{self.path}: detectors must map the detectors' names to their settings")
         out = {}
-        taken = {s["gpio"]: f"switches.{n}" for n, s in self.switches.items()}
+        taken = {s["gpio_input"]: f"switches.{n}" for n, s in self.switches.items()}
         for name, a in listed.items():
             where = f"{self.path}: detectors.{name}"
             if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", name):
                 raise ConfigError(f"{where}: a detector's name must be of A-Z, a-z, 0-9, _ and -")
+            _renamed(where, a)
             kind = a.get("type") if isinstance(a, dict) else None
             if not isinstance(kind, str) or kind not in DETECTOR_TYPES:
                 raise ConfigError(f"{where}: type must be {' or '.join(DETECTOR_TYPES)}, not {kind!r}")
@@ -272,7 +274,7 @@ class IoConfig:
             if unknown := set(a) - allowed:
                 raise ConfigError(f"{where}: unknown setting {', '.join(sorted(map(str, unknown)))} "
                                   f"(allowed for {kind}: {', '.join(sorted(allowed))})")
-            if missing := {"part", "gpio", limit} - set(a):
+            if missing := {"part", "gpio_input", limit} - set(a):
                 raise ConfigError(f"{where} (type {kind}): give {', '.join(sorted(missing))}")
             part = a["part"]
             if not isinstance(part, str) or part not in self.parts:
@@ -287,11 +289,11 @@ class IoConfig:
             hold = _number(where, "hold_ms", a.get("hold_ms", 0))
             if hold < 0:
                 raise ConfigError(f"{where}: hold_ms must not be negative")
-            gpio = self._wired(where, a["gpio"])
+            gpio = self._wired(where, a["gpio_input"])
             if gpio in taken:
-                raise ConfigError(f"{where}: has the same gpio as {taken[gpio]}")
+                raise ConfigError(f"{where}: has the same gpio_input as {taken[gpio]}")
             taken[gpio] = f"detectors.{name}"
-            out[name] = {"part": part, "type": kind, "detects": detects, "hold": hold / 1000, "gpio": gpio,
+            out[name] = {"part": part, "type": kind, "detects": detects, "hold": hold / 1000, "gpio_input": gpio,
                          limit: _number(where, limit, a[limit], positive=True)}
         return out
 
@@ -334,6 +336,11 @@ class IoConfig:
             raise ConfigError(f"{where}.labels: no kind of items {', '.join(map(str, unknown))} "
                               f"({', '.join(self.items) or 'there are none'})")
         return {"tolerance": tolerance, "labels": {k: str(labels.get(k) or k) for k in self.items}}
+
+
+def _renamed(where, a):
+    if isinstance(a, dict) and "gpio" in a:
+        raise ConfigError(f"{where}: gpio is now gpio_input")
 
 
 def _device_id(where, did):

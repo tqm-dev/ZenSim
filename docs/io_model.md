@@ -30,15 +30,15 @@ sensors:
     - {id: 2, type: imu, model: ideal, link: imu, rate_hz: 500}
 
 switches:
-  start: {label: Start, key: KeyS, gpio: 10}
+  start: {label: Start, key: KeyS, gpio_input: 10}
 
 detectors:
-  stopper: {part: stopper_sensor, type: contact, min_force: 0.2, gpio: 11}
+  stopper: {part: stopper_sensor, type: contact, min_force: 0.2, gpio_input: 11}
 ```
 
 ## gpio_inputs
 
-A list of `device_id`s: the application's GPIO inputs. They exist whatever is connected to them. A switch or a detector refers to one by its number in `gpio`; a number that is not in the list is an error, and an input with nothing connected gives a warning in the startup log.
+A list of `device_id`s: the application's GPIO inputs. They exist whatever is connected to them. A switch or a detector refers to one by its number in `gpio_input`; a number that is not in the list is an error, and an input with nothing connected gives a warning in the startup log.
 
 ## sensors
 
@@ -78,7 +78,7 @@ Push buttons shown in the browser, on only while pressed. The keys are the names
 
 | Key | Default | Description |
 |---|---|---|
-| `gpio` | Required | The connected input, one of [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or detector |
+| `gpio_input` | Required | The connected input, one of [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or detector |
 | `label` | The name | The name shown in the viewer |
 | `key` | None | The keyboard key that presses it ([KeyboardEvent.code](https://developer.mozilla.org/docs/Web/API/KeyboardEvent/code), e.g. `ArrowLeft`) |
 
@@ -94,7 +94,7 @@ Parts that detect items by contact or distance. The keys are the names of the de
 | `range` | Required for `proximity` | On when the distance between the surfaces is within this [m] |
 | `detects` | All kinds | List of the kinds of items to detect (names in `items` of `phy_model.yaml`) |
 | `hold_ms` | 0 | How long it stays on after the detection ends [ms]. Keeps short hits from being missed and chatter from being counted repeatedly |
-| `gpio` | Required | The connected input, one of [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or detector |
+| `gpio_input` | Required | The connected input, one of [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or detector |
 
 ## trace
 

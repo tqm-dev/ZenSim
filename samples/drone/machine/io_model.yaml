@@ -27,13 +27,13 @@ sensors:
     - {id: 6, type: magnetometer, model: ideal, link: imu, rate_hz: 50}
 
 switches:
-  takeoff: {label: Take off, key: KeyT, gpio: 10}
-  land: {label: Land, key: KeyL, gpio: 11}
-  forward: {label: Forward, key: KeyW, gpio: 12}
-  back: {label: Back, key: KeyS, gpio: 13}
-  left: {label: Left, key: KeyA, gpio: 14}
-  right: {label: Right, key: KeyD, gpio: 15}
-  turn_left: {label: Turn left, key: KeyQ, gpio: 16}
-  turn_right: {label: Turn right, key: KeyE, gpio: 17}
-  up: {label: Up, key: KeyR, gpio: 18}
-  down: {label: Down, key: KeyF, gpio: 19}
+  takeoff: {label: Take off, key: KeyT, gpio_input: 10}
+  land: {label: Land, key: KeyL, gpio_input: 11}
+  forward: {label: Forward, key: KeyW, gpio_input: 12}
+  back: {label: Back, key: KeyS, gpio_input: 13}
+  left: {label: Left, key: KeyA, gpio_input: 14}
+  right: {label: Right, key: KeyD, gpio_input: 15}
+  turn_left: {label: Turn left, key: KeyQ, gpio_input: 16}
+  turn_right: {label: Turn right, key: KeyE, gpio_input: 17}
+  up: {label: Up, key: KeyR, gpio_input: 18}
+  down: {label: Down, key: KeyF, gpio_input: 19}

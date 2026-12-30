@@ -75,7 +75,7 @@ class SensorArray:
                 if on != sensor.on:
                     sensor.on = on
                     sensor.count += on
-                    changed.append((sensor.spec["gpio"], on))
+                    changed.append((sensor.spec["gpio_input"], on))
         for gpio, on in changed:
             self.set_gpio(gpio, on)
 

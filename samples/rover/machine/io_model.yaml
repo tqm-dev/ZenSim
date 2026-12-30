@@ -28,9 +28,9 @@ sensors:
     - {id: 3, type: encoder, model: ideal, rate_hz: 100, counts_per_rev: 4096, positive: decrease}
 
 switches:
-  forward: {label: Forward, key: KeyW, gpio: 10}
-  back: {label: Back, key: KeyS, gpio: 11}
-  left: {label: Left, key: KeyA, gpio: 12}
-  right: {label: Right, key: KeyD, gpio: 13}
-  course: {label: Follow course, key: KeyC, gpio: 14}
-  stop: {label: Stop, key: Space, gpio: 15}
+  forward: {label: Forward, key: KeyW, gpio_input: 10}
+  back: {label: Back, key: KeyS, gpio_input: 11}
+  left: {label: Left, key: KeyA, gpio_input: 12}
+  right: {label: Right, key: KeyD, gpio_input: 13}
+  course: {label: Follow course, key: KeyC, gpio_input: 14}
+  stop: {label: Stop, key: Space, gpio_input: 15}

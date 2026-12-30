@@ -18,7 +18,7 @@
 while held down.
 
 A switch knows nothing of GPIO, and a GPIO input (devices.GpioInput) nothing of switches. What
-joins them is the machine's wiring (io_model.yaml `switches.<name>.gpio`): when a switch goes on
+joins them is the machine's wiring (io_model.yaml `switches.<name>.gpio_input`): when a switch goes on
 or off, the panel calls `set_gpio` with the GPIO input it is wired to. The browser names the switch only.
 
 A switch may be held by several holders at once (pages, the HTTP API): it is on while any holds it.
@@ -41,7 +41,7 @@ class Switch:
         self.name = name
         self.label = spec["label"]
         self.key = spec["key"]
-        self.gpio = spec["gpio"]
+        self.gpio = spec["gpio_input"]
         self.holders = set()
 
     @property
@@ -51,7 +51,7 @@ class Switch:
 
 class SwitchPanel:
     def __init__(self, specs, set_gpio):
-        """`specs`: {name: {"label", "key", "gpio"}} (io_config.IoConfig.switches);
+        """`specs`: {name: {"label", "key", "gpio_input"}} (io_config.IoConfig.switches);
         `set_gpio(device_id, on)`: turns a GPIO input on or off (devices.DeviceHub.set_gpio)."""
         self.switches = {name: Switch(name, s) for name, s in specs.items()}
         self.set_gpio = set_gpio

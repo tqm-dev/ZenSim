@@ -47,7 +47,7 @@ The score appears in the log of `renode-sim` as a yellow band like `★★★ SC
 
 ## Changing it
 
-- Keys and labels: `key` and `label` under `switches` in `io_model.yaml`; the connected GPIO is `gpio`. Restart the Backend.
+- Keys and labels: `key` and `label` under `switches` in `io_model.yaml`; the connected GPIO input is `gpio_input`. Restart the Backend.
 - Bumper sensors: their shape and position are the components `bumper_*_sensor` in `pinball.solidcraft` (1 mm thick rings around the bumpers). The type (`contact`, `proximity`) and the condition (force `min_force`, distance `range`, `hold_ms`) are under `detectors` in `io_model.yaml`. The points are `points` in `app/boards/mps2_an521_cpu0.overlay`.
 - How the ball bounces: the second value of `solref` in `phy_model.yaml` (the damping ratio; smaller bounces more).
 - How far the flippers swing: the user parameter `swing` (55°) in `pinball.solidcraft`. Set the joints back to 0, export the URDF to `machine/urdf/pinball/` and rebuild (the application's angles follow).
