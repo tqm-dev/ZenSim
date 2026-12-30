@@ -65,7 +65,7 @@ The application layer (App) and the common API layer (API) are the same code on 
 | `docs/` | The architecture diagram and how to write [`phy_model.yaml`](docs/phy_model.md) and [`io_model.yaml`](docs/io_model.md) |
 | `samples/` | The sample projects. Each has `machine/` (the machine folder: `phy_model.yaml` (physics), `io_model.yaml` (sensors, buttons, lamps, display), the SolidCraft design and the URDF), `app/` (the Zephyr application) and `VERSION` (the version of the whole project: the 3D models and settings as well as the application). They are listed under "Sample projects" above |
 
-Nothing specific to one device goes into the Backend, the viewer or `sim_frontend`: it belongs in the machine folder (`MACHINE_DIR`) and the Zephyr application (`APP_DIR`).
+Nothing specific to one device goes into the Backend, the viewer or `sim_frontend`: it belongs in the project's machine folder (`machine/`) and Zephyr application (`app/`).
 
 ## Getting started
 
@@ -87,30 +87,9 @@ $ docker compose run --rm renode-sim-builder
 # Apply changes to the code, phy_model.yaml, io_model.yaml or the URDF
 $ docker compose restart sim-backend
 
-# Choose a sample (a folder of samples/). Use the same PROJECT with the other commands too
-$ PROJECT=<project-name> docker compose --profile build up
-
-# Choose an external project (for example, another repository) by its path
-$ PROJECT_DIR=../<folder> docker compose --profile build up
+# Choose a project by the path of its folder (the default is samples/pinball). Use the same PROJECT_DIR with the other commands too
+$ PROJECT_DIR=samples/<project-name> docker compose --profile build up
 ```
-
-## External projects
-
-For a project outside `samples/`, give the path of its folder in `PROJECT_DIR` (a relative path starts at the root of this repository). The folder holds the same things as those in `samples/`: `machine/` (`phy_model.yaml` and so on) and `app/` (the Zephyr application, whose `scripts/run_nodes.sh` starts the nodes), and optionally `VERSION` (the version of the whole project, in the format of Zephyr's VERSION file).
-
-To avoid typing it every time, write it in `.env` at the root of this repository (git ignores that file):
-
-```bash
-echo 'PROJECT_DIR=../<folder>' > .env
-```
-
-`PROJECT_DIR` takes precedence over `PROJECT`. To choose the machine and the application separately, use `MACHINE_DIR` and `APP_DIR`, which take precedence over both.
-
-## License
-
-Copyright (C) 2026 Takuma Hayashi
-
-ZenSim and its sample projects, their 3D models included, are licensed under the GNU Affero General Public License, version 3 or (at your option) any later version (`AGPL-3.0-or-later`): see [LICENSE](LICENSE). The git submodules in `modules/`, and the parts marked in the files themselves, are under their own licenses.
 
 ## Viewing in a VR headset
 
@@ -142,4 +121,10 @@ The headset needs developer mode, and the PC needs `adb` (Android SDK Platform-T
 | Menu button (☰, on the left controller) | Show the panels at the left hand (they are there at first), or hide them |
 | B | Show the panels at the right hand, or hide them |
 
-The panels are those of the page: the side panel, the switches, the lamps and the messages. Downloads are left out. To leave, press **Exit the headset** on them.
+The panels are those of the page: the side panel, the switches and the messages. Downloads are left out. To leave, press **Exit the headset** on them.
+
+## License
+
+Copyright (C) 2026 Takuma Hayashi
+
+ZenSim and its sample projects, their 3D models included, are licensed under the GNU Affero General Public License, version 3 or (at your option) any later version (`AGPL-3.0-or-later`): see [LICENSE](LICENSE). The git submodules in `modules/`, and the parts marked in the files themselves, are under their own licenses.

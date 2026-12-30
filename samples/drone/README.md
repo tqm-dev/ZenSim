@@ -18,7 +18,7 @@ At the root of the repository:
 
 ```bash
 git submodule update --init                    # only the first time: fetches Cerebri and others into modules/
-PROJECT=drone docker compose --profile build up
+PROJECT_DIR=samples/drone docker compose --profile build up
 ```
 
 - The first build needs a network connection: it fetches the Python packages that generate the control laws from PyPI into `app/.cyecca-python/`.
