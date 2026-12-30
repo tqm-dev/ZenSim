@@ -17,9 +17,9 @@
  */
 
 /*
- * Pinball: each flipper is up while its button is held down, and each hit on a bumper scores. Only the GPIO and PWM driver APIs: on
- * real hardware the same code reads real buttons and sensors and drives real servos, with a gpios and a pwms
- * property of real controllers.
+ * Pinball: each flipper is up while its button is held down, and each hit on a bumper scores and lights the
+ * score lamp. Only the GPIO and PWM driver APIs: on real hardware the same code reads real buttons and sensors
+ * and drives real servos and a real lamp, with a gpios and a pwms property of real controllers.
  */
 
 #include <zephyr/device.h>
@@ -121,6 +121,48 @@ static int flipper_init(struct flipper *f)
 	return err;
 }
 
+struct score_lamp {
+	const char *name;
+	struct gpio_dt_spec output;
+	k_timeout_t on;
+	struct k_work_delayable off;
+};
+
+#define SCORE_LAMP(node)                                                                           \
+	{                                                                                          \
+		.name = DT_NODE_FULL_NAME(node),                                                   \
+		.output = GPIO_DT_SPEC_GET(DT_PHANDLE(node, lamp), gpios),                         \
+		.on = K_MSEC(DT_PROP(node, on_ms)),                                                \
+	},
+
+static struct score_lamp score_lamps[] = {DT_FOREACH_STATUS_OKAY(zen_score_lamp, SCORE_LAMP)};
+
+static void set_lamp(struct score_lamp *l, int on)
+{
+	int err = gpio_pin_set_dt(&l->output, on);
+
+	if (err != 0) {
+		LOG_ERR("%s: %d", l->name, err);
+	}
+}
+
+static void lamp_off(struct k_work *work)
+{
+	struct k_work_delayable *off = k_work_delayable_from_work(work);
+
+	set_lamp(CONTAINER_OF(off, struct score_lamp, off), 0);
+}
+
+static int score_lamp_init(struct score_lamp *l)
+{
+	if (!gpio_is_ready_dt(&l->output)) {
+		return -ENODEV;
+	}
+
+	k_work_init_delayable(&l->off, lamp_off);
+	return gpio_pin_configure_dt(&l->output, GPIO_OUTPUT_INACTIVE);
+}
+
 struct bumper {
 	const char *name;
 	struct gpio_dt_spec sensor;
@@ -151,6 +193,11 @@ static void add_score(struct k_work *work)
 	if (points != 0) {
 		score += points;
 		LOG_INF(HIGHLIGHT " ★★★ SCORE %u ★★★  %s +%u " NORMAL, score, b->name, points);
+		ARRAY_FOR_EACH_PTR(score_lamps, l) {
+			set_lamp(l, 1);
+			/* More points while it is lit: it stays lit longer */
+			k_work_reschedule(&l->off, l->on);
+		}
 	}
 }
 
@@ -194,6 +241,16 @@ int main(void)
 
 		if (err != 0) {
 			LOG_ERR("%s: cannot set up: %d", f->name, err);
+			return err;
+		}
+	}
+
+	/* Before the bumpers, which light them */
+	ARRAY_FOR_EACH_PTR(score_lamps, l) {
+		int err = score_lamp_init(l);
+
+		if (err != 0) {
+			LOG_ERR("%s: cannot set up: %d", l->name, err);
 			return err;
 		}
 	}

@@ -15,7 +15,7 @@
 # <https://www.gnu.org/licenses/>.
 
 """An item (what the machine handles: a coin, a ball, a block): a model of its own per
-kind (sim_model.yaml `items`), exported by SolidCraft as a URDF of one rigid part (its links
+kind (phy_model.yaml `items`), exported by SolidCraft as a URDF of one rigid part (its links
 held by fixed joints: the halves of a block and its magnet, say), which the physics world
 copies as dynamic bodies, as many as are dropped.
 

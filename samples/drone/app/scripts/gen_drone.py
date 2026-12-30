@@ -15,11 +15,11 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-"""drone.h for the devicetree, from the machine's sim_model.yaml and its URDF (read with the
+"""drone.h for the devicetree, from the machine's phy_model.yaml and its URDF (read with the
 backend's own code): by device id, an ESC's pulse widths (ns) at standstill and at full speed, and that
 speed (rad/s).
 
-    gen_drone.py <sim_backend> <sim_model.yaml> <output folder>
+    gen_drone.py <sim_backend> <phy_model.yaml> <output folder>
 """
 
 import math

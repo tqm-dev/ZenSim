@@ -20,7 +20,7 @@
 import * as THREE from 'three';
 import {elementAt, paint, slide} from './paint.js';
 
-const PANELS = ['.status', '.xr', '.panel', '.switches']; // from top to bottom; those that the page has now
+const PANELS = ['.status', '.xr', '.panel', '.lamps', '.switches']; // from top to bottom; those that the page has now
 const METRES = 0.00055;    // a pixel of the page
 const DENSITY = 2;         // pixels of a picture to one of the page
 const GAP = 0.008;         // m: between the panels

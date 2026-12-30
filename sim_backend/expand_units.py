@@ -16,7 +16,7 @@
 # <https://www.gnu.org/licenses/>.
 
 """Expand the moving parts of one placement of a repeated unit to its other placements, in a
-URDF that SolidCraft exported (sim_model.yaml `model.expand`).
+URDF that SolidCraft exported (phy_model.yaml `model.expand`).
 
 A design may place one unit several times as instance copies, with joints only in the first
 placement (the template): SolidCraft exports the moving parts of the other placements as
@@ -40,7 +40,7 @@ Every clone is checked against the copy it replaces: the pose of each mesh, with
 at 0, must agree. A mismatch (a joint not at 0 when the model was exported) is an error.
 
 Usage (a file of the expanded URDF, for other tools):
-    expand_units.py sim_model.yaml [-o out.urdf] [-d out_dir]
+    expand_units.py phy_model.yaml [-o out.urdf] [-d out_dir]
 With -d the URDF is written into that folder (made if missing), with the meshes it refers to
 by relative path copied there, so that the folder stands on its own.
 """
@@ -263,17 +263,17 @@ def main():
     from physics_config import ConfigError, model_settings, read_yaml
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("sim_model", help="the machine's sim_model.yaml (its model section)")
+    ap.add_argument("phy_model", help="the machine's phy_model.yaml (its model section)")
     ap.add_argument("-o", "--output", help="where to write (default: the URDF's name in the current folder)")
     ap.add_argument("-d", "--out-dir", help="folder to write into, with the meshes copied")
     args = ap.parse_args()
 
     try:
-        m = model_settings(args.sim_model, read_yaml(args.sim_model))
+        m = model_settings(args.phy_model, read_yaml(args.phy_model))
     except ConfigError as e:
         sys.exit(f"error: {e}")
     if m["expand"] is None:
-        sys.exit(f"error: {args.sim_model}: no model.expand: nothing to expand")
+        sys.exit(f"error: {args.phy_model}: no model.expand: nothing to expand")
     tree = ET.parse(m["urdf"])
     try:
         problems, report = expand(tree.getroot(), m["expand"])

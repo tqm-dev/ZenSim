@@ -23,6 +23,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import * as THREE from 'three';
 import Viewer from './Viewer.jsx';
 import Panel from './Panel.jsx';
+import Lamps from './Lamps.jsx';
 import Switches from './Switches.jsx';
 import {useScene, useStream} from './backend.js';
 
@@ -87,6 +88,7 @@ export default function App() {
       {error
         ? <div className="status err" onClick={closeError} title="Click to close">{error}</div>
         : status && <div className="status">{status}</div>}
+      {scene?.lamps?.length > 0 && <Lamps lamps={scene.lamps} states={connected ? panelState?.lamps : null} />}
       {scene?.switches?.length > 0 && <Switches switches={scene.switches} states={panelState?.switches} connected={connected} send={send} />}
       {scene && !panelOpen && !presenting && <button className="panel-open" onClick={() => setPanelOpen(true)} title="Open the panel">☰</button>}
       {scene && (panelOpen || presenting) && (

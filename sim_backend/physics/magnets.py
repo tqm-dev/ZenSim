@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-"""The magnets (sim_model.yaml `magnets`, and the `magnet` of a kind of items), for the MuJoCo plugin
+"""The magnets (phy_model.yaml `magnets`, and the `magnet` of a kind of items), for the MuJoCo plugin
 that works out the force and torque they put on the items (magnets_plugin/magnets.cc: the charge
 model, and what its settings mean).
 

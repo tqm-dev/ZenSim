@@ -16,7 +16,7 @@
 
 """The motion of the model: the frontend's devices and the joint targets drive the kinematic
 bodies of the physics world. Nothing moves them on its own. The items (dynamic bodies, of
-the kinds sim_model.yaml `items` names) are dropped and cleared on request; gravity and
+the kinds phy_model.yaml `items` names) are dropped and cleared on request; gravity and
 contacts move them."""
 
 import json
@@ -62,12 +62,12 @@ class Sim:
     for (at the stream rate), from the bodies as the physics world has them."""
 
     def __init__(self, model, physics, devices=None, items=None, item_settings=None, clock=None, switches=None, sensors=None,
-                 motion_sensors=None):
+                 motion_sensors=None, lamps=None):
         """`devices`: a devices.DeviceHub: the joints its devices move while a session holds
         them (they take no targets meanwhile). `items`: the kinds of items {kind:
         items.ItemModel} and `item_settings` {kind: physics_config `items` settings}; none
         when empty. `clock`: a renode_clock.RenodeClock: told of each step (the time of the frontend's nodes).
-        `switches`: a switches.SwitchPanel, for the state message. `sensors`: a
+        `switches`: a switches.SwitchPanel, for the state message, and `lamps`: a lamps.LampPanel, likewise. `sensors`: a
         sensors.SensorArray: looks at the items after each step. `motion_sensors`: a
         motion_sensors.MotionSensorArray: samples the parts' motion."""
         self.model = model
@@ -75,6 +75,7 @@ class Sim:
         self.devices = devices
         self.clock = clock
         self.switches = switches
+        self.lamps = lamps
         self.sensors = sensors
         self.motion_sensors = motion_sensors
         self.items = items or {}
@@ -125,7 +126,7 @@ class Sim:
 
     def _kind(self, kind):
         if kind not in self.items:
-            known = ", ".join(self.items) or "none (sim_model.yaml has no items)"
+            known = ", ".join(self.items) or "none (phy_model.yaml has no items)"
             raise ValueError(f"unknown kind of items {kind!r}: {known}")
 
     def drop_items(self, kind, count, seed=None):
@@ -218,6 +219,7 @@ class Sim:
                 "physics": {"substeps": self.physics.substeps,
                             "ms_per_step": round(1000 * self.recent_seconds, 2)},
                 "switches": self.switches.states() if self.switches else {},
+                "lamps": self.lamps.states() if self.lamps else {},
             }
             step = self.steps
         text = json.dumps(state, separators=(",", ":"))

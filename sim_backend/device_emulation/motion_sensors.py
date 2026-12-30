@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-"""The sensors of the motion of the parts (sim_model.yaml: a part's `sensors` of type imu, optical_flow or
+"""The sensors of the motion of the parts (io_model.yaml: `sensors` of type imu, optical_flow or
 magnetometer) and of the joints (type encoder), ideal: no noise and no bias.
 
 A sensor is a link of the part (a component of the design): it senses where the link is, in the link's x, y
@@ -44,7 +44,7 @@ def micro(v):
 
 class MotionSensorArray:
     def __init__(self, sensors, model, physics, gravity, magnetic, send):
-        """`sensors`: {device_id: spec} (physics_config `sensors`; those of other types are left out); `model`: a
+        """`sensors`: {device_id: spec} (io_config `sensors`; those of other types are left out); `model`: a
         kinematics.Model; `send(device_id, values)`: takes each sample."""
         self.physics = physics
         self.gravity = np.asarray(gravity, dtype=float)

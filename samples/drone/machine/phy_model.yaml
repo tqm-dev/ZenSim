@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Takuma Hayashi
+#
+# This file is part of ZenSim.
+#
+# This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+# General Public License as published by the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+# implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+# License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License along with this program. If not, see
+# <https://www.gnu.org/licenses/>.
+
+# A quadrotor drone. Do not repeat here what is in the URDF (shapes, masses, joints).
+# The keys are described in docs/phy_model.md. Units are SI unless a key's name has another. Sensors, buttons and the display are in io_model.yaml.
+
+model:
+  urdf: urdf/drone/drone.urdf
+
+world:
+  device_motion: simulated    # timestep is MuJoCo's default, 0.002 s (the IMU's 500 Hz is once per step)
+  mujoco:
+    # The magnetic field in West Lafayette (north is +y, declination −4.494°, which the flight control
+    # subtracts to find the heading). The default is [0, -0.5, 0]
+    magnetic: [-0.0153, 0.1944, -0.49]
+
+# The speed and the propellers' thrust and torque are those of the airframe model of the open-source flight
+# control (rdd2 of CogniPilot Cerebri): thrust coefficient 8.54858e-6 N/(rad/s)^2, torque/thrust 0.016 m,
+# at most 1100 rad/s
+devices:
+  propeller_motor:
+    type: esc
+    params:
+      min_pulse_us: 1000
+      max_pulse_us: 2000
+      max_rpm: 10504
+      time_constant_ms: 12.5
+
+# The devices' ids are the numbers in device-ids of app/boards/mps2_an521_cpu0.overlay.
+# Seen from above, the front right and rear left propellers turn counterclockwise, the front left and
+# rear right ones clockwise
+parts:
+  ground:
+    type: fixed
+  "propeller_*":
+    type: kinematic
+    collision: none
+    propeller:
+      thrust: 10.34
+      torque: 0.1655
+      rpm: 10504
+  propeller_fr:
+    propeller:
+      rotation: ccw
+    actuator:
+      device: propeller_motor
+      id: 0
+      positive: increase
+  propeller_rr:
+    propeller:
+      rotation: cw
+    actuator:
+      device: propeller_motor
+      id: 1
+      positive: decrease
+  propeller_rl:
+    propeller:
+      rotation: ccw
+    actuator:
+      device: propeller_motor
+      id: 2
+      positive: increase
+  propeller_fl:
+    propeller:
+      rotation: cw
+    actuator:
+      device: propeller_motor
+      id: 3
+      positive: decrease
+  drone:
+    type: dynamic
+    params:
+      linear_damping: 0.06    # air drag of rdd2's airframe model, 0.12 N/(m/s) ÷ 2 kg

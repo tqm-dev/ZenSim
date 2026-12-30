@@ -26,4 +26,4 @@ properties:
   counts-per-revolution:
     type: int
     required: true
-    description: Counts of a turn (counts_per_rev of the device in sim_model.yaml)
+    description: Counts of a turn (counts_per_rev of the device in io_model.yaml)

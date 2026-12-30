@@ -2,13 +2,14 @@
 
 Two flippers at the lower end of a board tilted by 8° go up while you hold their buttons. Hit the ball back so that it does not drain. Hitting the three bumpers at the far end scores points (100 for the center one, 50 for the left and right ones).
 The buttons are in the browser and reach the Zephyr application (one node, on Renode's Cortex-M33) as GPIO inputs. The application receives them as interrupts and moves the flippers' servos by PWM.
-The contact sensors on the bumpers arrive as GPIO inputs too, and the application keeps the score.
+The contact sensors on the bumpers arrive as GPIO inputs too, and the application keeps the score. Each time it goes up, the application lights the score lamp in the browser for 0.5 s by a GPIO output.
 
 ```
 Browser ─ switch operation → Backend [switch → GPIO input ON/OFF] → sim_frontend → GPIO (gpio-emul)
   → interrupt → application → PWM → servos in the Backend → flippers
 
 Ball hits a bumper → Backend [sensor decision → GPIO input ON/OFF] → sim_frontend → GPIO → interrupt → application adds the points
+  → GPIO output → sim_frontend → Backend [GPIO output → lamp] → score lamp in the browser
 ```
 
 ## Starting
@@ -30,7 +31,7 @@ This is the default project, so `PROJECT` is not needed (if you have chosen anot
 
 A ball that falls between the flippers disappears. Drop the next one the same way.
 
-The score appears in the log of `renode-sim` as a yellow band like `★★★ SCORE 250 ★★★  bumper-top +100` (`docker compose logs -f renode-sim`; for the score alone, append `| grep --line-buffered SCORE`). It is the total since the node started, and `docker compose restart renode-sim` sets it back to 0.
+The **Score** lamp above the buttons lights each time you score. The score itself appears in the log of `renode-sim` as a yellow band like `★★★ SCORE 250 ★★★  bumper-top +100` (`docker compose logs -f renode-sim`; for the score alone, append `| grep --line-buffered SCORE`). It is the total since the node started, and `docker compose restart renode-sim` sets it back to 0.
 
 ## Structure
 
@@ -38,16 +39,18 @@ The score appears in the log of `renode-sim` as a yellow band like `★★★ SC
 |---|---|
 | `machine/pinball.solidcraft`, `ball.solidcraft` | The SolidCraft designs (the table with the flippers, and the ball) |
 | `machine/urdf/pinball/`, `ball/` | The URDF and STL files exported from the two designs |
-| `machine/sim_model.yaml` | Which servo moves which joint, the switches (label, key, connected GPIO), the sensors (type, condition, connected GPIO), friction and bounce, how the ball is dropped |
-| `app/src/main.c` | Moves the servos on the buttons' interrupts and counts the score on the bumper sensors' interrupts. Uses only the GPIO and PWM driver APIs |
-| `app/boards/mps2_an521_cpu0.overlay` | The pins of the buttons and sensors, the bumpers' points, the servos, the Backend's device IDs |
-| `app/scripts/gen_servos.py` | Generates the servos' signal and angle ranges from `sim_model.yaml` and the URDF at build time |
+| `machine/phy_model.yaml` | Which servo moves which joint, friction and bounce, how the ball is dropped |
+| `machine/io_model.yaml` | The switches (label, key, connected GPIO), the bumper sensors (type, condition, connected GPIO) and the score lamp (label, connected GPIO) |
+| `app/src/main.c` | Moves the servos on the buttons' interrupts and counts the score on the bumper sensors' interrupts, and lights the score lamp. Uses only the GPIO and PWM driver APIs |
+| `app/boards/mps2_an521_cpu0.overlay` | The pins of the buttons, sensors and lamp, the bumpers' points, how long the lamp stays lit, the servos, the Backend's device IDs |
+| `app/scripts/gen_servos.py` | Generates the servos' signal and angle ranges from `phy_model.yaml` and the URDF at build time |
 | `app/scripts/run_nodes.sh` | Starts the node (Renode) |
 
 ## Changing it
 
-- Keys and labels: `key` and `label` under `switches` in `sim_model.yaml`; the connected GPIO is `gpio`. Restart the Backend.
-- Bumper sensors: their shape and position are the components `bumper_*_sensor` in `pinball.solidcraft` (1 mm thick rings around the bumpers). The type (`contact`, `proximity`) and the condition (force `min_force`, distance `range`, `hold_ms`) are under `sensors` in `sim_model.yaml`. The points are `points` in `app/boards/mps2_an521_cpu0.overlay`.
-- How the ball bounces: the second value of `solref` in `sim_model.yaml` (the damping ratio; smaller bounces more).
+- Keys and labels: `key` and `label` under `switches` in `io_model.yaml`; the connected GPIO input is `gpio_input`. Restart the Backend.
+- Bumper sensors: their shape and position are the components `bumper_*_sensor` in `pinball.solidcraft` (1 mm thick rings around the bumpers). The type (`contact`, `proximity`) and the condition (force `min_force`, distance `range`, `hold_ms`) are under `sensors` in `io_model.yaml` (the condition in `params`). The points are `points` in `app/boards/mps2_an521_cpu0.overlay`.
+- Score lamp: the label is `label` under `lamps` in `io_model.yaml`; how long it stays lit is `on-ms` in `app/boards/mps2_an521_cpu0.overlay`.
+- How the ball bounces: the second value of `solref` in `phy_model.yaml` (the damping ratio; smaller bounces more).
 - How far the flippers swing: the user parameter `swing` (55°) in `pinball.solidcraft`. Set the joints back to 0, export the URDF to `machine/urdf/pinball/` and rebuild (the application's angles follow).
 - The bumpers' positions, the board's tilt (8°) and the outlines of the flippers and guides are plain numbers in the design. The tilt comes from the coordinate system of the joint `board_mount`, and the parameter `slope` changes only the length of the legs, so change both together.

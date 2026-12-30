@@ -25,7 +25,7 @@ a stepper is enabled or not, steps in a direction, with a microstep resolution, 
 (their running count and their current interval); a servo takes the pulse width and period of
 its PWM signal, and so do an ESC (the speed controller of a brushless motor) and a DC motor's driver;
 what pins a driver board has is the frontend's business. The actuators (which device moves which part,
-and how), the sensors and the outputs are sim_model.yaml's.
+and how) are phy_model.yaml's; the sensors and the outputs, io_model.yaml's.
 
 Sensors: a hall sensor or a GPIO input is active or not and counts its changes (`edges`); the
 frontend gets a hall sensor's as a hall message, a GPIO input's as a gpio_input message. The dummy model
@@ -195,13 +195,13 @@ class Servo:
     # angle (degrees) <-> joint value
     def _joint(self, angle):
         s = self.spec
-        (lower, upper), a0, a1 = s["limits"], s["angle_at_lower"], s["angle_at_upper"]
+        (lower, upper), a0, a1 = s["limits"], s["angle_at_lower_deg"], s["angle_at_upper_deg"]
         q = lower + (angle - a0) / (a1 - a0) * (upper - lower)
         return min(max(q, lower), upper)
 
     def _angle(self, q):
         s = self.spec
-        (lower, upper), a0, a1 = s["limits"], s["angle_at_lower"], s["angle_at_upper"]
+        (lower, upper), a0, a1 = s["limits"], s["angle_at_lower_deg"], s["angle_at_upper_deg"]
         return a0 + (q - lower) / (upper - lower) * (a1 - a0)
 
     def target(self):
@@ -211,7 +211,7 @@ class Servo:
             return None
         lo, hi = s["min_pulse_us"] * 1000, s["max_pulse_us"] * 1000
         pulse = min(max(self.pulse_ns, lo), hi)
-        return (pulse - lo) / (hi - lo) * s["max_angle"]
+        return (pulse - lo) / (hi - lo) * s["max_angle_deg"]
 
     def _advance(self, now):
         """Turn toward the target at the servo's speed, up to `now`."""
@@ -233,7 +233,7 @@ class Servo:
     def speed(self):
         """The joint's speed when the servo turns (units of the joint per second)."""
         s = self.spec
-        (lower, upper), a0, a1 = s["limits"], s["angle_at_lower"], s["angle_at_upper"]
+        (lower, upper), a0, a1 = s["limits"], s["angle_at_lower_deg"], s["angle_at_upper_deg"]
         return s["speed_dps"] * abs((upper - lower) / (a1 - a0))
 
     def joint_value(self, now, current):
@@ -431,7 +431,7 @@ class GpioInput(BinaryInput):
 
 
 class GpioOutput:
-    """A GPIO output of the frontend (model dummy): kept, moves nothing."""
+    """A GPIO output of the frontend: kept, moves nothing. model wired: a lamp shows it (lamps.py)."""
 
     type = "gpio_output"
     message = "gpio_output"
@@ -464,8 +464,8 @@ class Session:
 
 class DeviceHub:
     def __init__(self, actuators, sensors=None, outputs=None, keepalive_ms=2000, motion="realtime"):
-        """`actuators`, `sensors`, `outputs`: {device_id: spec} (physics_config.PhysicsConfig);
-        `motion`: sim_model.yaml world.device_motion (physics_config.DEVICE_MOTIONS)."""
+        """`actuators`, `sensors`, `outputs`: {device_id: spec} (physics_config.PhysicsConfig, io_config.IoConfig);
+        `motion`: phy_model.yaml world.device_motion (physics_config.DEVICE_MOTIONS)."""
         self.motion = motion
         self.sim_time = 0.0  # the simulated time given to `drive`
         self.lag = {}  # joint -> where the device is less where its part is (speed_limited)
@@ -561,6 +561,11 @@ class DeviceHub:
             if kind != dev.message:
                 raise DeviceError(422, f"device {did} is a {dev.type}: send {dev.message}, not {kind}")
             dev.apply(inputs, self._now())
+
+    def gpio_output(self, did):
+        """Whether a GPIO output is active. Without a session nothing drives it: it is not."""
+        with self.lock:
+            return did in self.owner and self.devices[did].active
 
     # ---- the simulation ----
     def drive(self, values, dt=None):

@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-"""Trace of the items (the rigid bodies of sim_model.yaml `items`): records how each one moves
+"""Trace of the items (the rigid bodies of phy_model.yaml `items`): records how each one moves
 and what pushes it, and finds what turned it.
 
 Recording (Recorder, on the simulation's thread): every sample period, each item's position,
@@ -26,7 +26,7 @@ A contact row sums every physics step of its sample period.
 
 Lifts (lifts, on a copy of the recording): for a program or an AI to read, one entry for each
 item the machine lifted: its position and rotation from the start of the lift on, in the
-unit's frame, with what the numbers mean written in it (`trace.lift` in sim_model.yaml: the
+unit's frame, with what the numbers mean written in it (`trace.lift` in io_model.yaml: the
 parts that lift, and how far up counts).
 
 Analysis (analyse, on a copy of the recording):
@@ -505,7 +505,7 @@ def lifts(rec):
     AI: {"about", "notes", "trace", "items", "shapes", "summary", "path_columns", "lifts"}."""
     lift = rec.settings["lift"]
     if not lift:
-        raise ValueError("sim_model.yaml has no trace.lift: which parts lift the items")
+        raise ValueError("io_model.yaml has no trace.lift: which parts lift the items")
     unit_of = {oid: unit for oid, (unit, _, _) in rec.units.items()}
     watched, lifting = watched_parts(rec.units, rec.settings["parts"]), watched_parts(rec.units, lift["parts"])
     watched_geoms = {g: unit_of[i["object"]] for g, i in rec.geom_info.items() if i["object"] in watched | lifting}

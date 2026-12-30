@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Takuma Hayashi
+#
+# This file is part of ZenSim.
+#
+# This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+# General Public License as published by the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+# implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+# License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License along with this program. If not, see
+# <https://www.gnu.org/licenses/>.
+
+# The drone's sensors and the controller's buttons. How the physics treats the parts is in phy_model.yaml.
+# The keys are described in docs/io_model.md. The device ids are the numbers in device-ids of
+# app/boards/mps2_an521_cpu0.overlay, one numbering with phy_model.yaml.
+
+# By the names of their nodes in the overlay
+gpio_inputs:
+  button_takeoff: 10
+  button_land: 11
+  button_forward: 12
+  button_back: 13
+  button_left: 14
+  button_right: 15
+  button_turn_left: 16
+  button_turn_right: 17
+  button_up: 18
+  button_down: 19
+
+sensors:
+  imu:
+    part: drone
+    id: 4
+    type: imu
+    params:
+      link: imu
+      rate_hz: 500
+  flow:
+    part: drone
+    id: 5
+    type: optical_flow
+    params:
+      link: flow_sensor
+      rate_hz: 50
+      max_range: 8
+  magnetometer:
+    part: drone
+    id: 6
+    type: magnetometer
+    params:
+      link: imu
+      rate_hz: 50
+
+switches:
+  takeoff: {label: Take off, key: KeyT, gpio_input: button_takeoff}
+  land: {label: Land, key: KeyL, gpio_input: button_land}
+  forward: {label: Forward, key: KeyW, gpio_input: button_forward}
+  back: {label: Back, key: KeyS, gpio_input: button_back}
+  left: {label: Left, key: KeyA, gpio_input: button_left}
+  right: {label: Right, key: KeyD, gpio_input: button_right}
+  turn_left: {label: Turn left, key: KeyQ, gpio_input: button_turn_left}
+  turn_right: {label: Turn right, key: KeyE, gpio_input: button_turn_right}
+  up: {label: Up, key: KeyR, gpio_input: button_up}
+  down: {label: Down, key: KeyF, gpio_input: button_down}
