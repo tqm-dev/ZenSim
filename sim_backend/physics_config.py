@@ -115,11 +115,11 @@ Settings of every type:
   friction
 
 Settings of types kinematic, mimic and jointed:
-  propeller    {thrust, torque, rpm, positive}: the part, turned by its joint, is a propeller: at rpm it
+  propeller    {thrust, torque, rpm, rotation}: the part, turned by its joint, is a propeller: at rpm it
                pushes with thrust (N) along the joint's axis, and the air holds it back with torque (N m);
-               both go with the square of the speed. positive (increase / decrease): which way of turning
-               pushes toward the axis' + direction (the other way pushes back). It pushes the dynamic part
-               it is on, or, jointed, itself. The patterns a part matches add up their settings of it
+               both go with the square of the speed. rotation (ccw / cw): which way its blades are made to
+               turn, seen from the side it pushes toward; turned the other way it pushes the other way.
+               It pushes the dynamic part it is on, or, jointed, itself. The patterns a part matches add up their settings of it
 
 Settings of type kinematic:
   actuator     the device that moves the part: a device of the top-level `devices` by name, and
@@ -270,7 +270,7 @@ MOUNT_KEYS = {
 # The two together, as an actuator is checked (`device`: its type)
 ACTUATOR_KEYS = {k: (DEVICE_KEYS[k] - {"type"}) | MOUNT_KEYS[k] for k in DEVICE_KEYS}
 ACTUATOR_TYPES = tuple(ACTUATOR_KEYS)
-PROPELLER = ("thrust", "torque", "rpm", "positive")  # a part's propeller: what it needs
+PROPELLER = ("thrust", "torque", "rpm", "rotation")  # a part's propeller: what it needs
 PART_DEFAULT_KEYS = {"collision", "simplify", "friction", "concavity"}  # parts.defaults
 SECTIONS = ("model", "world", "devices", "parts", "items", "magnets")
 MODEL_KEYS = {"urdf", "expand"}
@@ -368,6 +368,8 @@ def _check(where, settings, allowed):
             if not isinstance(v, dict):
                 raise ConfigError(f"{where}: actuator must be a mapping of settings, not {v!r}")
         elif key == "propeller":
+            if isinstance(v, dict) and "positive" in v:
+                raise ConfigError(f"{where}: propeller: positive is now rotation (increase: ccw, decrease: cw)")
             if not isinstance(v, dict) or set(v) - set(PROPELLER):
                 raise ConfigError(f"{where}: propeller must be a mapping of {', '.join(PROPELLER)}, not {v!r}")
         elif key == "differential":
@@ -804,7 +806,7 @@ class PhysicsConfig:
 
     def _propellers(self, model):
         """The parts' `propeller` settings, checked: each gets `axis` (its joint's, in the part's frame) and `speed`
-        (its joint's at `rpm`, rad/s, signed by `positive`); None for a part without one."""
+        (its joint's at `rpm`, rad/s, signed by `rotation`); None for a part without one."""
         for oid, s in self.parts.items():
             p = s.get("propeller")
             if p is None:
@@ -815,14 +817,15 @@ class PhysicsConfig:
                 raise ConfigError(f"{where}: is for a part that a joint turns, on a dynamic part or of type jointed")
             if missing := [k for k in PROPELLER if k not in p]:
                 raise ConfigError(f"{where}: give {', '.join(missing)}")
-            if p["positive"] not in ("increase", "decrease"):
-                raise ConfigError(f"{where}: positive must be increase or decrease, not {p['positive']!r}")
+            if p["rotation"] not in ("ccw", "cw"):
+                raise ConfigError(f"{where}: rotation must be ccw or cw, not {p['rotation']!r}")
             thrust, torque = (_number(where, k, p[k]) for k in ("thrust", "torque"))
             if thrust < 0 or torque < 0:
                 raise ConfigError(f"{where}: thrust and torque must not be negative")
             speed = _number(where, "rpm", p["rpm"], positive=True) * 2 * math.pi / 60
+            # A joint's value grows counterclockwise seen from the tip of its axis: so turned, a ccw one pushes to there
             s["propeller"] = {"thrust": thrust, "torque": torque, "axis": list(joint.axis),
-                              "speed": speed if p["positive"] == "increase" else -speed}
+                              "speed": speed if p["rotation"] == "ccw" else -speed}
 
     def _surfaces(self, rules, model):
         """{object id: {type, joint, radius}} from the parts' `surface` settings."""

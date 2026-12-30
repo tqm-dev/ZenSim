@@ -214,9 +214,9 @@ Makes a part that turns on a joint a propeller. It can be written on a `kinemati
 | `rpm` | The speed at which the next two values apply [rpm] |
 | `thrust` | Thrust [N]. Acts along the joint's axis, proportional to the square of the speed |
 | `torque` | Torque of the air drag [N·m]. Acts against the rotation, proportional to the square of the speed |
-| `positive` | `increase` or `decrease`: whether rotation that increases or decreases the joint's value pushes in the positive direction of the axis. Turning the other way pushes the other way |
+| `rotation` | `ccw` or `cw`: which way the blades are made to turn, seen from the side the propeller pushes toward. Turning the other way pushes the other way. A `ccw` propeller pushes in the positive direction of the joint's axis when the joint's value increases. Which way the motor turns it is `positive` in `actuator` |
 
-The forces act on the `dynamic` part that carries the propeller (for a `jointed` part, on the part itself). When a part matches several patterns, the keys are merged (so shared values can go in a `*` pattern and `positive` with each part).
+The forces act on the `dynamic` part that carries the propeller (for a `jointed` part, on the part itself). When a part matches several patterns, the keys are merged (so shared values can go in a `*` pattern and `rotation` with each part).
 
 ### actuator
 
