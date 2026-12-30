@@ -15,12 +15,12 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-"""servos.h for the devicetree, from the machine's sim_model.yaml and its URDF (read with the
+"""servos.h for the devicetree, from the machine's phy_model.yaml and its URDF (read with the
 backend's own code): by device id, a servo's pulse widths (ns) at 0 and at its highest angle, its
 highest angle (degrees), its speed (degrees per second), and its angles (tenths of a degree) at the
 lower and the upper limit of its joint.
 
-    gen_servos.py <sim_backend> <sim_model.yaml> <output folder>
+    gen_servos.py <sim_backend> <phy_model.yaml> <output folder>
 """
 
 import sys
@@ -43,8 +43,8 @@ def main():
             continue
         lines.append(f"/* {did}: {a['part']}, joint {a['joint']} */")
         for name, v in (("MIN_PULSE_NS", a["min_pulse_us"] * 1000), ("MAX_PULSE_NS", a["max_pulse_us"] * 1000),
-                        ("MAX_ANGLE", a["max_angle"]), ("SPEED_DPS", a["speed_dps"]),
-                        ("LOWER", a["angle_at_lower"] * 10), ("UPPER", a["angle_at_upper"] * 10)):
+                        ("MAX_ANGLE", a["max_angle_deg"]), ("SPEED_DPS", a["speed_dps"]),
+                        ("LOWER", a["angle_at_lower_deg"] * 10), ("UPPER", a["angle_at_upper_deg"] * 10)):
             lines.append(f"#define SERVO_{did}_{name} {round(v)}")
     out.mkdir(parents=True, exist_ok=True)
     (out / "servos.h").write_text("\n".join(lines) + "\n")

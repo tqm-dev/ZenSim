@@ -44,13 +44,13 @@ info:
       GET  /abstract_device/{device_id}    value and state of one device (for checking)
       ```
     - `device_id` is an integer from 0, unique in the whole machine. Which number is which device (its type, the part it moves,
-      how a sensor is simulated) is set in the BE's configuration (`sim_model.yaml`). The FE knows the numbers it is
+      how a sensor is simulated) is set in the BE's configuration (`phy_model.yaml` and `io_model.yaml`). The FE knows the numbers it is
       responsible for and declares them with their types when the session starts.
 
       | type | Direction | Contents |
       |---|---|---|
       | `stepper` | FE→BE | Energized or not, direction, microstep resolution, steps |
-      | `gpio_output` | FE→BE | Whether a GPIO output is active (dummy in the BE: only records the value) |
+      | `gpio_output` | FE→BE | Whether a GPIO output is active (dummy in the BE: only records the value, or connected to a lamp) |
       | `servo` | FE→BE | PWM of the signal line (period and pulse width; the message's `type` is `pwm`) |
       | `esc` | FE→BE | PWM of the signal line of an ESC (brushless motor) (`pwm`, as for `servo`) |
       | `motor` | FE→BE | PWM of the signal line of a DC motor driver (`pwm`, as for `servo`) |
@@ -113,14 +113,14 @@ info:
       must include `step` up to just before the change. Without it, it is an `error`.
     - A part that a session is responsible for does not accept targets from the BE's API for checking (`/api/joints`).
       The BE never moves a part by itself.
-    - Which device moves which part, and how, is in the BE's `sim_model.yaml` (`actuator` of each part).
+    - Which device moves which part, and how, is in the BE's `phy_model.yaml` (`actuator` of each part).
 
     ## How ESCs and DC motors are handled (BE)
     - Only the current pulse width matters, so the FE may replace an old value waiting to be sent with a new one.
     - Without a signal (`pulse_ns` 0, before the first signal of the session, after the session has ended) the motor stops.
 
     ## How IMUs, optical flow sensors, magnetometers and encoders are handled
-    - The BE measures at `rate_hz` of `sim_model.yaml` (in simulation time) and sends every measurement to the session responsible.
+    - The BE measures at `rate_hz` of `io_model.yaml` (in simulation time) and sends every measurement to the session responsible.
     - Values are integers (in millionths of the unit; counts for an encoder). `count` is the number of measurements since the session started, and the time between two measurements is
       the difference of `count` ÷ `rate_hz` (which also shows how many the FE skipped).
 
@@ -129,6 +129,8 @@ info:
       In Zephyr, gpio-emul calls a callback when an output pin changes (output-wiring), which is how the FE knows.
     - `active` is the logical value (the FE converts the polarity, such as `GPIO_ACTIVE_LOW` in the devicetree).
     - `model: dummy` in the BE only records the value and does not move a part (it can be read with the GET for checking).
+    - An output of `gpio_outputs` in the BE's `io_model.yaml` lights what it is connected to inside the BE (`lamps` = lamps shown
+      in the browser). The FE sees no difference.
 
     ## How GPIO inputs are handled
     - The BE sends `gpio_input` (`active`, `edges`) each time the input's value changes. It also sends the current value right
@@ -136,8 +138,8 @@ info:
     - `active` is the logical value. The FE turns it into the pin's level by the polarity in the devicetree (such as `GPIO_ACTIVE_LOW`)
       and, in Zephyr, sets the input pin of gpio-emul (the application learns of it from an interrupt callback, as on the real machine).
     - `model: dummy` in the BE ignores the parts' positions and follows what the test API sets.
-    - `model: wired` in the BE follows what it is connected to inside the BE (`switches` in `sim_model.yaml` = switches operated
-      from the browser, `sensors` = sensors that detect items). The FE sees no difference.
+    - An input of `gpio_inputs` in the BE's `io_model.yaml` follows what it is connected to inside the BE (`switches` = switches
+      operated from the browser, `sensors` of type `contact` or `proximity` = parts that detect items). The FE sees no difference.
     - If the FE sends `gpio_output` to a GPIO input, it is an `error` (the BE decides the inputs).
 servers:
   - url: http://192.0.2.254:8000
@@ -344,10 +346,10 @@ components:
     PwmMessage:
       description: |
         PWM of a servo's signal line (sent only when the value changes). The BE turns the pulse width into an angle (`min_pulse_us` to
-        `max_pulse_us` of `sim_model.yaml` are 0° to `max_angle`; outside, the angle of the nearer end) and moves toward it at
+        `max_pulse_us` of `phy_model.yaml` are 0° to `max_angle_deg`; outside, the angle of the nearer end) and moves toward it at
         the speed `speed_dps`. From the angle to the joint's value: for the joint on the servo's axis (a pinion), the same angle
-        (`angle_at_zero`, `positive`); otherwise proportionally between the angles at the joint's lower and upper limits
-        (`angle_at_lower`, `angle_at_upper`). A servo has an absolute position, so until the first signal of the session
+        (`angle_at_zero_deg`, `positive`); otherwise proportionally between the angles at the joint's lower and upper limits
+        (`angle_at_lower_deg`, `angle_at_upper_deg`). A servo has an absolute position, so until the first signal of the session
         the part is held where it is. `pulse_ns` 0 is no signal, and the part is held there (`signal_off: hold`).
         `pulse_ns` longer than `period_ns` is an `error`.
         For an ESC, the pulse width is the speed (stop at `min_pulse_us`, `max_rpm` at `max_pulse_us`). 0 stops it.
@@ -488,7 +490,7 @@ components:
         count: { description: Number of measurements since the session started (returns to 0 at 2^31), type: integer, minimum: 0 }
         position:
           description: |
-            Angle the joint has turned since the first measurement (in counts; one revolution is `counts_per_rev` of `sim_model.yaml`, the direction of counting is `positive`).
+            Angle the joint has turned since the first measurement (in counts; one revolution is `counts_per_rev` of `io_model.yaml`, the direction of counting is `positive`).
             Wraps around in the range of a signed 32-bit integer
           type: integer
 
@@ -548,8 +550,8 @@ components:
         device_id: { $ref: '#/components/schemas/DeviceId' }
         type: { $ref: '#/components/schemas/DeviceType' }
         part:
-          description: The part moved in the BE (stepper, servo), the part a sensor belongs to, or the part an output acts on (GPIO output)
-          type: string
+          description: The part moved in the BE (stepper, servo), the part a sensor belongs to, or the part an output acts on (GPIO output). null for an input of `gpio_inputs` and an output of `gpio_outputs`
+          type: [string, 'null']
         joint: { description: The part's joint (URDF). null for sensors and GPIO outputs, type: [string, 'null'] }
         session:
           description: The session responsible for it (null if none)

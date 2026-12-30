@@ -16,7 +16,7 @@
 
 """The physics world (MuJoCo, through its Python binding).
 
-Built from the scene (kinematics.Model.scene), each part as sim_model.yaml says
+Built from the scene (kinematics.Model.scene), each part as phy_model.yaml says
 (physics_config):
 - a ground part's collision shapes are geoms of the world body;
 - a moving part is a body of its own on a free joint, heavy and with its weight held up
@@ -30,14 +30,14 @@ connected piece of a mesh, its hull when it is convex (geometry.convex) and else
 pieces from CoACD (`concavity`, its threshold), kept in $MESH_CACHE; `hull` takes each
 piece's hull; `simplify` thins each hull's vertices (geometry.support_points).
 
-A belt (sim_model.yaml `surface`, set_surfaces) is a ground part whose contacts carry what lies
+A belt (phy_model.yaml `surface`, set_surfaces) is a ground part whose contacts carry what lies
 on it: MuJoCo's geom surfacevel, a velocity and a turn per geom, written at each step from
 the speed of the joint that drives it. Each convex piece gets the rigid motion (a velocity
 and a turn about the belt's axis) that fits best the loop's run at the points of the loop
 that lie on the piece (spread evenly along the loop): the loop is the outline of the belt
 across its axis, run round the axis the way the joint turns.
 
-A dynamic part (sim_model.yaml `type: dynamic`) is a body on a free joint with the mass and inertia of its
+A dynamic part (phy_model.yaml `type: dynamic`) is a body on a free joint with the mass and inertia of its
 links and of the parts it carries (dynamic_bodies): nothing writes its pose. The parts it carries
 (`body: carried`) are no bodies of their own: their shapes are its geoms, and `poses` puts them on it.
 
@@ -52,7 +52,7 @@ gives; a loose one's (`loose`) turns as its motor (drive_motors) and the contact
 the rest is the joint's damping. A differential is a fixed tendon held at 0: the input's joint less half of each
 output's.
 
-The items (items.py, sim_model.yaml `items`) are dynamic bodies, `max` of each kind made at
+The items (items.py, phy_model.yaml `items`) are dynamic bodies, `max` of each kind made at
 the start (a MuJoCo model is fixed once compiled): an item not in play is parked out of the
 way with no contacts, its magnet off and its weight held up. Contacts (contype / conaffinity): the ground and
 the moving parts only with the items and the dynamic parts, those two with everything.

@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Takuma Hayashi
+#
+# This file is part of ZenSim.
+#
+# This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+# General Public License as published by the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+# implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+# License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License along with this program. If not, see
+# <https://www.gnu.org/licenses/>.
+
+# The rover's sensors and driving buttons. How the physics treats the parts is in phy_model.yaml.
+# The keys are described in docs/io_model.md. The device ids are the numbers in device-ids of
+# app/boards/mps2_an521_cpu0.overlay, one numbering with phy_model.yaml.
+
+# By the names of their nodes in the overlay
+gpio_inputs:
+  button_forward: 10
+  button_back: 11
+  button_left: 12
+  button_right: 13
+  button_course: 14
+  button_stop: 15
+
+sensors:
+  imu:
+    part: rover
+    id: 2
+    type: imu
+    params:
+      link: imu
+      rate_hz: 500
+  encoder:
+    part: drive_gear
+    id: 3
+    type: encoder
+    # As with the B3RB's encoder, the count decreases when driving forward
+    params:
+      rate_hz: 100
+      counts_per_rev: 4096
+      positive: decrease
+
+switches:
+  forward: {label: Forward, key: KeyW, gpio_input: button_forward}
+  back: {label: Back, key: KeyS, gpio_input: button_back}
+  left: {label: Left, key: KeyA, gpio_input: button_left}
+  right: {label: Right, key: KeyD, gpio_input: button_right}
+  course: {label: Follow course, key: KeyC, gpio_input: button_course}
+  stop: {label: Stop, key: Space, gpio_input: button_stop}

@@ -19,8 +19,8 @@ name: zensim
 # The project to run: PROJECT_DIR, the path of its folder (with machine/ and app/). The default is samples/pinball:
 # PROJECT_DIR=samples/<project-name> docker compose ... (a relative path is from this file's folder)
 
-# The machine to simulate: a folder with its sim_model.yaml (its URDF, the parts' and devices'
-# settings, the items): the project's, or MACHINE_DIR. The firmware's ranges are made from it too
+# The machine to simulate: a folder with its phy_model.yaml (its URDF, the parts' and motors' settings,
+# the items) and its io_model.yaml (the sensors, inputs, outputs, switches): the project's, or MACHINE_DIR. The firmware's ranges are made from it too
 # (the application's build: SIM_MODEL).
 x-machine: &machine ${MACHINE_DIR:-${PROJECT_DIR:-./samples/pinball}/machine}
 
@@ -49,7 +49,7 @@ services:
       args: *args
     environment:
       # The application's build makes the ranges of the steppers and servos from the machine
-      SIM_MODEL: /machine/sim_model.yaml
+      SIM_MODEL: /machine/phy_model.yaml
       # The project's version (when it has the file)
       PROJECT_VERSION_FILE: /project/VERSION
     volumes:
@@ -118,8 +118,8 @@ services:
     environment:
       # The machine: its URDF (expanded at start as model.expand says), how the physics treats
       # each part, the devices (abstract_device) that move them, the items
-      SIM_MODEL: /machine/sim_model.yaml
-      # The convex pieces of the collision meshes (sim_model.yaml concavity), kept between starts
+      SIM_MODEL: /machine/phy_model.yaml
+      # The convex pieces of the collision meshes (phy_model.yaml concavity), kept between starts
       MESH_CACHE: /mesh_cache
       # The nodes' time: Renode runs them for the length of each physics step (renode_clock.py)
       RENODE_CLOCK: renode-sim:3456

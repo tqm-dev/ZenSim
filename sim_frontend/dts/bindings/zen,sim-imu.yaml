@@ -26,4 +26,4 @@ properties:
   sampling-frequency:
     type: int
     required: true
-    description: Samples per second (rate_hz of the device in sim_model.yaml)
+    description: Samples per second (rate_hz of the device in io_model.yaml)

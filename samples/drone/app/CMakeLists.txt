@@ -37,7 +37,7 @@ list(APPEND ZEPHYR_EXTRA_MODULES ${SIM_ROOT}/sim_frontend)
 # drone.h, for the devicetree: the ESCs' signal and speed, from the machine
 set(SIM_MODEL $ENV{SIM_MODEL})
 if(NOT SIM_MODEL)
-  set(SIM_MODEL ${CMAKE_CURRENT_LIST_DIR}/../machine/sim_model.yaml)
+  set(SIM_MODEL ${CMAKE_CURRENT_LIST_DIR}/../machine/phy_model.yaml)
 endif()
 set(gen ${CMAKE_CURRENT_LIST_DIR}/scripts/gen_drone.py)
 find_program(GEN_PYTHON NAMES python3 REQUIRED)
