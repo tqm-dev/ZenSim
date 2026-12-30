@@ -53,6 +53,7 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
                                             mimic, group}],
                                 "items": {kind: {"label", "visuals", "collisions", "max",
                                                  "size", "mass"}},
+                                "panel": the URL of the project's own panel, or null,
                                 "name": the machine (the URDF's robot),
                                 "physics_hz", "max_substeps"}       (the state's "physics")
                              items: each kind's shapes, in the item's frame (the stream places
@@ -69,6 +70,7 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
   GET  /mesh/items/<kind>/<file>  a mesh (STL) of a kind of items
   GET  /mesh/display/<file>  one of them simplified for drawing: what the scene's visuals name (display_meshes.py)
   GET  /urdf/<file>          the expanded URDF (and its meshes), for other tools
+  GET  /api/panel.js         the project's own panel in the viewer: panel.js of the machine's folder (docs/panel.md)
   GET  /api/state            one state message
   WS   /api/ws               WebSocket. On connecting, the server sends the model
                              coordinates of the ground objects once (the client keeps them):
@@ -81,8 +83,10 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
                                 "items": {kind: [{"s", "r", "t"}, ...]},    each item
                                 "physics": {"substeps", "ms_per_step"},     below
                                 "switches": {name: on},
-                                "lamps": {name: lit}}                     (lamps.py, scene "lamps")
-                             in world (model) coordinates. The client may send:
+                                "lamps": {name: lit}}                     (lamps.py)
+                             in world (model) coordinates; and at first and at each change
+                               {"type": "host", "power_saving": the setting | null}  (host_power.py)
+                             The client may send:
                                {"type": "joints", "targets": {"<joint>": target, ...}}
                                {"type": "items", "kind", "drop": count}  or
                                {"type": "items", "kind" (optional: all), "clear": true}
@@ -95,7 +99,7 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
                              scene "max_substeps"; every client sees the change, and the next
                              start has 1 again.
                              ms_per_step: the time a physics step took lately
-                             switch: hold a switch of the machine (scene "switches") on, or let
+                             switch: hold a switch of the machine on, or let
                              it go. It is on while any client holds it; what a client holds is
                              let go when its connection ends. The backend turns the GPIO input
                              it is wired to on and off (switches.py, io_model.yaml `switches`)
@@ -185,6 +189,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError,
 from physics.geometry import srt_matrix
 from device_emulation.devices import DeviceError, DeviceHub
 from display_meshes import DisplayMeshes
+from host_power import HostPower
 from machine import Machine
 from physics_config import ConfigError
 from sim import MAX_SUBSTEPS, Sim
@@ -257,9 +262,9 @@ if CONFIG.magnets:  # before Sim, which builds the model again with the items
 devices = DeviceHub(CONFIG.actuators, IO.sensors, IO.outputs, keepalive_ms=KEEPALIVE_MS,
                     motion=CONFIG.world["device_motion"])
 switches = SwitchPanel(IO.switches, devices.set_gpio)
-SCENE["switches"] = switches.scene()
 lamps = LampPanel(IO.lamps, devices.gpio_output)
-SCENE["lamps"] = lamps.scene()
+PANEL = SIM_MODEL.parent / "panel.js"  # the project's own panel in the viewer (docs/panel.md)
+SCENE["panel"] = "/api/panel.js" if PANEL.is_file() else None
 sensors = SensorArray(IO.item_sensors, physics, devices.set_gpio)
 motion_sensors = MotionSensorArray(IO.sensors, model, physics, CONFIG.world["gravity"],
                                    CONFIG.world["mujoco"]["magnetic"], devices.sample)
@@ -367,6 +372,13 @@ def file_in(folder, name, suffixes):
 @app.get("/mesh/{name}", summary="A mesh (STL) of the scene")
 def mesh(name: str):
     return FileResponse(file_in(URDF_DIR, name, {".stl"}), media_type="model/stl")
+
+
+@app.get("/api/panel.js", summary="The project's own panel, a module for the viewer")
+def panel():
+    if not PANEL.is_file():
+        raise HTTPException(404, "not found")
+    return FileResponse(PANEL, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/mesh/display/{name}", summary="A mesh (STL) simplified for drawing")
@@ -601,6 +613,9 @@ def handle_command(msg, page):
         raise ValueError(f"unknown message type: {kind}")
 
 
+host_power = HostPower()
+
+
 @app.websocket("/api/ws")
 async def ws_endpoint_sim_viewer(ws: WebSocket):
     await ws.accept()
@@ -608,7 +623,11 @@ async def ws_endpoint_sim_viewer(ws: WebSocket):
 
     async def send_states():
         period = 1.0 / RATE
+        told = ...  # nothing yet
         while True:
+            if host_power.saving != told:
+                told = host_power.saving
+                await ws.send_text(json.dumps({"type": "host", "power_saving": told}))
             await ws.send_text(sim.snapshot)
             await asyncio.sleep(period)
 

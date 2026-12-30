@@ -20,7 +20,8 @@ name: zensim
 # PROJECT_DIR=samples/<project-name> docker compose ... (a relative path is from this file's folder)
 
 # The machine to simulate: a folder with its phy_model.yaml (its URDF, the parts' and motors' settings,
-# the items) and its io_model.yaml (the sensors, inputs, outputs, switches): the project's, or MACHINE_DIR. The firmware's ranges are made from it too
+# the items) and its io_model.yaml (the sensors, inputs, outputs, switches)
+# and its panel.js (its panel in the viewer): the project's, or MACHINE_DIR. The firmware's ranges are made from it too
 # (the application's build: SIM_MODEL).
 x-machine: &machine ${MACHINE_DIR:-${PROJECT_DIR:-./samples/pinball}/machine}
 
@@ -81,12 +82,19 @@ services:
       args: *args
     init: true
     # The nodes are on Renode's switch. The container is only on sim-link, to reach sim-backend through
-    # the proxy of run_nodes.sh, and for sim-backend to run the nodes' time: not reachable from the host
-    networks: [sim-link]
+    # the proxy of run_nodes.sh, and for sim-backend to run the nodes' time; and on node-ports, for the
+    # port below
+    networks: [sim-link, node-ports]
+    # A UDP port of a node, when the application's scripts/run_nodes.sh gives one: programs on this computer
+    # reach the node there
+    ports:
+      - "127.0.0.1:${NODE_UDP_PORT:-5010}:5010/udp"
     environment:
       BACKEND: sim-backend:8000
       # As in RENODE_CLOCK of sim-backend
       CLOCK_PORT: 3456
+      # As in ports
+      UDP_PORT: 5010
     devices:
       - /dev/net/tun
     cap_drop: [ALL]
@@ -147,8 +155,11 @@ services:
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     environment:
       BACKEND_URL: http://sim-backend:8000
+    # This computer only, and HOST_ADDR when it is set: another address of this computer, such as its one in a VPN
+    # (without it the second line is the same as the first, and counts once)
     ports:
       - "127.0.0.1:${VIEWER_PORT:-3000}:3000"
+      - "${HOST_ADDR:-127.0.0.1}:${VIEWER_PORT:-3000}:3000"
     read_only: true
     cap_drop: [ALL]
     depends_on:
@@ -159,3 +170,8 @@ networks:
   # Between renode-sim and sim-backend only: no way out
   sim-link:
     internal: true
+  # For the published port of renode-sim: an internal network has none. Without masquerading there is no way out
+  # here either
+  node-ports:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"

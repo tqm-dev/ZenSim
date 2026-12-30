@@ -3,6 +3,8 @@
 __pycache__
 docker-compose.override.yaml
 .env
+# A link to the .env above, for the settings to hold for the drone's control too
+!/samples/drone/.env
 
 # Kept locally
 /CLAUDE.md

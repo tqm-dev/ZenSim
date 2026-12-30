@@ -46,9 +46,9 @@ sensors:
       positive: decrease
 
 switches:
-  forward: {label: Forward, key: KeyW, gpio_input: button_forward}
-  back: {label: Back, key: KeyS, gpio_input: button_back}
-  left: {label: Left, key: KeyA, gpio_input: button_left}
-  right: {label: Right, key: KeyD, gpio_input: button_right}
-  course: {label: Follow course, key: KeyC, gpio_input: button_course}
-  stop: {label: Stop, key: Space, gpio_input: button_stop}
+  forward: {gpio_input: button_forward}
+  back: {gpio_input: button_back}
+  left: {gpio_input: button_left}
+  right: {gpio_input: button_right}
+  course: {gpio_input: button_course}
+  stop: {gpio_input: button_stop}

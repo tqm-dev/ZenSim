@@ -16,11 +16,10 @@
  * <https://www.gnu.org/licenses/>.
  */
 
-/* The node on Renode's mps2-an521: the ESCs are on the fake PWM, the buttons on the emulated GPIO, and
- * the sensors are simulated ones, all linked to the backend */
+/* The node on Renode's mps2-an521: the ESCs are on the fake PWM and the sensors are simulated ones, all
+ * linked to the backend. The control commands come over Ethernet (src/pilot.c) */
 
 #include <renode_mps2_an521.dtsi>
-#include <zephyr/dt-bindings/gpio/gpio.h>
 #include <zephyr/dt-bindings/pwm/pwm.h>
 /* Generated from the machine (scripts/gen_drone.py) */
 #include <drone.h>
@@ -57,17 +56,6 @@
 		#pwm-cells = <2>;
 		/* 0.1 us: a ten thousandth of the throttle */
 		frequency = <10000000>;
-	};
-
-	sim_gpio: sim-gpio {
-		compatible = "zephyr,gpio-emul";
-		rising-edge;
-		falling-edge;
-		high-level;
-		low-level;
-		gpio-controller;
-		#gpio-cells = <2>;
-		ngpios = <10>;
 	};
 
 	imu: imu {
@@ -127,56 +115,6 @@
 		};
 	};
 
-	button_takeoff: button-takeoff {
-		compatible = "zen,gpio-input";
-		gpios = <&sim_gpio 0 GPIO_ACTIVE_HIGH>;
-	};
-
-	button_land: button-land {
-		compatible = "zen,gpio-input";
-		gpios = <&sim_gpio 1 GPIO_ACTIVE_HIGH>;
-	};
-
-	button_forward: button-forward {
-		compatible = "zen,gpio-input";
-		gpios = <&sim_gpio 2 GPIO_ACTIVE_HIGH>;
-	};
-
-	button_back: button-back {
-		compatible = "zen,gpio-input";
-		gpios = <&sim_gpio 3 GPIO_ACTIVE_HIGH>;
-	};
-
-	button_left: button-left {
-		compatible = "zen,gpio-input";
-		gpios = <&sim_gpio 4 GPIO_ACTIVE_HIGH>;
-	};
-
-	button_right: button-right {
-		compatible = "zen,gpio-input";
-		gpios = <&sim_gpio 5 GPIO_ACTIVE_HIGH>;
-	};
-
-	button_turn_left: button-turn-left {
-		compatible = "zen,gpio-input";
-		gpios = <&sim_gpio 6 GPIO_ACTIVE_HIGH>;
-	};
-
-	button_turn_right: button-turn-right {
-		compatible = "zen,gpio-input";
-		gpios = <&sim_gpio 7 GPIO_ACTIVE_HIGH>;
-	};
-
-	button_up: button-up {
-		compatible = "zen,gpio-input";
-		gpios = <&sim_gpio 8 GPIO_ACTIVE_HIGH>;
-	};
-
-	button_down: button-down {
-		compatible = "zen,gpio-input";
-		gpios = <&sim_gpio 9 GPIO_ACTIVE_HIGH>;
-	};
-
 	position-sensors {
 		compatible = "zen,position-sensors";
 		flow = <&flow>;
@@ -185,14 +123,11 @@
 
 	pilot: pilot {
 		compatible = "zen,pilot";
-		buttons = <&button_takeoff &button_land &button_forward &button_back
-			   &button_left &button_right &button_turn_left &button_turn_right
-			   &button_up &button_down>;
 		takeoff-height-mm = <1000>;
 		max-height-mm = <5000>;
-		speed-mm-s = <1000>;
-		climb-mm-s = <600>;
-		turn-mrad-s = <1000>;
+		max-speed-mm-s = <1000>;
+		max-climb-mm-s = <600>;
+		max-turn-mrad-s = <1000>;
 	};
 
 	sim-backend {
@@ -231,56 +166,6 @@
 		magnetometer {
 			device = <&mag>;
 			device-ids = <6>;
-		};
-
-		button-takeoff {
-			device = <&button_takeoff>;
-			device-ids = <10>;
-		};
-
-		button-land {
-			device = <&button_land>;
-			device-ids = <11>;
-		};
-
-		button-forward {
-			device = <&button_forward>;
-			device-ids = <12>;
-		};
-
-		button-back {
-			device = <&button_back>;
-			device-ids = <13>;
-		};
-
-		button-left {
-			device = <&button_left>;
-			device-ids = <14>;
-		};
-
-		button-right {
-			device = <&button_right>;
-			device-ids = <15>;
-		};
-
-		button-turn-left {
-			device = <&button_turn_left>;
-			device-ids = <16>;
-		};
-
-		button-turn-right {
-			device = <&button_turn_right>;
-			device-ids = <17>;
-		};
-
-		button-up {
-			device = <&button_up>;
-			device-ids = <18>;
-		};
-
-		button-down {
-			device = <&button_down>;
-			device-ids = <19>;
 		};
 	};
 };

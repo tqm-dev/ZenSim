@@ -14,17 +14,14 @@
 // You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 // <https://www.gnu.org/licenses/>.
 
-// The machine's lamps (the scene's `lamps`), lit as the state message says. What a lamp is wired to is the
-// backend's business.
-export default function Lamps({lamps, states}) {
-  return (
-    <div className="lamps">
-      {lamps.map(l => (
-        <div key={l.name} className={states?.[l.name] ? 'lamp on' : 'lamp'} role="img"
-          aria-label={`${l.label}: ${states?.[l.name] ? 'on' : 'off'}`}>
-          <span className="bulb" />{l.label}
-        </div>
-      ))}
-    </div>
+// The pinball's panel in the viewer (docs/panel.md): the score lamp and the flippers' buttons. The names are those
+// of io_model.yaml.
+export default function mount(element, viewer) {
+  element.append(
+    viewer.lamps([{name: 'score', label: 'Score'}]),
+    viewer.switches([
+      {name: 'left', label: 'Left flipper', key: 'ArrowLeft'},
+      {name: 'right', label: 'Right flipper', key: 'ArrowRight'},
+    ]),
   );
 }
