@@ -91,9 +91,9 @@ $ docker compose restart sim-backend
 $ PROJECT_DIR=samples/<project-name> docker compose --profile build up
 ```
 
-## Viewing in a VR headset
+## Viewing in a VR/AR
 
-With a Meta Quest, the simulation can be viewed in VR (WebXR) in its real size: you can walk around it. Connect the headset by USB, then press **Enter VR** in its browser, or **Enter AR** to see the room behind the model.
+The simulation can be viewed in VR/AR (WebXR) in its real size: you can walk around it. Connect the headset by USB, then press **Enter VR** in its browser, or **Enter AR** to see the room behind the model.
 
 ### Connecting by USB
 
