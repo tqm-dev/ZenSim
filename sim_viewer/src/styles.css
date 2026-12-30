@@ -79,6 +79,13 @@ button:disabled, button[aria-disabled=true] { opacity: .45; cursor: default; }
 .replay label { display: grid; grid-template-columns: 32px 1fr 64px; gap: 6px; align-items: center; }
 .replay input[type=range] { width: 100%; min-width: 0; }
 .replay output { text-align: right; font-variant-numeric: tabular-nums; }
+/* A phone, upright or on its side: the project's panel uses the whole width, and the messages leave the bottom to it.
+   (Not in a headset, whose panels are drawn as images of their own size: paint.js) */
+@media (max-width: 699px), (max-height: 499px) {
+  html:not(.in-headset) .project { width: max-content; max-width: calc(100% - 16px); bottom: 8px; gap: 8px; }
+  html:not(.in-headset) .buttons { flex-wrap: wrap; justify-content: center; gap: 8px; }
+  html:not(.in-headset) .status { top: 48px; bottom: auto; }
+}
 /* While a headset shows the page's panels at a hand (handPanels.js): what only makes sense on the page is
    left out, and the panels have a size that suits the hand, whatever the window's is */
 .in-headset .page-only, .in-headset .panel-close, html:not(.in-headset) .headset-only { display: none; }

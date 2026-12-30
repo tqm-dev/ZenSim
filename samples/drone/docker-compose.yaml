@@ -16,6 +16,7 @@
 
 # The drone's control, apart from ZenSim (the repository's docker-compose.yaml, which runs the drone):
 #   docker compose -f samples/drone/docker-compose.yaml up --build
+# The settings of the repository's .env, when there is one, hold here too: the .env in this folder is a link to it
 # The drone's panel in ZenSim's viewer (machine/panel.js) -> this container (port 3001, API: http://localhost:3001/docs)
 # -> the drone's UDP port, which ZenSim publishes on this computer
 
@@ -29,12 +30,13 @@ services:
     # The host's own network: ZenSim publishes the drone's port at 127.0.0.1 only
     network_mode: host
     environment:
-      CONTROL_ADDR: ${CONTROL_ADDR:-127.0.0.1}
+      # Where to listen, with commas between: this computer only, and ZenSim's HOST_ADDR when it is set
+      CONTROL_ADDR: ${CONTROL_ADDR:-127.0.0.1${HOST_ADDR:+,${HOST_ADDR}}}
       # As PORT in machine/panel.js
       CONTROL_PORT: ${CONTROL_PORT:-3001}
       # As NODE_UDP_PORT of ZenSim
       DRONE: ${DRONE:-127.0.0.1:${NODE_UDP_PORT:-5010}}
       # The addresses of the viewer's page, as the browser has them
-      VIEWER_ORIGINS: ${VIEWER_ORIGINS:-http://localhost:${VIEWER_PORT:-3000},http://127.0.0.1:${VIEWER_PORT:-3000}}
+      VIEWER_ORIGINS: ${VIEWER_ORIGINS:-http://localhost:${VIEWER_PORT:-3000},http://127.0.0.1:${VIEWER_PORT:-3000}${HOST_ADDR:+,http://${HOST_ADDR}:${VIEWER_PORT:-3000}}}
     read_only: true
     cap_drop: [ALL]

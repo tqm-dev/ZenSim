@@ -22,4 +22,4 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY *.py ./
-CMD ["sh", "-c", "exec uvicorn server:app --host \"$CONTROL_ADDR\" --port \"$CONTROL_PORT\" --no-access-log"]
+CMD ["python", "server.py"]

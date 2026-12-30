@@ -34,7 +34,8 @@
 Anything asked for by hand stops the autopilot.
 
 Environment: DRONE (host:port, default 127.0.0.1:5010), VIEWER_ORIGINS (the pages of browsers that may
-use this, with commas between them, default http://localhost:3000,http://127.0.0.1:3000).
+use this, with commas between them, default http://localhost:3000,http://127.0.0.1:3000), CONTROL_ADDR (the IPv4
+addresses to listen at, with commas between them, default 127.0.0.1), CONTROL_PORT (default 3001).
 """
 
 import asyncio
@@ -42,8 +43,10 @@ import contextlib
 import json
 import math
 import os
+import socket
 import time
 
+import uvicorn
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -169,3 +172,9 @@ async def control(ws: WebSocket):
     finally:
         clients.pop(ws, None)
         changed.set()
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("CONTROL_PORT", "3001"))
+    listening = [socket.create_server((a, port)) for a in os.environ.get("CONTROL_ADDR", "127.0.0.1").split(",")]
+    uvicorn.Server(uvicorn.Config(app, access_log=False)).run(sockets=listening)

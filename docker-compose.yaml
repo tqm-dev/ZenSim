@@ -155,8 +155,11 @@ services:
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     environment:
       BACKEND_URL: http://sim-backend:8000
+    # This computer only, and HOST_ADDR when it is set: another address of this computer, such as its one in a VPN
+    # (without it the second line is the same as the first, and counts once)
     ports:
       - "127.0.0.1:${VIEWER_PORT:-3000}:3000"
+      - "${HOST_ADDR:-127.0.0.1}:${VIEWER_PORT:-3000}:3000"
     read_only: true
     cap_drop: [ALL]
     depends_on:

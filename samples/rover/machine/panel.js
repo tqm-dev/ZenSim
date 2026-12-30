@@ -15,13 +15,28 @@
 // <https://www.gnu.org/licenses/>.
 
 // The rover's panel in the viewer (docs/panel.md): the driver's buttons. The names are those of io_model.yaml.
+const BUTTONS = [
+  {name: 'forward', label: 'Forward', key: 'KeyW'},
+  {name: 'back', label: 'Back', key: 'KeyS'},
+  {name: 'left', label: 'Left', key: 'KeyA'},
+  {name: 'right', label: 'Right', key: 'KeyD'},
+  {name: 'course', label: 'Follow course', key: 'KeyC'},
+  {name: 'stop', label: 'Stop', key: 'Space'},
+];
+
+// On a phone: the buttons where their keys are
+const STYLE = `
+  @media (max-width: 699px), (max-height: 499px) {
+    html:not(.in-headset) .project .buttons {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-areas: "course forward stop" "left back right";
+    }
+    html:not(.in-headset) .project .buttons button { min-width: 0; min-height: 52px; padding: 6px 4px; }
+${BUTTONS.map(({name}, i) => `    html:not(.in-headset) .project .buttons button:nth-child(${i + 1}) { grid-area: ${name}; }`).join('\n')}
+  }`;
+
 export default function mount(element, viewer) {
-  element.append(viewer.switches([
-    {name: 'forward', label: 'Forward', key: 'KeyW'},
-    {name: 'back', label: 'Back', key: 'KeyS'},
-    {name: 'left', label: 'Left', key: 'KeyA'},
-    {name: 'right', label: 'Right', key: 'KeyD'},
-    {name: 'course', label: 'Follow course', key: 'KeyC'},
-    {name: 'stop', label: 'Stop', key: 'Space'},
-  ]));
+  const style = document.createElement('style');
+  style.textContent = STYLE;
+  element.append(style, viewer.switches(BUTTONS));
 }

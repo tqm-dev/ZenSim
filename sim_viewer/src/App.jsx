@@ -42,7 +42,7 @@ export default function App() {
   const [status, setStatus] = useState('Loading…');
   const [viewError, setViewError] = useState(null);
   // On a phone the panel would cover most of the view: it starts closed there
-  const [panelOpen, setPanelOpen] = useState(() => window.innerWidth >= 700);
+  const [panelOpen, setPanelOpen] = useState(() => window.innerWidth >= 700 && window.innerHeight >= 500);
 
   // The meshes load one by one (STLLoader uses the default loading manager): the status
   // counts them, and the view frames the whole model once the first batch has come.

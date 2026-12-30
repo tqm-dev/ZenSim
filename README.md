@@ -91,6 +91,18 @@ $ docker compose restart sim-backend
 $ PROJECT_DIR=samples/<project-name> docker compose --profile build up
 ```
 
+## Opening from another device (VPN)
+
+By default the viewer answers only on this computer (`localhost`). To open it from other devices too, over a VPN such as Tailscale or WireGuard, write this computer's IPv4 address there in `.env`, next to `docker-compose.yaml` (git ignores the file), and start as usual:
+
+```bash
+HOST_ADDR=<this computer's address in the VPN>
+```
+
+The viewer is then at `http://<HOST_ADDR>:3000/`, and still at `localhost`. Without the file, it is at `localhost` only. The address must exist when the containers start: connect the VPN first.
+
+There is no login: whoever reaches the address can operate the simulation, and Docker's published ports are not subject to `ufw`. Limit the access in the VPN, and do not use an address that is open to the internet. VR/AR does not work this way, as browsers allow it only at `localhost` or over https.
+
 ## Viewing in VR/AR
 
 The simulation can be viewed in VR/AR (WebXR) in its real size: you can walk around it. Connect the headset by USB, then press **Enter VR** in its browser, or **Enter AR** to see the room behind the model.

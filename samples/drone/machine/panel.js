@@ -68,6 +68,16 @@ const HTML = `
   .drone details { border: 0; padding: 4px 10px; background: rgba(18, 21, 24, .85); border-radius: 4px; }
   .drone textarea { width: min(520px, 80vw); height: 130px; background: #1c2126; color: inherit; border: 1px solid #47515a;
                     font: 12px ui-monospace, monospace; }
+  /* On a phone: the buttons where their keys are, turning and moving in the middle, take off, land, up and down at the sides */
+  @media (max-width: 699px), (max-height: 499px) {
+    html:not(.in-headset) .project .buttons {
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
+      grid-template-areas: "takeoff turn_left forward turn_right up" "land left back right down";
+    }
+    html:not(.in-headset) .project .buttons button { min-width: 0; min-height: 52px; padding: 6px 2px; }
+    html:not(.in-headset) .drone textarea { box-sizing: border-box; height: min(130px, 25vh); }
+${BUTTONS.map(({name}, i) => `    html:not(.in-headset) .project .buttons button:nth-child(${i + 1}) { grid-area: ${name}; }`).join('\n')}
+  }
 </style>
 <div class="drone">
   <button class="headset-only controllers"></button>
