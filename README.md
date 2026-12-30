@@ -39,8 +39,8 @@ The 3D models are created with 3D CAD software such as [SolidCraft](https://soli
 | `Samples` | Contents | Nodes | Details |
 |---|---|---|---|
 | `pinball` (default) | A simple pinball machine (switches in the browser and contact sensors on the bumpers → GPIO inputs → servo flippers, score and a lamp on a GPIO output) | 1 | [README](samples/pinball/README.md) |
-| `drone` | A quadrotor drone ([CogniPilot](https://cognipilot.com/) Cerebri, open-source flight control for Zephyr: IMU, magnetometer and optical flow → flight control → ESCs). Commands over Ethernet from a control server in a container of its own (buttons, a headset's controllers, a simple autopilot). Uses submodules | 1 | [README](samples/drone/README.md) |
-| `rover` | A four-wheeled vehicle ([CogniPilot](https://cognipilot.com/) Cerebri for UGVs: IMU and wheel encoder → manual driving and an automatic figure-eight course → steering servo and DC motor). Uses submodules | 1 | [README](samples/rover/README.md) |
+| `drone` | A quadrotor drone ([CogniPilot](https://cognipilot.com/) Cerebri, open-source flight control for Zephyr: IMU, magnetometer and optical flow → flight control → ESCs). Commands over Ethernet from a control server in a container of its own (keys, a headset's controllers, a simple autopilot). Uses submodules | 1 | [README](samples/drone/README.md) |
+| `rover` | A four-wheeled vehicle ([CogniPilot](https://cognipilot.com/) Cerebri for UGVs: IMU and wheel encoder → manual driving and an automatic figure-eight course → steering servo and DC motor). Commands over Ethernet from a control server, as with the drone (keys, a headset's controllers). Uses submodules | 1 | [README](samples/rover/README.md) |
 
 ## Architecture
 
@@ -132,6 +132,8 @@ The headset needs developer mode, and the PC needs `adb` (Android SDK Platform-T
 3. Connect the headset by USB, and the first time allow USB debugging in the headset. The viewer opens in its browser, again each time it is connected.
 
 ### Controllers
+
+A project can let the controllers drive its machine instead (the drone and the rover: **Controllers: you** on their panel).
 
 | Controller | Action |
 |---|---|

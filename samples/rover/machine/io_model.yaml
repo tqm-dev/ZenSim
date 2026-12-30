@@ -14,18 +14,9 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-# The rover's sensors and driving buttons. How the physics treats the parts is in phy_model.yaml.
+# The rover's sensors. How the physics treats the parts is in phy_model.yaml.
 # The keys are described in docs/io_model.md. The device ids are the numbers in device-ids of
 # app/boards/mps2_an521_cpu0.overlay, one numbering with phy_model.yaml.
-
-# By the names of their nodes in the overlay
-gpio_inputs:
-  button_forward: 10
-  button_back: 11
-  button_left: 12
-  button_right: 13
-  button_course: 14
-  button_stop: 15
 
 sensors:
   imu:
@@ -44,11 +35,3 @@ sensors:
       rate_hz: 100
       counts_per_rev: 4096
       positive: decrease
-
-switches:
-  forward: {gpio_input: button_forward}
-  back: {gpio_input: button_back}
-  left: {gpio_input: button_left}
-  right: {gpio_input: button_right}
-  course: {gpio_input: button_course}
-  stop: {gpio_input: button_stop}

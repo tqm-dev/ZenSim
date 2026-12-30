@@ -20,20 +20,27 @@
 # connected, until Ctrl+C. Nothing is opened to the network. Needs adb on the PC and developer mode on the
 # headset.
 #   VIEWER_PORT     the viewer's port (default 3000, as in docker-compose.yaml)
-#   CONTROL_PORT    a port that the project's panel uses besides (default 3001, the drone's control)
+#   CONTROL_PORTS   the ports that the projects' panels use besides, with spaces between (default "3001 3002", the
+#                   control servers of the drone and the rover)
 #   ANDROID_SERIAL  which device, when it is not the one Quest on USB (adb devices)
 set -euo pipefail
 port=${VIEWER_PORT:-3000}
-control=${CONTROL_PORT:-3001}
+read -ra ports <<<"$port ${CONTROL_PORTS:-3001 3002}"
 url=http://localhost:$port/
 command -v adb >/dev/null || { echo "error: adb is not installed (Android SDK Platform-Tools; on Debian and Ubuntu: apt install adb)" >&2; exit 1; }
 adb start-server
+
+# Makes the ports of this PC the headset's own
+reverse() {
+    local p
+    for p in "${ports[@]}"; do adb -s "$1" reverse "tcp:$p" "tcp:$p" >/dev/null || return 1; done
+}
 
 ready=   # the headset that is set up
 said=
 say() { [ "$1" = "$said" ] || echo "$1"; said=$1; }
 finish() {
-    [ -z "$ready" ] || for p in "$port" "$control"; do adb -s "$ready" reverse --remove "tcp:$p" 2>/dev/null || true; done
+    [ -z "$ready" ] || for p in "${ports[@]}"; do adb -s "$ready" reverse --remove "tcp:$p" 2>/dev/null || true; done
     exit 0
 }
 trap finish INT TERM
@@ -51,8 +58,7 @@ while true; do
         say "More than one headset: choose one with ANDROID_SERIAL ($(tr '\n' ' ' <<<"$quests"))"
     elif [ -n "$quests" ]; then
         if [ "$quests" != "$ready" ]; then
-            if adb -s "$quests" reverse "tcp:$port" "tcp:$port" >/dev/null \
-                    && adb -s "$quests" reverse "tcp:$control" "tcp:$control" >/dev/null; then
+            if reverse "$quests"; then
                 ready=$quests
                 say "Connected ($ready): $url in the headset's browser, then Enter VR"
                 curl -fs -o /dev/null --max-time 3 "$url" || echo "No viewer answers at $url on this PC yet: docker compose up"
