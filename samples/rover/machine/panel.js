@@ -24,9 +24,9 @@ const BUTTONS = [
   {name: 'stop', label: 'Stop', key: 'Space'},
 ];
 
-// On a phone: the buttons where their keys are
+// Without the room for one row beside the side panel, and on a phone: the buttons where their keys are
 const STYLE = `
-  @media (max-width: 699px), (max-height: 499px) {
+  @media (max-width: 1099px), (max-height: 499px) {
     html:not(.in-headset) .project .buttons {
       display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
       grid-template-areas: "course forward stop" "left back right";

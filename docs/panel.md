@@ -35,4 +35,4 @@ The `handler` of `takeControllers`:
 
 ## Appearance
 
-The viewer's styles apply. Put styles of your own in a `<style>` inside `element`. On a phone (a window narrower than 700 px or lower than 500 px) the panel may use the whole width, and the buttons wrap; for an arrangement of your own there, see `samples/rover/machine/panel.js`. The class `headset-only` shows an element only in a headset, and `page-only` only on the page. In a headset each change of the panel is drawn anew, which costs a frame: do not show values there that change all the time.
+The viewer's styles apply. Put styles of your own in a `<style>` inside `element`. The panel keeps to the view beside the open side panel, and the buttons wrap when they do not fit. On a phone (a window narrower than 700 px or lower than 500 px) the side panel starts closed. For an arrangement of your own in a small window, see `samples/rover/machine/panel.js`. The class `headset-only` shows an element only in a headset, and `page-only` only on the page. In a headset each change of the panel is drawn anew, which costs a frame: do not show values there that change all the time.
