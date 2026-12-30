@@ -50,7 +50,7 @@ info:
       | type | Direction | Contents |
       |---|---|---|
       | `stepper` | FE→BE | Energized or not, direction, microstep resolution, steps |
-      | `gpio_output` | FE→BE | Whether a GPIO output is active (dummy in the BE: only records the value) |
+      | `gpio_output` | FE→BE | Whether a GPIO output is active (dummy in the BE: only records the value, or connected to a lamp) |
       | `servo` | FE→BE | PWM of the signal line (period and pulse width; the message's `type` is `pwm`) |
       | `esc` | FE→BE | PWM of the signal line of an ESC (brushless motor) (`pwm`, as for `servo`) |
       | `motor` | FE→BE | PWM of the signal line of a DC motor driver (`pwm`, as for `servo`) |
@@ -129,6 +129,8 @@ info:
       In Zephyr, gpio-emul calls a callback when an output pin changes (output-wiring), which is how the FE knows.
     - `active` is the logical value (the FE converts the polarity, such as `GPIO_ACTIVE_LOW` in the devicetree).
     - `model: dummy` in the BE only records the value and does not move a part (it can be read with the GET for checking).
+    - An output of `gpio_outputs` in the BE's `io_model.yaml` lights what it is connected to inside the BE (`lamps` = lamps shown
+      in the browser). The FE sees no difference.
 
     ## How GPIO inputs are handled
     - The BE sends `gpio_input` (`active`, `edges`) each time the input's value changes. It also sends the current value right
@@ -548,7 +550,7 @@ components:
         device_id: { $ref: '#/components/schemas/DeviceId' }
         type: { $ref: '#/components/schemas/DeviceType' }
         part:
-          description: The part moved in the BE (stepper, servo), the part a sensor belongs to, or the part an output acts on (GPIO output). null for an input of `gpio_inputs`
+          description: The part moved in the BE (stepper, servo), the part a sensor belongs to, or the part an output acts on (GPIO output). null for an input of `gpio_inputs` and an output of `gpio_outputs`
           type: [string, 'null']
         joint: { description: The part's joint (URDF). null for sensors and GPIO outputs, type: [string, 'null'] }
         session:

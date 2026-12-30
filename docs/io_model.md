@@ -1,6 +1,6 @@
 # Writing io_model.yaml
 
-The settings of a machine that do not bear on the physics: the inputs and outputs of the Sim Frontend besides the motors, what turns the inputs on and off, the recording of the items' motion, and the display. How the physics treats the parts, and the motors, are in [`phy_model.yaml`](phy_model.md).
+The settings of a machine that do not bear on the physics: the inputs and outputs of the Sim Frontend besides the motors, what turns the inputs on and off and what the outputs light, the recording of the items' motion, and the display. How the physics treats the parts, and the motors, are in [`phy_model.yaml`](phy_model.md).
 
 - It goes next to `phy_model.yaml` in the machine folder (`samples/<name>/machine/io_model.yaml`). It is optional: without it the machine has no sensors, buttons and so on.
 - It is read by the Backend at startup. After a change, run `docker compose restart sim-backend`.
@@ -13,10 +13,12 @@ The settings of a machine that do not bear on the physics: the inputs and output
 | Section | Contents |
 |---|---|
 | [`gpio_inputs`](#gpio_inputs) | The GPIO inputs that a switch or a detector can turn on and off |
+| [`gpio_outputs`](#gpio_outputs) | The GPIO outputs that a lamp can show |
 | [`sensors`](#sensors) | Sensors of the parts |
 | [`outputs`](#outputs) | GPIO outputs that act on the parts |
 | [`switches`](#switches) | Switches operated from the browser |
 | [`detectors`](#detectors) | Parts that detect items |
+| [`lamps`](#lamps) | Lamps shown in the browser |
 | [`trace`](#trace) | Defaults for recording the items' motion |
 | [`display`](#display) | The display in the viewer |
 
@@ -24,6 +26,7 @@ An example:
 
 ```yaml
 gpio_inputs: [10, 11]
+gpio_outputs: [12]
 
 sensors:
   body:
@@ -34,11 +37,18 @@ switches:
 
 detectors:
   stopper: {part: stopper_sensor, type: contact, min_force: 0.2, gpio_input: 11}
+
+lamps:
+  ready: {label: Ready, gpio_output: 12}
 ```
 
 ## gpio_inputs
 
 A list of `device_id`s: the application's GPIO inputs. They exist whatever is connected to them. A switch or a detector refers to one by its number in `gpio_input`; a number that is not in the list is an error, and an input with nothing connected gives a warning in the startup log.
+
+## gpio_outputs
+
+A list of `device_id`s: the application's GPIO outputs, likewise. A [lamp](#lamps) refers to one by its number in `gpio_output`. An output that acts on a part goes in [`outputs`](#outputs).
 
 ## sensors
 
@@ -68,7 +78,7 @@ Written as `sensors`. The only `type` is `gpio_output` and the only `model` is `
 
 ```yaml
 outputs:
-  lamp:
+  valve:
     - {id: 24, type: gpio_output, model: dummy}
 ```
 
@@ -95,6 +105,17 @@ Parts that detect items by contact or distance. The keys are the names of the de
 | `detects` | All kinds | List of the kinds of items to detect (names in `items` of `phy_model.yaml`) |
 | `hold_ms` | 0 | How long it stays on after the detection ends [ms]. Keeps short hits from being missed and chatter from being counted repeatedly |
 | `gpio_input` | Required | The connected input, one of [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or detector |
+
+## lamps
+
+Lamps shown in the browser, lit while the GPIO output is active. The keys are the names of the lamps (letters, digits, `_`, `-`).
+
+| Key | Default | Description |
+|---|---|---|
+| `gpio_output` | Required | The connected output, one of [`gpio_outputs`](#gpio_outputs) |
+| `label` | The name | The name shown in the viewer |
+
+The viewer gets the state about 10 times a second, so keep a flash at 200 ms or longer.
 
 ## trace
 

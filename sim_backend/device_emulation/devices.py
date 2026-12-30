@@ -431,7 +431,7 @@ class GpioInput(BinaryInput):
 
 
 class GpioOutput:
-    """A GPIO output of the frontend (model dummy): kept, moves nothing."""
+    """A GPIO output of the frontend: kept, moves nothing. model wired: a lamp shows it (lamps.py)."""
 
     type = "gpio_output"
     message = "gpio_output"
@@ -561,6 +561,11 @@ class DeviceHub:
             if kind != dev.message:
                 raise DeviceError(422, f"device {did} is a {dev.type}: send {dev.message}, not {kind}")
             dev.apply(inputs, self._now())
+
+    def gpio_output(self, did):
+        """Whether a GPIO output is active. Without a session nothing drives it: it is not."""
+        with self.lock:
+            return did in self.owner and self.devices[did].active
 
     # ---- the simulation ----
     def drive(self, values, dt=None):

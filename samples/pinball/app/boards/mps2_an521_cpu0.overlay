@@ -17,7 +17,7 @@
  */
 
 /* The node on Renode's mps2-an521: the servos are on the fake PWM and the
- * buttons and the bumpers' sensors on the emulated GPIO, linked to the backend */
+ * buttons, the bumpers' sensors and the score lamp on the emulated GPIO, linked to the backend */
 
 #include <renode_mps2_an521.dtsi>
 #include <zephyr/dt-bindings/gpio/gpio.h>
@@ -40,7 +40,7 @@
 		low-level;
 		gpio-controller;
 		#gpio-cells = <2>;
-		ngpios = <5>;
+		ngpios = <6>;
 	};
 
 	button_left: button-left {
@@ -66,6 +66,11 @@
 	bumper_sensor_right: bumper-sensor-right {
 		compatible = "zen,gpio-input";
 		gpios = <&sim_gpio 4 GPIO_ACTIVE_HIGH>;
+	};
+
+	lamp_score: lamp-score {
+		compatible = "zen,gpio-output";
+		gpios = <&sim_gpio 5 GPIO_ACTIVE_HIGH>;
 	};
 
 	servo0: servo-0 {
@@ -118,6 +123,12 @@
 		points = <50>;
 	};
 
+	score-lamp {
+		compatible = "zen,score-lamp";
+		lamp = <&lamp_score>;
+		on-ms = <500>;
+	};
+
 	sim-backend {
 		compatible = "zen,sim-backend";
 
@@ -154,6 +165,11 @@
 		bumper-right {
 			device = <&bumper_sensor_right>;
 			device-ids = <6>;
+		};
+
+		lamp-score {
+			device = <&lamp_score>;
+			device-ids = <7>;
 		};
 	};
 };

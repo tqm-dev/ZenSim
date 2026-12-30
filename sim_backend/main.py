@@ -80,7 +80,8 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
                                                   "t": [x, y, z]}},         translation
                                 "items": {kind: [{"s", "r", "t"}, ...]},    each item
                                 "physics": {"substeps", "ms_per_step"},     below
-                                "switches": {name: on}}
+                                "switches": {name: on},
+                                "lamps": {name: lit}}                     (lamps.py, scene "lamps")
                              in world (model) coordinates. The client may send:
                                {"type": "joints", "targets": {"<joint>": target, ...}}
                                {"type": "items", "kind", "drop": count}  or
@@ -154,7 +155,7 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
 Settings (environment):
   SIM_MODEL       the machine's phy_model.yaml (required): its URDF, how each part is
                   treated, the motors that move them, the items. The io_model.yaml next to it
-                  (optional) has the sensors, inputs, outputs, switches and the display
+                  (optional) has the sensors, inputs, outputs, switches, lamps and the display
   RATE            stream frames per second (30)
   MAX_LINEAR, MAX_ANGULAR
                   caps on the URDF joint velocity, m/s (0.05) and rad/s (3): the URDF
@@ -189,6 +190,7 @@ from sim import MAX_SUBSTEPS, Sim
 from device_emulation.motion_sensors import MotionSensorArray
 from device_emulation.renode_clock import RenodeClock
 from device_emulation.sensors import SensorArray
+from device_emulation.lamps import LampPanel
 from device_emulation.switches import SwitchError, SwitchPanel
 from physics.items import ItemModel
 from physics import item_trace, magnets
@@ -255,6 +257,8 @@ devices = DeviceHub(CONFIG.actuators, IO.sensors, IO.outputs, keepalive_ms=KEEPA
                     motion=CONFIG.world["device_motion"])
 switches = SwitchPanel(IO.switches, devices.set_gpio)
 SCENE["switches"] = switches.scene()
+lamps = LampPanel(IO.lamps, devices.gpio_output)
+SCENE["lamps"] = lamps.scene()
 sensors = SensorArray(IO.detectors, physics, devices.set_gpio)
 motion_sensors = MotionSensorArray(IO.sensors, model, physics, CONFIG.world["gravity"],
                                    CONFIG.world["mujoco"]["magnetic"], devices.sample)
@@ -265,7 +269,7 @@ if RENODE_CLOCK:
         sys.exit(f"error: RENODE_CLOCK must be host:port, not {RENODE_CLOCK!r}")
     _clock = RenodeClock((_host, int(_port)))
 try:
-    sim = Sim(model, physics, devices, ITEMS, CONFIG.items, _clock, switches, sensors, motion_sensors)
+    sim = Sim(model, physics, devices, ITEMS, CONFIG.items, _clock, switches, sensors, motion_sensors, lamps)
 except ValueError as e:
     sys.exit(f"error: {SIM_MODEL.name}: {e}")
 if CONFIG.surfaces:  # the belts: their drive joints' axes, in the world at the joints' zero
@@ -288,7 +292,8 @@ print("sensors: " + (", ".join(f"{d} {s['type']} ({s['model']})" + (f" on {s['pa
 print("switches: " + (", ".join(f"{n} -> gpio {s['gpio_input']}" for n, s in IO.switches.items()) or "none"), flush=True)
 print("detectors: " + (", ".join(f"{n} ({s['type']}) {s['part']} -> gpio {s['gpio_input']}" for n, s in IO.detectors.items())
                           or "none"), flush=True)
-print("outputs: " + (", ".join(f"{d} {o['type']} ({o['model']}) on {o['part']}" for d, o in IO.outputs.items())
+print("lamps: " + (", ".join(f"{n} <- gpio {s['gpio_output']}" for n, s in IO.lamps.items()) or "none"), flush=True)
+print("outputs: " + (", ".join(f"{d} {o['type']} ({o['model']})" + (f" on {o['part']}" if o["part"] else "") for d, o in IO.outputs.items())
                      or "none"), flush=True)
 
 

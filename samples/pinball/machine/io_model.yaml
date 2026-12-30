@@ -14,11 +14,12 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-# The pinball machine's buttons and bumper sensors. How the physics treats the parts is in phy_model.yaml.
+# The pinball machine's buttons, bumper sensors and score lamp. How the physics treats the parts is in phy_model.yaml.
 # The keys are described in docs/io_model.md. The device ids are the numbers in device-ids of
 # app/boards/mps2_an521_cpu0.overlay, one numbering with phy_model.yaml.
 
 gpio_inputs: [2, 3, 4, 5, 6]
+gpio_outputs: [7]
 
 switches:
   left: {label: Left flipper, key: ArrowLeft, gpio_input: 2}
@@ -47,6 +48,9 @@ detectors:
     min_force: 0.2
     hold_ms: 20
     gpio_input: 6
+
+lamps:
+  score: {label: Score, gpio_output: 7}
 
 display:
   labels: {ball: Ball}

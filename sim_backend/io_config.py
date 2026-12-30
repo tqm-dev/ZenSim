@@ -26,8 +26,9 @@ The device ids here and those of phy_model.yaml's actuators are one numbering: e
     sensors:                     # the sensors of the parts, by part name pattern (fnmatch: * and ?)
       body:
         - {id: 2, type: imu, model: ideal, link: imu, rate_hz: 500}
-    outputs:                     # the frontend's outputs that act on the parts, likewise
-      lamp:
+    gpio_outputs: [22]           # the frontend's digital outputs (GPIO) that a lamp can show, likewise
+    outputs:                     # the frontend's outputs that act on the parts, by part name pattern
+      valve:
         - {id: 3, type: gpio_output, model: dummy}
 
 Sensors (SENSOR_KEYS): each has an id (or, for a pattern several parts match, a list of them in the order of
@@ -72,6 +73,14 @@ detector, too, only knows which GPIO input it is wired to:
         hold_ms: 20              # optional (default 0): stays on this long after the last detection
         gpio_input: 21           # which of gpio_inputs it turns on and off
 
+Lamps (device_emulation/lamps.py): shown in the browser, by name; lit while the GPIO output is active. A lamp
+only knows which GPIO output it is wired to:
+
+    lamps:
+      ready:                     # the lamp's name ([A-Za-z0-9_-])
+        gpio_output: 22          # which of gpio_outputs lights it
+        label: Ready             # optional: the viewer's name for it (default: the name)
+
 Trace (the `trace` section, optional): the defaults of a recording of the items' motion
 (item_trace.py, POST /api/trace). It changes nothing in the simulation:
 
@@ -99,13 +108,14 @@ from pathlib import Path
 from physics_config import ConfigError, _number, read_yaml
 
 FILE = "io_model.yaml"
-SECTIONS = ("gpio_inputs", "sensors", "outputs", "switches", "detectors", "trace", "display")
+SECTIONS = ("gpio_inputs", "gpio_outputs", "sensors", "outputs", "switches", "detectors", "lamps", "trace", "display")
 SENSOR_KEYS = {"id", "type", "model"}
 MOTION_SENSORS = {"imu": {"link", "rate_hz"},   # the sensors of a part's motion, and what each needs
                   "optical_flow": {"link", "rate_hz", "max_range"},
                   "magnetometer": {"link", "rate_hz"}}
 ENCODER = {"rate_hz", "counts_per_rev", "positive"}  # the sensor of a joint's angle, and what it needs
 SWITCH_KEYS = {"gpio_input", "label", "key"}
+LAMP_KEYS = {"gpio_output", "label"}
 DETECTOR_KEYS = {"part", "type", "detects", "hold_ms", "gpio_input"}
 DETECTOR_TYPES = {"contact": "min_force", "proximity": "range"}     # and what each type needs
 SENSOR_TYPES = ("hall", "gpio_input", "encoder", *MOTION_SENSORS)     # pressure is planned (sim_frontend_api.yaml)
@@ -120,8 +130,8 @@ DISPLAY = {"tolerance": 0.00005, "labels": {}}   # m; {kind of items: name}
 
 
 class IoConfig:
-    """io_model.yaml resolved against a machine: `sensors` (the parts' and the GPIO inputs), `outputs`,
-    `switches`, `detectors`, `trace`, `display` and `warnings`. `path`: the file, which may be missing
+    """io_model.yaml resolved against a machine: `sensors` (the parts' and the GPIO inputs), `outputs`
+    (the parts' and the GPIO outputs), `switches`, `detectors`, `lamps`, `trace`, `display` and `warnings`. `path`: the file, which may be missing
     (then there are none); `config`: the machine's PhysicsConfig."""
 
     def __init__(self, path, config, model):
@@ -132,34 +142,41 @@ class IoConfig:
         self.warnings = []
         listed = self._listed(data, "sensors", _sensor)
         self._motion_sensors(listed, model)
-        gpio = self._gpio_inputs(data.get("gpio_inputs") or [])
-        self.outputs = self._listed(data, "outputs", _output)
+        gpio = self._gpio(data, "gpio_inputs", "gpio_input")
+        gpio_out = self._gpio(data, "gpio_outputs", "gpio_output")
+        acting = self._listed(data, "outputs", _output)
         kinds = (("an actuator (phy_model.yaml)", self.actuators), ("in gpio_inputs", gpio), ("in sensors", listed),
-                 ("in outputs", self.outputs))
+                 ("in gpio_outputs", gpio_out), ("in outputs", acting))
         for n, (what, ids) in enumerate(kinds):
             for other, other_ids in kinds[n + 1:]:
                 if both := sorted(set(ids) & set(other_ids)):
                     raise ConfigError(f"{self.path}: device {', '.join(map(str, both))} is both {what} and {other}")
         self.sensors = dict(sorted({**listed, **gpio}.items()))
-        self.gpio_inputs = list(gpio)
+        self.outputs = dict(sorted({**acting, **gpio_out}.items()))
+        self.gpio_inputs, self.gpio_outputs = list(gpio), list(gpio_out)
         self.switches = self._switches(data.get("switches") or {})
         self.detectors = self._detectors(data.get("detectors") or {})
+        self.lamps = self._lamps(data.get("lamps") or {})
         wired = {s["gpio_input"] for s in (*self.switches.values(), *self.detectors.values())}
         self.warnings += [f"gpio_inputs: nothing is wired to {d}" for d in gpio if d not in wired]
+        lit = {s["gpio_output"] for s in self.lamps.values()}
+        self.warnings += [f"gpio_outputs: nothing is wired to {d}" for d in gpio_out if d not in lit]
         self.trace = self._trace(data.get("trace") or {}, self.parts)
         self.display = self._display(data.get("display") or {})
 
-    def _gpio_inputs(self, ids):
-        """{device_id: device} of the `gpio_inputs` section, checked."""
-        where = f"{self.path}: gpio_inputs"
+    def _gpio(self, data, key, kind):
+        """{device_id: device} of the section `key` (`gpio_inputs` or `gpio_outputs`), checked."""
+        ids = data.get(key) or []
+        where = f"{self.path}: {key}"
         if not isinstance(ids, list):
             raise ConfigError(f"{where}: must be a list of device ids, not {ids!r}")
         for did in ids:
             _device_id(where, did)
         if twice := sorted({d for d in ids if ids.count(d) > 1}):
             raise ConfigError(f"{where}: has {', '.join(map(str, twice))} more than once")
-        # wired: on and off as the switch or the detector wired to it says (devices.GpioInput)
-        return {did: {"id": did, "type": "gpio_input", "model": "wired", "part": None} for did in sorted(ids)}
+        # wired: an input is on and off as the switch or the detector wired to it says (devices.GpioInput), and an
+        # output lights the lamp wired to it (devices.GpioOutput)
+        return {did: {"id": did, "type": kind, "model": "wired", "part": None} for did in sorted(ids)}
 
     def _listed(self, data, key, check):
         """{device_id: device} of the section `key` (`sensors` or `outputs`: a list for each part name
@@ -240,18 +257,39 @@ class IoConfig:
             for key in ("label", "key"):
                 if key in a and (not isinstance(a[key], str) or not a[key]):
                     raise ConfigError(f"{where}: {key} must be a text, not {a[key]!r}")
-            gpio = self._wired(where, a["gpio_input"])
+            gpio = self._wired(where, a, "gpio_input", self.gpio_inputs)
             for other, o in out.items():
                 if o["gpio_input"] == gpio or (o["key"] and o["key"] == a.get("key")):
                     raise ConfigError(f"{where}: has the same {'gpio_input' if o['gpio_input'] == gpio else 'key'} as {other}")
             out[name] = {"gpio_input": gpio, "label": a.get("label", name), "key": a.get("key")}
         return out
 
-    def _wired(self, where, gpio):
-        """The id of a GPIO input something can be wired to, checked."""
-        if isinstance(gpio, bool) or not isinstance(gpio, int) or gpio not in self.gpio_inputs:
-            raise ConfigError(f"{where}: gpio_input must be one of gpio_inputs "
-                              f"({', '.join(map(str, self.gpio_inputs)) or 'there are none'}), not {gpio!r}")
+    def _lamps(self, listed):
+        """{name: {"gpio_output", "label"}} of the `lamps` section, checked."""
+        if not isinstance(listed, dict):
+            raise ConfigError(f"{self.path}: lamps must map the lamps' names to their settings")
+        out = {}
+        for name, a in listed.items():
+            where = f"{self.path}: lamps.{name}"
+            if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+                raise ConfigError(f"{where}: a lamp's name must be of A-Z, a-z, 0-9, _ and -")
+            if not isinstance(a, dict) or "gpio_output" not in a:
+                raise ConfigError(f"{where}: give the gpio_output it is wired to")
+            if unknown := set(a) - LAMP_KEYS:
+                raise ConfigError(f"{where}: unknown setting {', '.join(sorted(map(str, unknown)))} "
+                                  f"(allowed: {', '.join(sorted(LAMP_KEYS))})")
+            label = a.get("label", name)
+            if not isinstance(label, str) or not label:
+                raise ConfigError(f"{where}: label must be a text, not {label!r}")
+            out[name] = {"gpio_output": self._wired(where, a, "gpio_output", self.gpio_outputs), "label": label}
+        return out
+
+    def _wired(self, where, a, key, ids):
+        """The id of the GPIO input or output (`key`) that `a` is wired to, one of `ids`, checked."""
+        gpio = a[key]
+        if isinstance(gpio, bool) or not isinstance(gpio, int) or gpio not in ids:
+            raise ConfigError(f"{where}: {key} must be one of {key}s "
+                              f"({', '.join(map(str, ids)) or 'there are none'}), not {gpio!r}")
         return gpio
 
     def _detectors(self, listed):
@@ -289,7 +327,7 @@ class IoConfig:
             hold = _number(where, "hold_ms", a.get("hold_ms", 0))
             if hold < 0:
                 raise ConfigError(f"{where}: hold_ms must not be negative")
-            gpio = self._wired(where, a["gpio_input"])
+            gpio = self._wired(where, a, "gpio_input", self.gpio_inputs)
             if gpio in taken:
                 raise ConfigError(f"{where}: has the same gpio_input as {taken[gpio]}")
             taken[gpio] = f"detectors.{name}"
