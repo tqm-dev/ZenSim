@@ -23,8 +23,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import * as THREE from 'three';
 import Viewer from './Viewer.jsx';
 import Panel from './Panel.jsx';
-import Lamps from './Lamps.jsx';
-import Switches from './Switches.jsx';
+import ProjectPanel, {useControllers} from './ProjectPanel.jsx';
 import {useScene, useStream} from './backend.js';
 
 export default function App() {
@@ -70,6 +69,7 @@ export default function App() {
     return () => clearTimeout(t);
   }, [status]);
 
+  const controllers = useControllers();
   const [presenting, setPresenting] = useState(false); // in a headset, where the panel is always open (handPanels.js)
 
   const error = sceneError
@@ -79,7 +79,7 @@ export default function App() {
 
   return (
     <>
-      <Viewer scene={scene} latest={replaying ? frame : latest} ground={ground} show={show} onPick={setPick} onError={setViewError} fitKey={fitKey} onHome={fitAll} marks={marks} onPresenting={setPresenting} />
+      <Viewer scene={scene} latest={replaying ? frame : latest} ground={ground} show={show} onPick={setPick} onError={setViewError} fitKey={fitKey} onHome={fitAll} marks={marks} onPresenting={setPresenting} controllers={controllers} />
       {pick && (
         <div className="pick">
           {pick.link}  (joint: {pick.joint || '-'})  point [{pick.point.map(v => (v * 1000).toFixed(1)).join(', ')}] mm
@@ -88,8 +88,7 @@ export default function App() {
       {error
         ? <div className="status err" onClick={closeError} title="Click to close">{error}</div>
         : status && <div className="status">{status}</div>}
-      {scene?.lamps?.length > 0 && <Lamps lamps={scene.lamps} states={connected ? panelState?.lamps : null} />}
-      {scene?.switches?.length > 0 && <Switches switches={scene.switches} states={panelState?.switches} connected={connected} send={send} />}
+      {scene?.panel && <ProjectPanel src={scene.panel} state={connected ? panelState : null} send={send} controllers={controllers} onError={setViewError} />}
       {scene && !panelOpen && !presenting && <button className="panel-open" onClick={() => setPanelOpen(true)} title="Open the panel">☰</button>}
       {scene && (panelOpen || presenting) && (
         <Panel onClose={() => setPanelOpen(false)}

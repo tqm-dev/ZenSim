@@ -17,6 +17,7 @@
 // The view in a headset (WebXR, made for a Meta Quest): the model in front of the viewer, in its
 // real size. The thumbsticks move the viewer, up and down too with the right grip button held (walk.js).
 // A or X puts the model back in front.
+// The project's panel may take the controllers over (docs/panel.md): then the sticks are its.
 // The page's panels are at one hand, and the other one works them (handPanels.js).
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useFrame, useThree} from '@react-three/fiber';
@@ -125,8 +126,9 @@ export function Lights({presenting, children}) {
 }
 
 /** Where the model stands: `children`, whose model matrix puts them in front of the viewer. On the page it is the
- *  identity. `model`: a ref to the group whose size counts; a new `fitKey` puts it back in front. */
-export function Stage({model, fitKey, children}) {
+ *  identity. `model`: a ref to the group whose size counts; a new `fitKey` puts it back in front.
+ *  `controllers`: who has them (useControllers). */
+export function Stage({model, fitKey, controllers, children}) {
   const gl = useThree(s => s.gl);
   const get = useThree(s => s.get);
   const stage = useRef();
@@ -164,6 +166,7 @@ export function Stage({model, fitKey, children}) {
       place.current = true;
     };
     const end = () => {
+      controllers.take(null);
       reset();
       panels.end();
       marks.current.forEach(m => { m.visible = false; });
@@ -183,7 +186,7 @@ export function Stage({model, fitKey, children}) {
       gl.xr.removeEventListener('sessionstart', start);
       gl.xr.removeEventListener('sessionend', end);
     };
-  }, [gl, get, reset, panels]);
+  }, [gl, get, reset, panels, controllers]);
 
   /** In front of the viewer, the side that the page shows first toward them; false: not known where yet. */
   const putInFront = head => {
@@ -208,28 +211,34 @@ export function Stage({model, fitKey, children}) {
     const space = gl.xr.getReferenceSpace();
     if (!gl.xr.isPresenting || !frame || !space) return;
     const now = new Map();
+    const machine = controllers.current; // the project's panel has them
+    const given = {};    // by side: the stick and the buttons, for it
     let climb = 0; // the right stick up and down, while the grip button is held
     const pointing = {}; // by side: where a hand points, and what it does there
     for (const source of frame.session.inputSources) {
       const pose = source.gamepad && source.gripSpace && frame.getPose(source.gripSpace, space);
       if (!pose) continue; // out of sight
       const {position: p, orientation: o} = pose.transform;
+      const side = source.handedness;
+      const buttons = source.gamepad.buttons.map(b => b.pressed);
+      const own = i => Boolean(buttons[i]) && !machine?.takes?.[side]?.includes(i);
       now.set(source, {
         position: new THREE.Vector3(p.x, p.y, p.z), quaternion: new THREE.Quaternion(o.x, o.y, o.z, o.w),
-        home: Boolean(source.gamepad.buttons[A_OR_X]?.pressed),
-        panels: Boolean(source.gamepad.buttons[PANELS[source.handedness]]?.pressed),
+        home: own(A_OR_X),
+        panels: own(PANELS[side]),
       });
       const ray = frame.getPose(source.targetRaySpace, space)?.transform;
       if (!ray) continue;
       let stick = [source.gamepad.axes[2] ?? 0, source.gamepad.axes[3] ?? 0];
-      if (source.handedness === 'right' && source.gamepad.buttons[GRIP]?.pressed) {
+      given[side] = {stick, buttons};
+      if (side === 'right' && !machine && buttons[GRIP]) {
         climb = stick[1];
         stick = [0, 0]; // neither turns nor scrolls
       }
-      pointing[source.handedness] = {
+      pointing[side] = {
         position: new THREE.Vector3(ray.position.x, ray.position.y, ray.position.z),
         quaternion: new THREE.Quaternion(ray.orientation.x, ray.orientation.y, ray.orientation.z, ray.orientation.w),
-        trigger: Boolean(source.gamepad.buttons[TRIGGER]?.pressed), stick,
+        trigger: Boolean(buttons[TRIGGER]), stick,
       };
     }
     const before = hands.current;
@@ -237,7 +246,11 @@ export function Stage({model, fitKey, children}) {
     if (pressed('home').length) place.current = true;
     pressed('panels').forEach(source => panels.toggle(source.handedness));
     const busy = panels.update(pointing, delta); // the stick of this hand scrolls
-    const sticks = Object.fromEntries(Object.entries(pointing).filter(([side]) => side !== busy).map(([side, h]) => [side, h.stick]));
+    if (machine) {
+      if (given[busy]) given[busy].stick = [0, 0];
+      machine.update(given, delta);
+    }
+    const sticks = machine ? {} : Object.fromEntries(Object.entries(pointing).filter(([side]) => side !== busy).map(([side, h]) => [side, h.stick]));
     const head = headOf(frame.getViewerPose(space));
     if (place.current && putInFront(head)) place.current = false;
     hands.current = now;

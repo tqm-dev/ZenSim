@@ -39,7 +39,7 @@ The 3D models are created with 3D CAD software such as [SolidCraft](https://soli
 | `Samples` | Contents | Nodes | Details |
 |---|---|---|---|
 | `pinball` (default) | A simple pinball machine (switches in the browser and contact sensors on the bumpers → GPIO inputs → servo flippers, score and a lamp on a GPIO output) | 1 | [README](samples/pinball/README.md) |
-| `drone` | A quadrotor drone ([CogniPilot](https://cognipilot.com/) Cerebri, open-source flight control for Zephyr: IMU, magnetometer and optical flow → flight control → ESCs). Uses submodules | 1 | [README](samples/drone/README.md) |
+| `drone` | A quadrotor drone ([CogniPilot](https://cognipilot.com/) Cerebri, open-source flight control for Zephyr: IMU, magnetometer and optical flow → flight control → ESCs). Commands over Ethernet from a control server in a container of its own (buttons, a headset's controllers, a simple autopilot). Uses submodules | 1 | [README](samples/drone/README.md) |
 | `rover` | A four-wheeled vehicle ([CogniPilot](https://cognipilot.com/) Cerebri for UGVs: IMU and wheel encoder → manual driving and an automatic figure-eight course → steering servo and DC motor). Uses submodules | 1 | [README](samples/rover/README.md) |
 
 ## Architecture
@@ -62,8 +62,8 @@ The application layer (App) and the common API layer (API) are the same code on 
 | `sim_backend/` | The Backend (FastAPI, physics): `physics/` (physics), `device_emulation/` (device emulation, with the interface specification `sim_frontend_api.yaml`), and at the top level what both of them use |
 | `sim_viewer/` | The viewer (Node.js + React Three Fiber) |
 | `modules/` | External Zephyr modules used by the samples (git submodules), and the code that loads them |
-| `docs/` | The architecture diagram and how to write [`phy_model.yaml`](docs/phy_model.md) and [`io_model.yaml`](docs/io_model.md) |
-| `samples/` | The sample projects. Each has `machine/` (the machine folder: `phy_model.yaml` (physics), `io_model.yaml` (sensors, buttons, lamps, display), the SolidCraft design and the URDF), `app/` (the Zephyr application) and `VERSION` (the version of the whole project: the 3D models and settings as well as the application). They are listed under "Sample projects" above |
+| `docs/` | The architecture diagram and how to write [`phy_model.yaml`](docs/phy_model.md), [`io_model.yaml`](docs/io_model.md) and [`panel.js`](docs/panel.md) |
+| `samples/` | The sample projects. Each has `machine/` (the machine folder: `phy_model.yaml` (physics), `io_model.yaml` (sensors, buttons, lamps, display), `panel.js` (the project's own panel in the viewer), the SolidCraft design and the URDF), `app/` (the Zephyr application) and `VERSION` (the version of the whole project: the 3D models and settings as well as the application). They are listed under "Sample projects" above |
 
 Nothing specific to one device goes into the Backend, the viewer or `sim_frontend`: it belongs in the project's machine folder (`machine/`) and Zephyr application (`app/`).
 

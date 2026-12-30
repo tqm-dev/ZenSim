@@ -15,18 +15,12 @@
 # <https://www.gnu.org/licenses/>.
 
 description: |
-  The pilot, in place of a radio receiver (Cerebri's alias rc): moves the sticks and switches as the buttons
-  say, for Cerebri's velocity mode, which holds the place and the height with the sticks centred
+  The pilot, in place of a radio receiver (Cerebri's alias rc): moves the sticks and switches as the control
+  commands from the network say, for Cerebri's velocity mode, which holds the place and the height with the sticks centred
 
 compatible: "zen,pilot"
 
 properties:
-  buttons:
-    type: phandles
-    required: true
-    description: |
-      zen,gpio-input nodes, active while held: take off, land, forward, back, left, right, turn left,
-      turn right, up, down
   takeoff-height-mm:
     type: int
     required: true
@@ -35,15 +29,15 @@ properties:
     type: int
     required: true
     description: Highest height to climb to
-  speed-mm-s:
+  max-speed-mm-s:
     type: int
     required: true
-    description: Horizontal speed while a button is held
-  climb-mm-s:
+    description: Highest horizontal speed, in any direction
+  max-climb-mm-s:
     type: int
     required: true
-    description: Vertical speed while climbing or a button is held
-  turn-mrad-s:
+    description: Highest vertical speed, and that of the takeoff
+  max-turn-mrad-s:
     type: int
     required: true
-    description: Turning speed while a button is held
+    description: Highest turning speed

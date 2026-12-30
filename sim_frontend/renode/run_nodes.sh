@@ -15,7 +15,7 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 #
-# Runs the nodes of an application in Renode: run_nodes.sh <number of nodes>. The application's own
+# Runs the nodes of an application in Renode: run_nodes.sh <number of nodes> [<address>:<UDP port> of a node]. The application's own
 # scripts/run_nodes.sh, the entry point of the renode-sim container, calls it.
 # All nodes are in one Renode, on its switch, so they have the same virtual time. That time only goes on
 # when the simulation backend says so: it connects to Renode's external control server on CLOCK_PORT
@@ -23,11 +23,14 @@
 # its own network namespace.
 #
 # The nodes reach the simulation backend (BACKEND, host:port) at PROXY_ADDR:8000 on the switch,
-# through a proxy on a TAP port of it: nothing else outside.
+# through a proxy on a TAP port of it: nothing else outside. With the address of a node's UDP port, what comes
+# to the container at UDP_PORT is passed on to it, and its answers back (docker-compose.yaml publishes the
+# port on the host).
 
 set -euo pipefail
 
 NODES=$1
+UDP_TO=${2:-}
 ELF=/zen_zephyr/build-docker/zephyr/zephyr.elf
 HERE=$(dirname "$(readlink -f "$0")")
 # As CONFIG_ZEN_SIM_FRONTEND_BACKEND_ADDR and _PORT
@@ -36,6 +39,8 @@ PROXY_PORT=8000
 BACKEND=${BACKEND:-sim-backend:8000}
 # As the port of the backend's RENODE_CLOCK
 CLOCK_PORT=${CLOCK_PORT:-3456}
+# As the container's port in docker-compose.yaml
+UDP_PORT=${UDP_PORT:-5010}
 
 [ -f "$ELF" ] || { echo "error: no $ELF: build the application first (--profile build)" >&2; exit 1; }
 
@@ -89,6 +94,13 @@ pids=()
 (as_node socat -d0 "TCP-LISTEN:$PROXY_PORT,bind=$PROXY_ADDR,reuseaddr,fork" "TCP:$BACKEND") \
 	> >(exec sed -u "s/^/[proxy] /") 2>&1 &
 pids+=($!)
+
+# One process for each sender, for as long as it sends
+if [ -n "$UDP_TO" ]; then
+	(as_node socat -d0 -T10 "UDP4-LISTEN:$UDP_PORT,reuseaddr,fork" "UDP4:$UDP_TO") \
+		> >(exec sed -u "s/^/[udp] /") 2>&1 &
+	pids+=($!)
+fi
 
 # Renode's console, where the errors of a script come out, ends Renode at the end of its input: an input
 # that never ends

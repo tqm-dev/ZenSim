@@ -17,6 +17,13 @@
 # Cerebri's quadrotor application (it has Zephyr's Kconfig)
 source "$(ZEPHYR_CEREBRI_MODULE_DIR)/../cerebri/app/rdd2/Kconfig"
 
+config PILOT_PORT
+	int "UDP port of the control commands"
+	default 5010
+	range 1 65535
+	help
+	  As in scripts/run_nodes.sh, which passes the port on to the node.
+
 module = PILOT
 module-str = pilot
 source "subsys/logging/Kconfig.template.log_config"

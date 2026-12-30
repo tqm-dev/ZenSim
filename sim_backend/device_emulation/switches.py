@@ -39,8 +39,6 @@ class SwitchError(ValueError):
 class Switch:
     def __init__(self, name, spec):
         self.name = name
-        self.label = spec["label"]
-        self.key = spec["key"]
         self.gpio = spec["gpio_input"]
         self.holders = set()
 
@@ -51,15 +49,11 @@ class Switch:
 
 class SwitchPanel:
     def __init__(self, specs, set_gpio):
-        """`specs`: {name: {"label", "key", "gpio_input"}} (io_config.IoConfig.switches);
+        """`specs`: {name: {"gpio_input"}} (io_config.IoConfig.switches);
         `set_gpio(device_id, on)`: turns a GPIO input on or off (devices.DeviceHub.set_gpio)."""
         self.switches = {name: Switch(name, s) for name, s in specs.items()}
         self.set_gpio = set_gpio
         self.lock = threading.Lock()
-
-    def scene(self):
-        """What a page needs to show the switches."""
-        return [{"name": s.name, "label": s.label, "key": s.key} for s in self.switches.values()]
 
     def set(self, name, on, holder):
         """`holder` (any hashable) holds the switch on, or lets it go. Returns whether it is on."""

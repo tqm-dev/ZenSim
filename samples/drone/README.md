@@ -1,12 +1,13 @@
 # Drone
 
-A quadrotor drone flown by the quadrotor application (`app/rdd2`) of [CogniPilot Cerebri](https://github.com/CogniPilot/cerebri), open-source flight control for Zephyr. Buttons in the browser make it take off, land and move.
-The flight control runs in the Zephyr application (one node, on Renode's Cortex-M33). It receives the sensor values from the Backend's physics (MuJoCo) and sends signals to the ESCs of the four motors.
+A quadrotor drone flown by the quadrotor application (`app/rdd2`) of [CogniPilot Cerebri](https://github.com/CogniPilot/cerebri), open-source flight control for Zephyr. You fly it from the browser with buttons, keys or a VR headset's controllers, or let a simple autopilot fly it.
+The flight control runs in the Zephyr application (one node, on Renode's Cortex-M33). It receives the sensor values from the Backend's physics (MuJoCo) and sends signals to the ESCs of the four motors. The commands reach it over Ethernet (Renode has no Wi-Fi), from a control server that runs in a Linux container of its own.
 
 ```
 Backend [motion of the airframe → IMU 500 Hz] ─ sim_frontend (sensor API) ─→ zros_drivers (reads at 200 Hz) ─┐
 Backend [distance, ground velocity, magnetic field 50 Hz] ─ sim_frontend ─→ position_sensors.c (position, field) ─┤
-Browser buttons ─ GPIO ─→ pilot.c (receiver channels) ─ input ─→ Cerebri's RC input ──────────────────────────┤
+Browser (panel.js) ─ WebSocket, HTTP ─→ control server (control/)                                             │
+  ←─ UDP over Ethernet ─→ pilot.c (receiver channels) ─ input ─→ Cerebri's RC input ──────────────────────────┤
                                                                                                               ↓
   Cerebri: attitude and position estimation → velocity mode → position → attitude → rate control → motor mixing → PWM
   → ESCs in the Backend → propeller thrust and reaction torque → the airframe moves
@@ -19,6 +20,12 @@ At the root of the repository:
 ```bash
 git submodule update --init                    # only the first time: fetches Cerebri and others into modules/
 PROJECT_DIR=samples/drone docker compose --profile build up
+```
+
+In another terminal, the control server (it can be started and stopped on its own):
+
+```bash
+docker compose -f samples/drone/docker-compose.yaml up --build
 ```
 
 - The first build needs a network connection: it fetches the Python packages that generate the control laws from PyPI into `app/.cyecca-python/`.
@@ -37,6 +44,48 @@ Open http://localhost:3000/ and use the buttons at the bottom of the screen or t
 | R / F | Up / down (height 0.3 to 5 m) |
 
 With nothing pressed, Cerebri holds the height and position. When you stop moving, the drone returns to and stops at the point given by the time you held the key × the speed (at 1 m/s it overshoots by about 0.7 m and comes back). The floor is 8 m square. Outside it the height and velocity cannot be measured, and the drone continues on its estimated velocity alone, so its position slowly drifts. "Reset to start" in the panel on the right puts it back at the center of the floor (pressed in flight, it stops the motors).
+
+When no command comes for 0.5 s (the control server or the page is gone), the drone holds its place.
+
+### With a headset's controllers
+
+In VR/AR (see the [README](../../README.md#viewing-in-vrar)), press **Controllers: you** on the panel at your hand. The controllers then fly the drone until you press it again (**Controllers: drone**) or leave the headset. The further a stick is pushed, the faster the drone goes, finer near the middle.
+
+| Controller | Motion |
+|---|---|
+| Right stick | Forward, back, left and right (up to 1 m/s) |
+| Left stick | Up and down (up to 0.6 m/s), turn (up to 57°/s) |
+| A / B | Take off / land |
+
+The other buttons keep their meaning in the viewer. While a hand points at the panel, its stick scrolls the panel and does not fly.
+
+### Autopilot
+
+**Fly the plan** flies the steps under **Plan** (at first a square of 1 m), **Stop** ends it and the drone holds its place. Flying by hand ends it too. Other programs can use the same API (to try it: http://localhost:3001/docs):
+
+```bash
+curl -X POST localhost:3001/api/autopilot -H 'Content-Type: application/json' -d '{"steps": [
+  {"do": "takeoff"}, {"do": "move", "forward": 1, "up": 0.5, "speed": 0.5}, {"do": "turn", "left": 90},
+  {"do": "wait", "seconds": 2}, {"do": "land"}]}'
+curl localhost:3001/api/autopilot              # what it does: idle, running, done, stopped or failed, and the step
+curl -X DELETE localhost:3001/api/autopilot    # stop
+curl localhost:3001/api/drone                  # where the drone is
+```
+
+| Step | Settings |
+|---|---|
+| `takeoff`, `land` | None |
+| `move` | `forward`, `left`, `up` [m] (negative: the other way), in the heading at the start of the step; `speed` [m/s] (default 0.5, up to 1) |
+| `turn` | `left` [°] (negative: right); `speed` [°/s] (default 45, up to 57) |
+| `wait` | `seconds`, of the simulation |
+
+It goes by the position that the drone sends back, so the distances are right when the simulation runs slower than real time.
+
+### The control server's interface
+
+By hand, a client connects to `ws://localhost:3001/ws` and sends `{"axes": {"forward": 0.4, "left": 0, "up": 0, "turn_left": -1}, "buttons": ["takeoff"]}`: the axes are -1 to 1, a fraction of the full speed, and the buttons are `takeoff` and `land` while held. It repeats the message at least every 0.5 s. Which key or stick does what is decided in the browser (`machine/panel.js`). Pages of other addresses than the viewer's are refused (`VIEWER_ORIGINS`).
+
+ZenSim publishes the drone's UDP port at `127.0.0.1:5010` of this computer (`NODE_UDP_PORT`), and the control server sends there (`DRONE`). The packets are described in `app/src/pilot.c`.
 
 ## Open-source software used
 
@@ -64,16 +113,19 @@ Only what surrounds the source differs from upstream:
 | `machine/drone.solidcraft` | The SolidCraft design (airframe, propellers, IMU and flow sensor boards, floor) |
 | `machine/urdf/drone/` | The URDF and STL files exported from it |
 | `machine/phy_model.yaml` | The motors' speed, the propellers' thrust, the earth's magnetic field. The airframe is `type: dynamic` (a freely moving part) |
-| `machine/io_model.yaml` | The sensors and their rates, the buttons |
+| `machine/io_model.yaml` | The sensors and their rates |
+| `machine/panel.js` | The panel in the browser: the buttons, keys and the headset's controllers, and the autopilot's plan |
+| `docker-compose.yaml`, `control/` | The control server: `server.py` (the interface for browsers), `autopilot.py`, `link.py` (UDP to the drone) |
 | `app/prj.conf` | Cerebri's settings (airframe values, gains) |
-| `app/src/pilot.c` | Piloting: turns the buttons into the receiver's channel values. The climb to the take-off height, the height limit and the stop after landing are here too |
+| `app/src/pilot.c` | Piloting: receives the control commands by UDP, turns them into the receiver's channel values and answers with the drone's position. The climb to the take-off height, the limits of height and speed, holding the place without commands and the stop after landing are here too |
 | `app/src/position_sensors.c` | Passes the magnetic field and the position to Cerebri. Cerebri is made to receive its position over Ethernet from cameras in the room; instead, this gives the height from the distance sensor and a position integrated from the optical flow's velocity |
-| `app/boards/mps2_an521_cpu0.overlay` | The ESCs, sensors and buttons with the Backend's device IDs, the take-off height and the speeds |
+| `app/boards/mps2_an521_cpu0.overlay` | The ESCs and sensors with the Backend's device IDs, the take-off height and the highest speeds |
 | `app/scripts/gen_drone.py` | Generates the ESCs' pulse widths and maximum speed from `phy_model.yaml` at build time |
 
 ## Changing it
 
-- Take-off height, speed of motion, height limit: `pilot` in `app/boards/mps2_an521_cpu0.overlay`. Rebuild.
+- Take-off height, height limit, highest speeds: `pilot` in `app/boards/mps2_an521_cpu0.overlay`. Rebuild. The speeds of the full axes are `FULL` in `control/server.py`.
+- Keys, sticks and buttons: `machine/panel.js`. Reload the page.
 - How height and position are held, attitude gains: `CONFIG_CEREBRI_RDD2_*` in `app/prj.conf`.
 - Motor power, air drag: `machine/phy_model.yaml`. If you change the airframe's weight or the thrust, also change `THRUST_TRIM`, `THRUST_DELTA` (weight [mN]), `MOTOR_CT` and `MOTOR_CM` in `app/prj.conf`.
 - The airframe's shape: edit `drone.solidcraft` and export the URDF to `machine/urdf/drone/` (after setting the joints back to 0). The motors' positions are the user parameter `arm_len` (also change `MOTOR_L_MM` in `app/prj.conf`).

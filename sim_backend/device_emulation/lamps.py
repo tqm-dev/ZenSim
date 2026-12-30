@@ -17,20 +17,16 @@
 """The machine's lamps, as the browser shows them: lit while the GPIO output each is wired to is active.
 
 A lamp knows nothing of GPIO, and a GPIO output (devices.GpioOutput) nothing of lamps. What joins them is
-the machine's wiring (io_model.yaml `lamps.<name>.gpio_output`). The browser gets the names only.
+the machine's wiring (io_model.yaml `lamps.<name>.gpio_output`). The browser knows the names only.
 """
 
 
 class LampPanel:
     def __init__(self, specs, gpio_output):
-        """`specs`: {name: {"label", "gpio_output"}} (io_config.IoConfig.lamps); `gpio_output(device_id)`:
+        """`specs`: {name: {"gpio_output"}} (io_config.IoConfig.lamps); `gpio_output(device_id)`:
         whether a GPIO output is active (devices.DeviceHub.gpio_output)."""
         self.specs = specs
         self.gpio_output = gpio_output
-
-    def scene(self):
-        """What a page needs to show the lamps."""
-        return [{"name": name, "label": s["label"]} for name, s in self.specs.items()]
 
     def states(self):
         """{name: lit}"""

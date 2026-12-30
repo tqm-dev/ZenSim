@@ -74,8 +74,8 @@ switch only knows which GPIO input it is wired to:
     switches:
       start:                     # the switch's name (the API's, [A-Za-z0-9_-])
         gpio_input: button_start # which of gpio_inputs it turns on and off
-        label: Start             # optional: the viewer's name for it (default: the name)
-        key: KeyS                # optional: the keyboard key that holds it, a KeyboardEvent.code
+
+How it looks, and its key, are in the project's panel (panel.js next to this file, docs/panel.md).
 
 Lamps (device_emulation/lamps.py): shown in the browser, by name; lit while the GPIO output is active. A lamp
 only knows which GPIO output it is wired to:
@@ -83,7 +83,8 @@ only knows which GPIO output it is wired to:
     lamps:
       ready:                     # the lamp's name ([A-Za-z0-9_-])
         gpio_output: lamp_ready  # which of gpio_outputs lights it
-        label: Ready             # optional: the viewer's name for it (default: the name)
+
+How it looks is in the project's panel too.
 
 Trace (the `trace` section, optional): the defaults of a recording of the items' motion
 (item_trace.py, POST /api/trace). It changes nothing in the simulation:
@@ -124,8 +125,9 @@ SENSOR_PARAMS = {"hall": set(), "gpio_input": set(), **MOTION_SENSORS,     # pre
 ITEM_SENSOR_KEYS = {"part", "type", "gpio_input"}     # a sensor of the items, and its params
 ITEM_SENSORS = {"contact": "min_force", "proximity": "range"}     # what each type needs
 ITEM_SENSOR_OPTIONS = {"detects", "hold_ms"}                      # and what both may have
-SWITCH_KEYS = {"gpio_input", "label", "key"}
-LAMP_KEYS = {"gpio_output", "label"}
+SWITCH_KEYS = {"gpio_input"}
+LAMP_KEYS = {"gpio_output"}
+IN_PANEL = {"label", "key"}     # of a switch or a lamp: now in the project's panel
 # The models of each type; the first is that of one that does not say
 SENSOR_MODELS = {"hall": ("dummy",), "gpio_input": ("dummy",), "encoder": ("ideal",), **{k: ("ideal",) for k in MOTION_SENSORS}}
 OUTPUT_KEYS = {"part", "type", "model", "id"}
@@ -269,7 +271,7 @@ class IoConfig:
                               f"divided by a whole number, not {a['rate_hz']:g}")
 
     def _switches(self, listed):
-        """{name: {"gpio_input", "label", "key"}} of the `switches` section, checked: each on a GPIO input
+        """{name: {"gpio_input"}} of the `switches` section, checked: each on a GPIO input
         of its own."""
         if not isinstance(listed, dict):
             raise ConfigError(f"{self.path}: switches must map the switches' names to their settings")
@@ -281,21 +283,19 @@ class IoConfig:
             _renamed(where, a)
             if not isinstance(a, dict) or "gpio_input" not in a:
                 raise ConfigError(f"{where}: give the gpio_input it is wired to")
+            _in_panel(where, a)
             if unknown := set(a) - SWITCH_KEYS:
                 raise ConfigError(f"{where}: unknown setting {', '.join(sorted(map(str, unknown)))} "
                                   f"(allowed: {', '.join(sorted(SWITCH_KEYS))})")
-            for key in ("label", "key"):
-                if key in a and (not isinstance(a[key], str) or not a[key]):
-                    raise ConfigError(f"{where}: {key} must be a text, not {a[key]!r}")
             gpio = self._wired(where, a, "gpio_input", self.gpio_inputs)
             for other, o in out.items():
-                if o["gpio_input"] == gpio or (o["key"] and o["key"] == a.get("key")):
-                    raise ConfigError(f"{where}: has the same {'gpio_input' if o['gpio_input'] == gpio else 'key'} as {other}")
-            out[name] = {"gpio_input": gpio, "label": a.get("label", name), "key": a.get("key")}
+                if o["gpio_input"] == gpio:
+                    raise ConfigError(f"{where}: has the same gpio_input as {other}")
+            out[name] = {"gpio_input": gpio}
         return out
 
     def _lamps(self, listed):
-        """{name: {"gpio_output", "label"}} of the `lamps` section, checked."""
+        """{name: {"gpio_output"}} of the `lamps` section, checked."""
         if not isinstance(listed, dict):
             raise ConfigError(f"{self.path}: lamps must map the lamps' names to their settings")
         out = {}
@@ -305,13 +305,11 @@ class IoConfig:
                 raise ConfigError(f"{where}: a lamp's name must be of A-Z, a-z, 0-9, _ and -")
             if not isinstance(a, dict) or "gpio_output" not in a:
                 raise ConfigError(f"{where}: give the gpio_output it is wired to")
+            _in_panel(where, a)
             if unknown := set(a) - LAMP_KEYS:
                 raise ConfigError(f"{where}: unknown setting {', '.join(sorted(map(str, unknown)))} "
                                   f"(allowed: {', '.join(sorted(LAMP_KEYS))})")
-            label = a.get("label", name)
-            if not isinstance(label, str) or not label:
-                raise ConfigError(f"{where}: label must be a text, not {label!r}")
-            out[name] = {"gpio_output": self._wired(where, a, "gpio_output", self.gpio_outputs), "label": label}
+            out[name] = {"gpio_output": self._wired(where, a, "gpio_output", self.gpio_outputs)}
         return out
 
     def _wired(self, where, a, key, ids):
@@ -402,6 +400,11 @@ class IoConfig:
 def _renamed(where, a):
     if isinstance(a, dict) and "gpio" in a:
         raise ConfigError(f"{where}: gpio is now gpio_input")
+
+
+def _in_panel(where, a):
+    if moved := sorted(IN_PANEL & set(a)):
+        raise ConfigError(f"{where}: {' and '.join(moved)} now go in the project's panel, panel.js (docs/panel.md)")
 
 
 def _device_id(where, did):

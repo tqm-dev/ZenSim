@@ -64,7 +64,8 @@ Only what surrounds the source differs from upstream:
 | `machine/rover.solidcraft` | The SolidCraft design (body, wheels, steering knuckles, drive gear, IMU board, floor and course line) |
 | `machine/urdf/rover/` | The URDF and STL files exported from it |
 | `machine/phy_model.yaml` | The servo's and motor's specifications, friction. The body is `type: dynamic`, the wheels and steering knuckles are `type: jointed`, and the rear wheels are on a differential gear |
-| `machine/io_model.yaml` | The sensors and their rates, the buttons |
+| `machine/io_model.yaml` | The sensors and their rates, the buttons' GPIO inputs |
+| `machine/panel.js` | The panel in the browser: the buttons' labels and keys |
 | `app/prj.conf` | Cerebri's settings (wheel radius, wheelbase, gains) |
 | `app/src/driver.c` | Driving: turns the buttons into the receiver's channel values and passes the course of the automatic driving to Cerebri (upstream, a computer connected over Ethernet does that) |
 | `app/src/encoder_radians.c` | Converts the encoder's unit: Zephyr's sensor API uses degrees, Cerebri uses radians like the B3RB's driver |

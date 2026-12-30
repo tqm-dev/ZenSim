@@ -29,8 +29,8 @@ gpio_outputs:
   lamp_score: 7
 
 switches:
-  left: {label: Left flipper, key: ArrowLeft, gpio_input: button_left}
-  right: {label: Right flipper, key: ArrowRight, gpio_input: button_right}
+  left: {gpio_input: button_left}
+  right: {gpio_input: button_right}
 
 # The bumpers' contact sensors
 sensors:
@@ -60,7 +60,7 @@ sensors:
       hold_ms: 20
 
 lamps:
-  score: {label: Score, gpio_output: lamp_score}
+  score: {gpio_output: lamp_score}
 
 display:
   labels: {ball: Ball}

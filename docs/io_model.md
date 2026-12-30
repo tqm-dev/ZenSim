@@ -47,10 +47,10 @@ sensors:
       rate_hz: 500
 
 switches:
-  start: {label: Start, key: KeyS, gpio_input: button_start}
+  start: {gpio_input: button_start}
 
 lamps:
-  ready: {label: Ready, gpio_output: lamp_ready}
+  ready: {gpio_output: lamp_ready}
 ```
 
 ## gpio_inputs
@@ -115,13 +115,13 @@ outputs:
 
 ## switches
 
-Push buttons shown in the browser, on only while pressed. The keys are the names of the switches (letters, digits, `_`, `-`).
+Push buttons operated in the browser, on only while pressed. The keys are the names of the switches (letters, digits, `_`, `-`).
 
 | Key | Default | Description |
 |---|---|---|
 | `gpio_input` | Required | The connected input, one of [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or sensor |
-| `label` | The name | The name shown in the viewer |
-| `key` | None | The keyboard key that presses it ([KeyboardEvent.code](https://developer.mozilla.org/docs/Web/API/KeyboardEvent/code), e.g. `ArrowLeft`) |
+
+Their labels and keys are in the project's panel: see [Writing panel.js](panel.md).
 
 ## lamps
 
@@ -130,7 +130,8 @@ Lamps shown in the browser, lit while the GPIO output is active. The keys are th
 | Key | Default | Description |
 |---|---|---|
 | `gpio_output` | Required | The connected output, one of [`gpio_outputs`](#gpio_outputs) |
-| `label` | The name | The name shown in the viewer |
+
+Their labels are in the project's panel: see [Writing panel.js](panel.md).
 
 The viewer gets the state about 10 times a second, so keep a flash at 200 ms or longer.
 

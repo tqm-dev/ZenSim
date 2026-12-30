@@ -27,9 +27,10 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #1d21
 button { background: #2d343a; color: #e4e6e8; border: 1px solid #47515a; border-radius: 4px; padding: 3px 9px; font: inherit; cursor: pointer; }
 button:hover { background: #38424a; }
 button[aria-pressed=true] { background: #2f5d4c; border-color: #4b8f75; }
-.switches { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 12px; }
-.switches button { min-width: 110px; padding: 14px 12px; touch-action: none; user-select: none; -webkit-user-select: none; }
-.lamps { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); display: flex; gap: 12px; }
+.project { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.buttons { display: flex; gap: 12px; }
+.buttons button { min-width: 110px; padding: 14px 12px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.lamps { display: flex; gap: 12px; }
 .lamp { display: flex; gap: 8px; align-items: center; padding: 6px 12px; background: rgba(18, 21, 24, .85); border-radius: 4px; }
 .bulb { width: 16px; height: 16px; border-radius: 50%; background: #4a4025; border: 1px solid #6b5d35; }
 .lamp.on .bulb { background: #ffc83d; border-color: #ffe39a; box-shadow: 0 0 10px 3px rgba(255, 200, 61, .7); }
@@ -80,10 +81,10 @@ button:disabled, button[aria-disabled=true] { opacity: .45; cursor: default; }
 .replay output { text-align: right; font-variant-numeric: tabular-nums; }
 /* While a headset shows the page's panels at a hand (handPanels.js): what only makes sense on the page is
    left out, and the panels have a size that suits the hand, whatever the window's is */
-.in-headset .page-only, .in-headset .panel-close { display: none; }
+.in-headset .page-only, .in-headset .panel-close, html:not(.in-headset) .headset-only { display: none; }
 .in-headset .panel { width: 330px; height: 480px; max-height: none; scrollbar-width: none; border: 1px solid #333a40; }
 .in-headset .turns { scrollbar-width: none; }
 .in-headset .xr { width: max-content; }
-.in-headset .switches { width: max-content; max-width: 460px; flex-wrap: wrap; }
-.in-headset .lamps { width: max-content; }
+.in-headset .project { width: max-content; max-width: 460px; }
+.in-headset .buttons { flex-wrap: wrap; justify-content: center; }
 .in-headset .status { max-width: 330px; }
