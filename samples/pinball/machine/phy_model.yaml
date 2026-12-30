@@ -15,7 +15,7 @@
 # <https://www.gnu.org/licenses/>.
 
 # A simple pinball machine. Do not repeat here what is in the URDF (shapes, masses, joint ranges).
-# The keys are described in docs/phy_model.md. Sensors, buttons and the display are in io_model.yaml.
+# The keys are described in docs/phy_model.md. Units are SI unless a key's name has another. Sensors, buttons and the display are in io_model.yaml.
 
 model:
   urdf: urdf/pinball/pinball.urdf
@@ -34,13 +34,11 @@ world:
 devices:
   servo:                      # like an SG90
     type: servo
-    model: ideal
     params:
       min_pulse_us: 500
       max_pulse_us: 2500
-      max_angle: 180
+      max_angle_deg: 180
       speed_dps: 600
-      signal_off: hold
 
 # The devices' ids are the numbers in device-ids of app/boards/mps2_an521_cpu0.overlay.
 # Joint value 0 is the lowered position, and positive hits upward. The left and right servos are mirrored, so
@@ -48,16 +46,39 @@ devices:
 parts:
   defaults:
     friction: 0.2             # provisional: an estimate for smooth PLA on PLA (not measured)
+  board:
+    type: fixed
+  walls:
+    type: fixed
+  stand:
+    type: fixed
+  bumpers:
+    type: fixed
   flipper_left:
-    actuator: {device: servo, id: 0, positive: increase, params: {angle_at_zero: 60}}
+    type: kinematic
+    actuator:
+      device: servo
+      id: 0
+      positive: increase
+      params:
+        angle_at_zero_deg: 60
   flipper_right:
-    actuator: {device: servo, id: 1, positive: decrease, params: {angle_at_zero: 120}}
+    type: kinematic
+    actuator:
+      device: servo
+      id: 1
+      positive: decrease
+      params:
+        angle_at_zero_deg: 120
   # The rings around the bumpers. hull fills their holes, but the bumpers are inside, so hits are the same
   bumper_top_sensor:
+    type: fixed
     collision: hull
   bumper_left_sensor:
+    type: fixed
     collision: hull
   bumper_right_sensor:
+    type: fixed
     collision: hull
 
 items:

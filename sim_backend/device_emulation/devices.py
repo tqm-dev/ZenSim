@@ -195,13 +195,13 @@ class Servo:
     # angle (degrees) <-> joint value
     def _joint(self, angle):
         s = self.spec
-        (lower, upper), a0, a1 = s["limits"], s["angle_at_lower"], s["angle_at_upper"]
+        (lower, upper), a0, a1 = s["limits"], s["angle_at_lower_deg"], s["angle_at_upper_deg"]
         q = lower + (angle - a0) / (a1 - a0) * (upper - lower)
         return min(max(q, lower), upper)
 
     def _angle(self, q):
         s = self.spec
-        (lower, upper), a0, a1 = s["limits"], s["angle_at_lower"], s["angle_at_upper"]
+        (lower, upper), a0, a1 = s["limits"], s["angle_at_lower_deg"], s["angle_at_upper_deg"]
         return a0 + (q - lower) / (upper - lower) * (a1 - a0)
 
     def target(self):
@@ -211,7 +211,7 @@ class Servo:
             return None
         lo, hi = s["min_pulse_us"] * 1000, s["max_pulse_us"] * 1000
         pulse = min(max(self.pulse_ns, lo), hi)
-        return (pulse - lo) / (hi - lo) * s["max_angle"]
+        return (pulse - lo) / (hi - lo) * s["max_angle_deg"]
 
     def _advance(self, now):
         """Turn toward the target at the servo's speed, up to `now`."""
@@ -233,7 +233,7 @@ class Servo:
     def speed(self):
         """The joint's speed when the servo turns (units of the joint per second)."""
         s = self.spec
-        (lower, upper), a0, a1 = s["limits"], s["angle_at_lower"], s["angle_at_upper"]
+        (lower, upper), a0, a1 = s["limits"], s["angle_at_lower_deg"], s["angle_at_upper_deg"]
         return s["speed_dps"] * abs((upper - lower) / (a1 - a0))
 
     def joint_value(self, now, current):

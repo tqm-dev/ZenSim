@@ -18,27 +18,37 @@
 # The keys are described in docs/io_model.md. The device ids are the numbers in device-ids of
 # app/boards/mps2_an521_cpu0.overlay, one numbering with phy_model.yaml.
 
-gpio_inputs: [10, 11, 12, 13, 14, 15]
+# By the names of their nodes in the overlay
+gpio_inputs:
+  button_forward: 10
+  button_back: 11
+  button_left: 12
+  button_right: 13
+  button_course: 14
+  button_stop: 15
 
 sensors:
   imu:
     part: rover
-    type: imu
-    model: ideal
-    params: {link: imu, rate_hz: 500}
     id: 2
+    type: imu
+    params:
+      link: imu
+      rate_hz: 500
   encoder:
     part: drive_gear
-    type: encoder
-    model: ideal
-    # As with the B3RB's encoder, the count decreases when driving forward
-    params: {rate_hz: 100, counts_per_rev: 4096, positive: decrease}
     id: 3
+    type: encoder
+    # As with the B3RB's encoder, the count decreases when driving forward
+    params:
+      rate_hz: 100
+      counts_per_rev: 4096
+      positive: decrease
 
 switches:
-  forward: {label: Forward, key: KeyW, gpio_input: 10}
-  back: {label: Back, key: KeyS, gpio_input: 11}
-  left: {label: Left, key: KeyA, gpio_input: 12}
-  right: {label: Right, key: KeyD, gpio_input: 13}
-  course: {label: Follow course, key: KeyC, gpio_input: 14}
-  stop: {label: Stop, key: Space, gpio_input: 15}
+  forward: {label: Forward, key: KeyW, gpio_input: button_forward}
+  back: {label: Back, key: KeyS, gpio_input: button_back}
+  left: {label: Left, key: KeyA, gpio_input: button_left}
+  right: {label: Right, key: KeyD, gpio_input: button_right}
+  course: {label: Follow course, key: KeyC, gpio_input: button_course}
+  stop: {label: Stop, key: Space, gpio_input: button_stop}

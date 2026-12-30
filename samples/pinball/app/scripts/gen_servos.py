@@ -43,8 +43,8 @@ def main():
             continue
         lines.append(f"/* {did}: {a['part']}, joint {a['joint']} */")
         for name, v in (("MIN_PULSE_NS", a["min_pulse_us"] * 1000), ("MAX_PULSE_NS", a["max_pulse_us"] * 1000),
-                        ("MAX_ANGLE", a["max_angle"]), ("SPEED_DPS", a["speed_dps"]),
-                        ("LOWER", a["angle_at_lower"] * 10), ("UPPER", a["angle_at_upper"] * 10)):
+                        ("MAX_ANGLE", a["max_angle_deg"]), ("SPEED_DPS", a["speed_dps"]),
+                        ("LOWER", a["angle_at_lower_deg"] * 10), ("UPPER", a["angle_at_upper_deg"] * 10)):
             lines.append(f"#define SERVO_{did}_{name} {round(v)}")
     out.mkdir(parents=True, exist_ok=True)
     (out / "servos.h").write_text("\n".join(lines) + "\n")

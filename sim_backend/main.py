@@ -291,7 +291,7 @@ print("devices: " + (", ".join(f"{d} {a['type']} -> {a['part']}" for d, a in CON
 print("sensors: " + (", ".join([f"{n} ({s['type']}) {s['part']} -> gpio {s['gpio_input']}" for n, s in IO.item_sensors.items()]
                                + [f"{s['name']} ({s['type']}, {s['model']}) {s['part']} = {d}" for d, s in IO.sensors.items() if s["part"]])
                      or "none"), flush=True)
-print("gpio inputs: " + (", ".join(map(str, IO.gpio_inputs)) or "none"), flush=True)
+print("gpio inputs: " + (", ".join(f"{n} = {d}" for n, d in IO.gpio_inputs.items()) or "none"), flush=True)
 print("switches: " + (", ".join(f"{n} -> gpio {s['gpio_input']}" for n, s in IO.switches.items()) or "none"), flush=True)
 print("lamps: " + (", ".join(f"{n} <- gpio {s['gpio_output']}" for n, s in IO.lamps.items()) or "none"), flush=True)
 print("outputs: " + (", ".join(f"{d} {o['type']} ({o['model']})" + (f" on {o['part']}" if o["part"] else "") for d, o in IO.outputs.items())

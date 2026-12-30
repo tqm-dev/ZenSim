@@ -18,18 +18,25 @@
 # The keys are described in docs/io_model.md. The device ids are the numbers in device-ids of
 # app/boards/mps2_an521_cpu0.overlay, one numbering with phy_model.yaml.
 
-gpio_inputs: [2, 3, 4, 5, 6]
-gpio_outputs: [7]
+# By the names of their nodes in the overlay
+gpio_inputs:
+  button_left: 2
+  button_right: 3
+  bumper_sensor_top: 4
+  bumper_sensor_left: 5
+  bumper_sensor_right: 6
+gpio_outputs:
+  lamp_score: 7
 
 switches:
-  left: {label: Left flipper, key: ArrowLeft, gpio_input: 2}
-  right: {label: Right flipper, key: ArrowRight, gpio_input: 3}
+  left: {label: Left flipper, key: ArrowLeft, gpio_input: button_left}
+  right: {label: Right flipper, key: ArrowRight, gpio_input: button_right}
 
 # The bumpers' contact sensors
 sensors:
   bumper_top:
     part: bumper_top_sensor
-    gpio_input: 4
+    gpio_input: bumper_sensor_top
     type: contact
     params:
       detects: [ball]
@@ -37,7 +44,7 @@ sensors:
       hold_ms: 20             # the application does not miss short hits, and chatter counts as one
   bumper_left:
     part: bumper_left_sensor
-    gpio_input: 5
+    gpio_input: bumper_sensor_left
     type: contact
     params:
       detects: [ball]
@@ -45,7 +52,7 @@ sensors:
       hold_ms: 20
   bumper_right:
     part: bumper_right_sensor
-    gpio_input: 6
+    gpio_input: bumper_sensor_right
     type: contact
     params:
       detects: [ball]
@@ -53,7 +60,7 @@ sensors:
       hold_ms: 20
 
 lamps:
-  score: {label: Score, gpio_output: 7}
+  score: {label: Score, gpio_output: lamp_score}
 
 display:
   labels: {ball: Ball}

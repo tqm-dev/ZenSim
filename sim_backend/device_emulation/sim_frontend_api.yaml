@@ -346,10 +346,10 @@ components:
     PwmMessage:
       description: |
         PWM of a servo's signal line (sent only when the value changes). The BE turns the pulse width into an angle (`min_pulse_us` to
-        `max_pulse_us` of `phy_model.yaml` are 0° to `max_angle`; outside, the angle of the nearer end) and moves toward it at
+        `max_pulse_us` of `phy_model.yaml` are 0° to `max_angle_deg`; outside, the angle of the nearer end) and moves toward it at
         the speed `speed_dps`. From the angle to the joint's value: for the joint on the servo's axis (a pinion), the same angle
-        (`angle_at_zero`, `positive`); otherwise proportionally between the angles at the joint's lower and upper limits
-        (`angle_at_lower`, `angle_at_upper`). A servo has an absolute position, so until the first signal of the session
+        (`angle_at_zero_deg`, `positive`); otherwise proportionally between the angles at the joint's lower and upper limits
+        (`angle_at_lower_deg`, `angle_at_upper_deg`). A servo has an absolute position, so until the first signal of the session
         the part is held where it is. `pulse_ns` 0 is no signal, and the part is held there (`signal_off: hold`).
         `pulse_ns` longer than `period_ns` is an `error`.
         For an ESC, the pulse width is the speed (stop at `min_pulse_us`, `max_rpm` at `max_pulse_us`). 0 stops it.

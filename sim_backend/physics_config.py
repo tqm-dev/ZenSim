@@ -24,6 +24,9 @@ ground link. The file gives settings by part name pattern (fnmatch: * and ?); ev
 pattern that matches a part applies, in the file's order, a later one over an earlier
 one, on top of `parts.defaults`. `defaults` is no pattern.
 
+Units are SI (m, kg, s, N, N m, rad) unless a key's name has another (_deg, _mm, _us, _ms, _dps, rpm); those of
+world.mujoco are MuJoCo's.
+
     world:
       gravity: [0, 0, -9.81]     # m/s2
       device_motion: realtime    # the devices' time, and how their parts move when the physics is
@@ -49,13 +52,13 @@ one, on top of `parts.defaults`. `defaults` is no pattern.
         collision: mesh          # see COLLISIONS
         friction: 0.5
       turntable:
-        actuator: {...}          # a kinematic part (the URDF says so): placed by its joint's value
+        type: kinematic          # placed by its joint's value
+        actuator: {...}
 
 A part's type says which settings it takes (PART_TYPES, over the settings every part takes,
 PART_COMMON_KEYS); those of one type only go in its `params` (PART_PARAMS), as those of a device or of an
-actuator do (`unfold`). The URDF gives the type: what the URDF says is not written again here (fixed,
-kinematic and mimic are not written; only belt, dynamic and jointed, which the URDF does not say,
-are, as `type: belt`, with the settings listed here in `params`):
+actuator do (`unfold`). Every part's type is written, in one of the patterns it matches (or the same in several),
+and must be one that the part's joint in the URDF allows (TYPES_BY_JOINT):
   fixed        a ground part (no moving joint)
   belt         a ground part whose surface a joint runs (MuJoCo's geom surfacevel). The part keeps
                its place and shape; its contacts carry
@@ -130,36 +133,37 @@ Settings of type kinematic:
                  device: the name of a device under `devices`
                  positive (increase / decrease): what a step in the positive direction does to the
                      joint; motor, esc: which way the motor turns the joint (motor: forward); servo: see
-                     angle_at_zero
+                     angle_at_zero_deg
                  params: what the device's type needs:
                  stepper: gear (revolute / continuous joint: motor turns per joint turn) or
                  lead_mm (prismatic: mm per motor turn)
                  servo (its joint needs limits): where the joint is at which angle, one of:
-                   angle_at_zero, with positive outside params (a revolute joint that turns with
+                   angle_at_zero_deg, with positive outside params (a revolute joint that turns with
                    the servo's shaft, such as a pinion on it: the servo's angle in degrees at the
                    joint's 0, and whether it increases or decreases as the joint turns positive;
                    exact)
-                   angle_at_lower, angle_at_upper (degrees: the servo's angle at the joint's
+                   angle_at_lower_deg, angle_at_upper_deg (degrees: the servo's angle at the joint's
                    lower and upper limit; linear between)
                  motor (a jointed part whose joint is continuous), esc (its joint is continuous): none
                A part takes its actuator from one pattern only (two are an error, so that a
                device never changes hands unseen).
 
 The devices (the top-level `devices`): what each motor is, whatever part it moves, by a name
-the parts' actuators refer to; a type, model: ideal, and in params the settings of that type
-(DEVICE_PARAMS):
-  stepper      steps_per_rev, disabled: hold
+the parts' actuators refer to; a type, optionally its model (default, and only: ideal), and in
+params the settings of that type (DEVICE_PARAMS; those of DEVICE_DEFAULTS may be left out):
+  stepper      steps_per_rev, disabled (default, and only: hold)
   servo        a hobby servo on a PWM signal: min_pulse_us, max_pulse_us (the pulse widths of the
-               angles 0 and max_angle), max_angle (degrees), speed_dps (degrees per second),
-               signal_off: hold (`off` alone is a boolean in YAML)
+               angles 0 and max_angle_deg), max_angle_deg (degrees), speed_dps (degrees per second),
+               signal_off (default, and only: hold; `off` alone is a boolean in YAML)
   esc          a brushless motor with its speed controller, on a PWM signal: min_pulse_us,
                max_pulse_us (the pulse widths of 0 and max_rpm; linear between), max_rpm,
                time_constant_ms (the speed follows the signal as a first-order lag, whatever the
-               load). signal_off: stop
+               load). signal_off (default, and only: stop)
   motor        a DC motor (with its gear) and its driver, on a PWM signal: min_pulse_us, max_pulse_us
                (the pulse widths of full speed backward and forward; standstill halfway, linear
                between), max_rpm (without a load), stall_torque (N m at standstill, at full signal:
-               the torque falls linearly to 0 at the speed of the signal). signal_off: stop
+               the torque falls linearly to 0 at the speed of the signal). signal_off (default, and
+               only: stop)
 
 The model (the `model` section, required): the machine's URDF, as SolidCraft exports it, and
 the placements of a repeated unit to expand (expand_units.py):
@@ -255,27 +259,38 @@ PART_TYPES = {
 }
 # What only one type takes: in the `params` of a part of that type
 PART_PARAMS = {"belt": {"joint", "radius"}, "dynamic": {"linear_damping", "angular_damping"}, "jointed": {"differential"}}
-WRITTEN_TYPES = ("belt", "dynamic", "jointed")     # the types the URDF does not give (the others are not written)
+# The types a part may have, by the joint that holds it in the URDF
+TYPES_BY_JOINT = {
+    "none": ("fixed", "belt", "dynamic"),    # no moving joint (dynamic: free_parts makes its joint a floating one)
+    "moving": ("kinematic", "jointed"),
+    "mimic": ("mimic", "jointed"),           # a moving one with a <mimic>
+    "floating": ("dynamic",),
+}
 # A device of the top-level `devices` (what the device is, whatever it moves), and its `params` by its type
 DEVICE_KEYS = {"type", "model"}
 DEVICE_PARAMS = {
     "stepper": {"steps_per_rev", "disabled"},
-    "servo": {"min_pulse_us", "max_pulse_us", "max_angle", "speed_dps", "signal_off"},
+    "servo": {"min_pulse_us", "max_pulse_us", "max_angle_deg", "speed_dps", "signal_off"},
     "esc": {"min_pulse_us", "max_pulse_us", "max_rpm", "time_constant_ms", "signal_off"},
     "motor": {"min_pulse_us", "max_pulse_us", "max_rpm", "stall_torque", "signal_off"},
 }
+# What a device's settings are when left out: so far, the only thing each can be
+DEVICE_DEFAULTS = {"stepper": {"model": "ideal", "disabled": "hold"}, "servo": {"model": "ideal", "signal_off": "hold"},
+                   "esc": {"model": "ideal", "signal_off": "stop"}, "motor": {"model": "ideal", "signal_off": "stop"}}
 # A part's actuator: which device (by name) and how it is fitted to the part's joint, and its `params` by the
 # device's type
 MOUNT_KEYS = {"id", "device", "positive"}
 MOUNT_PARAMS = {
     "stepper": {"gear", "lead_mm"},
-    "servo": {"angle_at_zero", "angle_at_lower", "angle_at_upper"},
+    "servo": {"angle_at_zero_deg", "angle_at_lower_deg", "angle_at_upper_deg"},
     "esc": set(),
     "motor": set(),
 }
 # All of these together, unfolded, as an actuator is checked (`device`: its type)
 ACTUATOR_KEYS = {k: DEVICE_KEYS - {"type"} | DEVICE_PARAMS[k] | MOUNT_KEYS | MOUNT_PARAMS[k] for k in DEVICE_PARAMS}
 ACTUATOR_TYPES = tuple(ACTUATOR_KEYS)
+# Settings that had another name
+RENAMED = {k: f"{k}_deg" for k in ("max_angle", "angle_at_zero", "angle_at_lower", "angle_at_upper")}
 PROPELLER = ("thrust", "torque", "rpm", "rotation")  # a part's propeller: what it needs
 PART_DEFAULT_KEYS = {"collision", "simplify", "friction", "concavity"}  # parts.defaults
 SECTIONS = ("model", "world", "devices", "parts", "items", "magnets")
@@ -352,6 +367,8 @@ def unfold(where, a, common, own, what, hint=""):
     params = a.get("params", {})
     if not isinstance(params, dict):
         raise ConfigError(f"{where}: params must be a mapping of settings, not {params!r}")
+    if old := sorted(set(RENAMED) & {*top, *params}):
+        raise ConfigError(f"{where}: " + ", ".join(f"{k} is now {RENAMED[k]}" for k in old))
     if inside := set(top) & own:
         raise ConfigError(f"{where}: {names(inside)}: goes in params (the settings of {what} only)")
     if unknown := set(top) - common:
@@ -411,26 +428,42 @@ def _check(where, settings, allowed):
 
 
 def _part_rule(where, settings):
-    """One entry of `parts`, checked: a type only where the URDF cannot give it (WRITTEN_TYPES),
-    and only the settings of the types it may be for (the parts it matches are checked later)."""
+    """One entry of `parts`, checked: only the settings of its type, or, without one, of the types it may be for
+    (the parts it matches, and their types against the URDF, are checked later)."""
     if not isinstance(settings, dict):
         raise ConfigError(f"{where}: expected a mapping of settings, not {settings!r}")
     t = settings.get("type")
     if t is None:
         if "params" in settings:
-            raise ConfigError(f"{where}: params is for a part whose type is written ({' | '.join(WRITTEN_TYPES)})")
+            raise ConfigError(f"{where}: params goes with the type it is for ({' | '.join(PART_PARAMS)})")
         return _check(where, settings, PART_COMMON_KEYS - {"type"} | PART_TYPES["kinematic"])
-    if t not in WRITTEN_TYPES:
-        raise ConfigError(f"{where}: type {t!r}: only {' | '.join(WRITTEN_TYPES)} is written; fixed, kinematic "
-                          "and mimic come from the URDF (a moving joint, a <mimic>)")
+    if not isinstance(t, str) or t not in PART_TYPES:
+        raise ConfigError(f"{where}: type must be one of {', '.join(PART_TYPES)}, not {t!r}")
     where = f"{where} (type {t})"
     if not {"sensors", "outputs"} & set(settings):    # (_check says where these go)
-        settings = unfold(where, settings, PART_COMMON_KEYS | PART_TYPES[t], PART_PARAMS[t], f"a {t} part")
-    out = _check(where, settings, PART_COMMON_KEYS | PART_TYPES[t] | PART_PARAMS[t])
+        settings = unfold(where, settings, PART_COMMON_KEYS | PART_TYPES[t], PART_PARAMS.get(t, set()), f"a {t} part")
+    out = _check(where, settings, PART_COMMON_KEYS | PART_TYPES[t] | PART_PARAMS.get(t, set()))
     missing = sorted(k for k in ("joint", "radius") if t == "belt" and k not in out)
     if missing:
         raise ConfigError(f"{where}: params: give {', '.join(missing)}")
     return out
+
+
+def _type_mismatch(written, joint):
+    """What is wrong with a part's type `written` (None: it has none) for the moving or floating `joint` that holds
+    it in the URDF (None: none does), or None."""
+    if joint is None:
+        kind, urdf = "none", "no joint moves it"
+    elif joint.free:
+        kind, urdf = "floating", f"its joint {joint.name} is floating"
+    elif joint.mimic:
+        kind, urdf = "mimic", f"its joint {joint.name} follows {joint.mimic[0]} (<mimic>)"
+    else:
+        kind, urdf = "moving", f"its joint {joint.name} ({joint.type}) moves it, with no <mimic>"
+    if written in TYPES_BY_JOINT[kind]:
+        return None
+    return (f"{'has no type' if written is None else f'type {written} does not match'}; in the URDF {urdf}, "
+            f"so its type must be {' | '.join(TYPES_BY_JOINT[kind])}")
 
 
 def read_yaml(path, sections=SECTIONS, gone=None):
@@ -477,7 +510,10 @@ def free_parts(path, data, robot):
         where = f"{path}: part {link} (type dynamic)"
         if link not in joints:
             raise ConfigError(f"{where}: is the root of the URDF")
-        if (by := held_by(link)) is not None:
+        if (by := held_by(link)) == link:
+            raise ConfigError(f"{where}: does not match the URDF, where its joint {joints[link].get('name')} "
+                              f"({joints[link].get('type')}) moves it")
+        if by is not None:
             raise ConfigError(f"{where}: it is held by {by}, which moves already")
         joints[link].set("type", "floating")
 
@@ -529,22 +565,18 @@ class PhysicsConfig:
         objects = {o["id"]: o for o in scene["objects"]}
         self.warnings = [f"parts.{p}: matches no part" for p in rules
                          if not any(fnmatch.fnmatchcase(oid, p) for oid in objects)]
-        self.parts = {}
+        self.parts, wrong = {}, []
         for oid, obj in objects.items():
             s = dict(defaults)
-            belts, frees, jointed = [], [], []
+            types = {}      # {type: the first pattern that gives it}
             for pattern, settings in rules.items():
                 if fnmatch.fnmatchcase(oid, pattern):
                     propeller = {**s.get("propeller", {}), **settings.get("propeller", {})}
                     s.update(settings)
                     if propeller:
                         s["propeller"] = propeller
-                    if settings.get("type") == "belt":
-                        belts.append(pattern)
-                    elif settings.get("type") == "dynamic":
-                        frees.append(pattern)
-                    elif settings.get("type") == "jointed":
-                        jointed.append(pattern)
+                    if "type" in settings:
+                        types.setdefault(settings["type"], pattern)
             joint = model.by_child.get(oid) if obj["dynamic"] else None
             where = f"{self.path}: part {oid}"
             if s["simplify"] is not None and s["collision"] == "none":
@@ -552,35 +584,34 @@ class PhysicsConfig:
             if s["extend"] is not None and (s["collision"] == "none" or any(
                     "mesh" not in c["geometry"] for c in obj["collisions"])):
                 raise ConfigError(f"{where}: extend is for a part whose collision shapes are meshes (and not none)")
-            # The type comes from the URDF (a moving joint, a <mimic>); the WRITTEN_TYPES are written
-            if jointed and (joint is None or joint.free):
-                raise ConfigError(f"{where}: type jointed ({', '.join(jointed)}) is for a part that a joint holds")
-            if joint is not None and joint.free:
-                if belts:
-                    raise ConfigError(f"{where}: type belt ({', '.join(belts)}) is for a ground part")
-                s = {"linear_damping": 0.0, "angular_damping": 0.0, **s, "type": "dynamic", "body": "dynamic"}
-            elif frees:
-                raise ConfigError(f"{where}: type dynamic ({', '.join(frees)}) is for a part no joint moves")
+            if len(types) > 1:
+                raise ConfigError(f"{where}: is given more than one type: "
+                                  + ", ".join(f"{t} (parts.{p})" for t, p in types.items()))
+            if problem := _type_mismatch(s.get("type"), joint):
+                wrong.append(f"{oid}: {problem}")
+                continue
+            if s["type"] == "dynamic":
+                if joint is None:       # free_parts made its joint a floating one, unless it did not find it
+                    raise ConfigError(f"{where}: type dynamic: the URDF has no link of this name")
+                s = {"linear_damping": 0.0, "angular_damping": 0.0, **s, "body": "dynamic"}
             elif joint is None:  # a ground part
-                s["type"] = "belt" if belts else "fixed"
                 s["body"] = "fixed"
             else:
-                if belts:
-                    raise ConfigError(f"{where}: type belt ({', '.join(belts)}) is for a ground part; "
-                                      f"this one moves with its joint {joint.name}")
+                jointed = s["type"] == "jointed"
                 s["joint"] = joint.name
                 if joint.mimic:
                     leader = joint.mimic[0]
                     if leader not in model.by_name:
                         raise ConfigError(f"{where}: its joint {joint.name} follows {leader} (URDF mimic), "
                                           "which is no moving joint of the model")
-                s["type"] = "jointed" if jointed else "mimic" if joint.mimic else "kinematic"
                 # carried: it goes with the dynamic part it is on
                 s["carrier"] = model.carrier_of(oid)
                 s["body"] = "jointed" if jointed else "carried" if s["carrier"] else "kinematic"
                 if jointed:
                     s["differential"] = s.get("differential")
             self.parts[oid] = s
+        if wrong:       # all of them at once: a changed URDF may bring several
+            raise ConfigError(f"{self.path}: parts: a part's type is missing or does not match the URDF:\n  " + "\n  ".join(wrong))
         self.devices = self._devices(data.get("devices") or {})
         self.actuators = self._actuators(actuator_rules, model)
         self._jointed(model)
@@ -751,8 +782,9 @@ class PhysicsConfig:
             where = f"{self.path}: devices.{name}"
             if not isinstance(d, dict) or d.get("type") not in DEVICE_PARAMS:
                 raise ConfigError(f"{where}: give type ({' | '.join(DEVICE_PARAMS)}) and in params the settings of that type")
-            out[str(name)] = unfold(where, d, DEVICE_KEYS, DEVICE_PARAMS[d["type"]], f"a device of type {d['type']}",
-                                    "; how it is fitted to a part goes in the part's actuator")
+            out[str(name)] = {**DEVICE_DEFAULTS[d["type"]],
+                              **unfold(where, d, DEVICE_KEYS, DEVICE_PARAMS[d["type"]], f"a device of type {d['type']}",
+                                       "; how it is fitted to a part goes in the part's actuator")}
         return out
 
     def _actuators(self, rules, model):
@@ -1015,42 +1047,42 @@ def _servo(where, a, joint):
     if joint.mimic or joint.type not in ("revolute", "prismatic"):
         raise ConfigError(f"{where}: its joint {joint.name} ({joint.type}) cannot be driven by a servo: "
                           "a revolute or prismatic joint with limits can")
-    for key in ACTUATOR_KEYS["servo"] - {"id", "device", "angle_at_lower", "angle_at_upper", "angle_at_zero", "positive"}:
+    for key in ACTUATOR_KEYS["servo"] - {"id", "device", "angle_at_lower_deg", "angle_at_upper_deg", "angle_at_zero_deg", "positive"}:
         if key not in a:
             raise ConfigError(f"{where}: {key} is required")
-    for key in ("min_pulse_us", "max_pulse_us", "max_angle", "speed_dps"):
+    for key in ("min_pulse_us", "max_pulse_us", "max_angle_deg", "speed_dps"):
         _number(where, key, a[key], positive=True)
     if a["min_pulse_us"] >= a["max_pulse_us"]:
         raise ConfigError(f"{where}: min_pulse_us must be below max_pulse_us")
-    shaft = {"angle_at_zero", "positive"} & set(a)
-    linear = {"angle_at_lower", "angle_at_upper"} & set(a)
+    shaft = {"angle_at_zero_deg", "positive"} & set(a)
+    linear = {"angle_at_lower_deg", "angle_at_upper_deg"} & set(a)
     if shaft and linear or not (shaft or linear):
-        raise ConfigError(f"{where}: give angle_at_zero and positive (a joint on the servo's shaft) "
-                          "or angle_at_lower and angle_at_upper, not both")
+        raise ConfigError(f"{where}: give angle_at_zero_deg and positive (a joint on the servo's shaft) "
+                          "or angle_at_lower_deg and angle_at_upper_deg, not both")
     a = dict(a)
     if shaft:
         if len(shaft) < 2:
-            raise ConfigError(f"{where}: angle_at_zero and positive go together")
+            raise ConfigError(f"{where}: angle_at_zero_deg and positive go together")
         if joint.type != "revolute":
-            raise ConfigError(f"{where}: angle_at_zero is for a revolute joint on the servo's shaft, "
-                              f"not {joint.name} ({joint.type}): give angle_at_lower and angle_at_upper")
+            raise ConfigError(f"{where}: angle_at_zero_deg is for a revolute joint on the servo's shaft, "
+                              f"not {joint.name} ({joint.type}): give angle_at_lower_deg and angle_at_upper_deg")
         if a["positive"] not in ("increase", "decrease"):
             raise ConfigError(f"{where}: positive must be increase or decrease, not {a['positive']!r}")
-        zero, sign = _number(where, "angle_at_zero", a["angle_at_zero"]), 1 if a["positive"] == "increase" else -1
-        a["angle_at_lower"] = zero + sign * math.degrees(joint.lower)
-        a["angle_at_upper"] = zero + sign * math.degrees(joint.upper)
+        zero, sign = _number(where, "angle_at_zero_deg", a["angle_at_zero_deg"]), 1 if a["positive"] == "increase" else -1
+        a["angle_at_lower_deg"] = zero + sign * math.degrees(joint.lower)
+        a["angle_at_upper_deg"] = zero + sign * math.degrees(joint.upper)
         a["shaft"] = True
     else:
         if len(linear) < 2:
-            raise ConfigError(f"{where}: angle_at_lower and angle_at_upper go together")
+            raise ConfigError(f"{where}: angle_at_lower_deg and angle_at_upper_deg go together")
         a["shaft"] = False
-    for key in ("angle_at_lower", "angle_at_upper"):
+    for key in ("angle_at_lower_deg", "angle_at_upper_deg"):
         v = _number(where, key, a[key])
-        if not -1e-9 <= v <= a["max_angle"] + 1e-9:
-            raise ConfigError(f"{where}: {key} must be within 0 and max_angle ({a['max_angle']}), not {v}"
-                              + (" (from angle_at_zero and the joint's limits)" if a["shaft"] else ""))
-    if a["angle_at_lower"] == a["angle_at_upper"]:
-        raise ConfigError(f"{where}: angle_at_lower and angle_at_upper must differ")
+        if not -1e-9 <= v <= a["max_angle_deg"] + 1e-9:
+            raise ConfigError(f"{where}: {key} must be within 0 and max_angle_deg ({a['max_angle_deg']}), not {v}"
+                              + (" (from angle_at_zero_deg and the joint's limits)" if a["shaft"] else ""))
+    if a["angle_at_lower_deg"] == a["angle_at_upper_deg"]:
+        raise ConfigError(f"{where}: angle_at_lower_deg and angle_at_upper_deg must differ")
     for key, allowed in {"signal_off": ("hold",), "model": ("ideal",)}.items():
         if a[key] not in allowed:
             raise ConfigError(f"{where}: {key} must be {' or '.join(allowed)}, not {a[key]!r}")

@@ -5,6 +5,7 @@ The settings of a machine that do not bear on the physics: the inputs and output
 - It goes next to `phy_model.yaml` in the machine folder (`samples/<name>/machine/io_model.yaml`). It is optional: without it the machine has no sensors, buttons and so on.
 - It is read by the Backend at startup. After a change, run `docker compose restart sim-backend`.
 - Unknown keys, out-of-range values and duplicate keys are errors at startup.
+- Units are SI unless the key's name has another (`_ms`, `_deg`).
 - `device_id` is an integer from 0, unique in this file and `phy_model.yaml` together. Use the same number as in `device-ids` of the Sim Frontend's devicetree.
 - The checks and the defaults are implemented in [`sim_backend/io_config.py`](../sim_backend/io_config.py).
 
@@ -24,36 +25,41 @@ The settings of a machine that do not bear on the physics: the inputs and output
 An example:
 
 ```yaml
-gpio_inputs: [10, 11]
-gpio_outputs: [12]
+gpio_inputs:
+  button_start: 10
+  stopper_sensor: 11
+gpio_outputs:
+  lamp_ready: 12
 
 sensors:
   stopper:
     part: stopper_sensor
+    gpio_input: stopper_sensor
     type: contact
-    params: {min_force: 0.2}
-    gpio_input: 11
+    params:
+      min_force: 0.2
   imu:
     part: body
-    type: imu
-    model: ideal
-    params: {link: imu, rate_hz: 500}
     id: 2
+    type: imu
+    params:
+      link: imu
+      rate_hz: 500
 
 switches:
-  start: {label: Start, key: KeyS, gpio_input: 10}
+  start: {label: Start, key: KeyS, gpio_input: button_start}
 
 lamps:
-  ready: {label: Ready, gpio_output: 12}
+  ready: {label: Ready, gpio_output: lamp_ready}
 ```
 
 ## gpio_inputs
 
-A list of `device_id`s: the application's GPIO inputs. They exist whatever is connected to them. A switch or a sensor refers to one by its number in `gpio_input`; a number that is not in the list is an error, and an input with nothing connected gives a warning in the startup log.
+The application's GPIO inputs: `device_id`s by name (letters, digits, `_`, `-`). Use the names of the nodes in the devicetree, so that the two are easy to compare. The inputs exist whatever is connected to them. A switch or a sensor refers to one by its name in `gpio_input`; a name that is not here is an error, and an input with nothing connected gives a warning in the startup log.
 
 ## gpio_outputs
 
-A list of `device_id`s: the application's GPIO outputs, likewise. A [lamp](#lamps) refers to one by its number in `gpio_output`. An output that acts on a part goes in [`outputs`](#outputs).
+The application's GPIO outputs: `device_id`s by name, likewise. A [lamp](#lamps) refers to one by its name in `gpio_output`. An output that acts on a part goes in [`outputs`](#outputs).
 
 ## sensors
 
@@ -65,7 +71,7 @@ The keys are the names of the sensors (letters, digits, `_`, `-`). The type deci
 | `type` | The type of the sensor (tables below) |
 | `params` | The settings that only this type takes. Left out for a type that has none |
 | `gpio_input` | `contact` and `proximity`: the connected input, one of [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or sensor |
-| `model` | The other types: how the sensor is simulated, `ideal` or `dummy` |
+| `model` | The other types: how the sensor is simulated. Can be left out: each type has only one so far (table below) |
 | `id` | The other types: `device_id`; the sensor is a device itself. When `part` is a pattern (`*` and `?`) that matches several parts, a list in the order of the part names. A `part` that matches no part gives a warning in the startup log |
 
 `contact` and `proximity` detect items with the surface of the part, which needs a collision shape. They turn the GPIO input on and off, decided by the threshold alone. `part` is the name of one part.
@@ -97,11 +103,14 @@ The other types:
 
 ## outputs
 
-Outputs that act on a part, by name, with `part`, `type`, `model` and `id` as for [sensors](#sensors). The only `type` is `gpio_output` and the only `model` is `dummy`, which records the value and does not move the part.
+Outputs that act on a part, by name, with `part`, `type`, `model` and `id` as for [sensors](#sensors). The only `type` is `gpio_output` and the only `model` is `dummy` (can be left out), which records the value and does not move the part.
 
 ```yaml
 outputs:
-  valve: {part: valve, type: gpio_output, model: dummy, id: 24}
+  valve:
+    part: valve
+    id: 24
+    type: gpio_output
 ```
 
 ## switches
