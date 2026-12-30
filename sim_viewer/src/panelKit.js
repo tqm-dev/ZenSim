@@ -15,6 +15,7 @@
 // <https://www.gnu.org/licenses/>.
 
 // What the viewer gives a project's own panel (machine/panel.js, docs/panel.md) to build itself from.
+import {remoteControl} from './remoteControl.js';
 
 const KEYS = {ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Space: 'Space'};
 const keyName = code => KEYS[code] || code.replace(/^(Key|Digit)/, '');
@@ -149,6 +150,12 @@ export function panelKit({send, onState, takeControllers}) {
       return make('div', 'lamps', ...lamps.map(l => l.el));
     },
     takeControllers,
+    /** The project's control server (remoteControl.js): {port, machine, keys: [{label, key}]} */
+    remoteControl: options => {
+      const remote = remoteControl(options, kit);
+      ends.push(remote.stop);
+      return remote;
+    },
   };
   return {
     viewer: kit,
