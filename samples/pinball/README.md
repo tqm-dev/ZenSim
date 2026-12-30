@@ -20,7 +20,7 @@ docker compose --profile build up
 ```
 
 Add `--build` at the end once after the viewer's source has changed. Stop with Ctrl+C.
-This is the default project, so `PROJECT` is not needed (if you have chosen another one with `export PROJECT=...`, add `PROJECT=pinball`).
+This is the default project, so `PROJECT_DIR` is not needed (if you have chosen another one with `export PROJECT_DIR=...`, add `PROJECT_DIR=samples/pinball`).
 
 ## Playing
 

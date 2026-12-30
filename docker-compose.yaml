@@ -16,23 +16,22 @@
 
 name: zensim
 
-# The project to run (its machine/ and app/): PROJECT, a folder of samples/ (the default is pinball), or
-# PROJECT_DIR, the path of a folder anywhere (a repository of its own), which goes before PROJECT:
-# PROJECT_DIR=../<folder> docker compose ... (a relative path is from this file's folder)
+# The project to run: PROJECT_DIR, the path of its folder (with machine/ and app/). The default is samples/pinball:
+# PROJECT_DIR=samples/<project-name> docker compose ... (a relative path is from this file's folder)
 
 # The machine to simulate: a folder with its sim_model.yaml (its URDF, the parts' and devices'
 # settings, the items): the project's, or MACHINE_DIR. The firmware's ranges are made from it too
 # (the application's build: SIM_MODEL).
-x-machine: &machine ${MACHINE_DIR:-${PROJECT_DIR:-./samples/${PROJECT:-pinball}}/machine}
+x-machine: &machine ${MACHINE_DIR:-${PROJECT_DIR:-./samples/pinball}/machine}
 
 # The Zephyr application of that machine: the project's, or APP_DIR. In the containers it is always
 # /zen_zephyr, whatever its name. It must build with west into build-docker (the builder's command) and have
 # scripts/run_nodes.sh, which starts its nodes (how many is the application's)
-x-app: &app ${APP_DIR:-${PROJECT_DIR:-./samples/${PROJECT:-pinball}}/app}
+x-app: &app ${APP_DIR:-${PROJECT_DIR:-./samples/pinball}/app}
 # The folder above it, the project's, for its VERSION
-x-app-project: &app-project ${APP_DIR:-${PROJECT_DIR:-./samples/${PROJECT:-pinball}}/app}/..
+x-app-project: &app-project ${APP_DIR:-${PROJECT_DIR:-./samples/pinball}/app}/..
 
-# A project that does not exist (a misspelt PROJECT or PROJECT_DIR) is an error, not a new empty folder
+# A project that does not exist (a misspelt PROJECT_DIR) is an error, not a new empty folder
 x-existing: &existing
   create_host_path: false
 
