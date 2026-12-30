@@ -35,6 +35,18 @@ const GRIP = 1;             // buttons of a controller (WebXR's xr-standard game
 const A_OR_X = 4;
 const PANELS = {left: 7, right: 5}; // shows the panels at that hand: the menu button (left only), B
 const HANDLE = 0x9aa5ad;
+
+/** A controller as WebXR has it (XRInputSource, its Gamepad), in an object that JSON takes. `still`: its sticks at rest. */
+const plain = ({handedness, profiles, gamepad: {mapping, axes, buttons}}, still) => ({
+  handedness,
+  profiles: [...profiles],
+  gamepad: {
+    mapping,
+    axes: axes.map(v => (still ? 0 : v)),
+    buttons: buttons.map(({pressed, touched, value}) => ({pressed, touched, value})),
+  },
+});
+
 const UP = new THREE.Vector3(0, 1, 0);
 const Z_UP_TO_Y_UP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 
@@ -212,7 +224,7 @@ export function Stage({model, fitKey, controllers, children}) {
     if (!gl.xr.isPresenting || !frame || !space) return;
     const now = new Map();
     const machine = controllers.current; // the project's panel has them
-    const given = {};    // by side: the stick and the buttons, for it
+    const given = [];    // the controllers, for it
     let climb = 0; // the right stick up and down, while the grip button is held
     const pointing = {}; // by side: where a hand points, and what it does there
     for (const source of frame.session.inputSources) {
@@ -221,7 +233,7 @@ export function Stage({model, fitKey, controllers, children}) {
       const {position: p, orientation: o} = pose.transform;
       const side = source.handedness;
       const buttons = source.gamepad.buttons.map(b => b.pressed);
-      const own = i => Boolean(buttons[i]) && !machine?.takes?.[side]?.includes(i);
+      const own = i => Boolean(buttons[i]) && !(machine && side === 'right'); // the left one's stay the viewer's
       now.set(source, {
         position: new THREE.Vector3(p.x, p.y, p.z), quaternion: new THREE.Quaternion(o.x, o.y, o.z, o.w),
         home: own(A_OR_X),
@@ -230,7 +242,7 @@ export function Stage({model, fitKey, controllers, children}) {
       const ray = frame.getPose(source.targetRaySpace, space)?.transform;
       if (!ray) continue;
       let stick = [source.gamepad.axes[2] ?? 0, source.gamepad.axes[3] ?? 0];
-      given[side] = {stick, buttons};
+      given.push(source);
       if (side === 'right' && !machine && buttons[GRIP]) {
         climb = stick[1];
         stick = [0, 0]; // neither turns nor scrolls
@@ -246,10 +258,7 @@ export function Stage({model, fitKey, controllers, children}) {
     if (pressed('home').length) place.current = true;
     pressed('panels').forEach(source => panels.toggle(source.handedness));
     const busy = panels.update(pointing, delta); // the stick of this hand scrolls
-    if (machine) {
-      if (given[busy]) given[busy].stick = [0, 0];
-      machine.update(given, delta);
-    }
+    if (machine) machine.update(given.map(source => plain(source, source.handedness === busy)), delta);
     const sticks = machine ? {} : Object.fromEntries(Object.entries(pointing).filter(([side]) => side !== busy).map(([side, h]) => [side, h.stick]));
     const head = headOf(frame.getViewerPose(space));
     if (place.current && putInFront(head)) place.current = false;

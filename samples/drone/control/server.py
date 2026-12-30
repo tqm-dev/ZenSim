@@ -16,100 +16,90 @@
 
 """The drone's control: takes what the browsers ask for and sends it to the drone as control commands (link.py).
 
-  WS     /ws             by hand. A client -> here:
-                           {"axes": {"forward", "left", "up", "turn_left"}, "buttons": [...]}
-                           axes: -1 to 1, a fraction of the full speed; one that is left out is 0
-                           buttons: those held, of "takeoff" and "land"
-                         The client says so at each change, and again within TIMEOUT: a silent one asks for nothing.
-                         Which key or stick is which axis is the client's business (../machine/panel.js, the drone's
-                         panel in the viewer). What several clients ask for adds up, to the full speed at the most
+  WS     /ws             by hand: the keys and the headset's controllers of a browser (remote_control.py). by_hand()
+                         says what each does. What several clients ask for adds up, to the full speed at the most
   POST   /api/autopilot  flies a plan (autopilot.py), in place of the one that is flown:
                            {"steps": [{"do": "takeoff"}, {"do": "move", "forward": 1}, {"do": "turn", "left": 90},
                                       {"do": "wait", "seconds": 2}, {"do": "land"}]}
   GET    /api/autopilot  {"state": "idle" | "running" | "done" | "stopped" | "failed", "reason", "step", "steps"}
   DELETE /api/autopilot  stops it: the drone holds its place
+  GET    /api/sticks     {"mode": 1 | 2}: which way round the headset's sticks are (MODES), for all clients
+  POST   /api/sticks     the same, to change it
   GET    /api/drone      where the drone is (link.py Telemetry), or null when it does not answer
   GET    /docs           the API, to try
 
 Anything asked for by hand stops the autopilot.
 
-Environment: DRONE (host:port, default 127.0.0.1:5010), VIEWER_ORIGINS (the pages of browsers that may
-use this, with commas between them, default http://localhost:3000,http://127.0.0.1:3000), CONTROL_ADDR (the IPv4
-addresses to listen at, with commas between them, default 127.0.0.1), CONTROL_PORT (default 3001).
+Environment: DRONE (host:port, default 127.0.0.1:5010), STICK_MODE (1 or 2, the mode at the start, default 1), and those of
+remote_control.py (CONTROL_PORT: default 3001).
 """
 
 import asyncio
 import contextlib
-import json
-import math
 import os
-import socket
-import time
+from typing import Literal
 
-import uvicorn
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import HTTPException
+from pydantic import BaseModel, ConfigDict
 
 from autopilot import Autopilot, Plan
 from link import LAND, NO_ACTION, TAKE_OFF, Command, Link
+from remote_control import RemoteControl, limited
 
 DRONE_HOST, _, DRONE_PORT = os.environ.get("DRONE", "127.0.0.1:5010").rpartition(":")
-VIEWER_ORIGINS = os.environ.get("VIEWER_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
 
-# At the full axis: m/s, and rad/s for the turn. The drone has its own limits (pilot in the overlay)
+# At the full stick, and with a key: m/s, and rad/s for the turn. The drone has its own limits (pilot in the overlay)
 FULL = {"forward": 1.0, "left": 1.0, "up": 0.6, "turn_left": 1.0}
 
-PERIOD = 0.05  # s: the commands are repeated
-TIMEOUT = 0.5  # s
-BUTTONS = {"takeoff", "land"}
+# The modes of a radio's sticks: what the left and the right one do pushed ahead. To the sides, the left one turns the drone
+# and the right one moves it, in both
+MODES = {1: ("forward", "up"), 2: ("up", "forward")}
 
-clients = {}  # WebSocket -> (its axes, its buttons, when it said so)
-changed = asyncio.Event()
+PERIOD = 0.05  # s: the commands are repeated
+
+
+class Sticks(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: Literal[1, 2]
+
+
+sticks = Sticks(mode=int(os.environ.get("STICK_MODE", "1")))
 autopilot = Autopilot()
 link = Link(autopilot.update)
 
 
-def parse(text):
-    """(axes, buttons) of a client's message. ValueError: not one"""
-    message = json.loads(text)
-    if not isinstance(message, dict) or set(message) - {"axes", "buttons"}:
-        raise ValueError("a message has axes and buttons")
-    axes, buttons = message.get("axes", {}), message.get("buttons", [])
-    if not isinstance(axes, dict) or set(axes) - set(FULL):
-        raise ValueError(f"axes: {', '.join(FULL)}")
-    for v in axes.values():
-        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
-            raise ValueError("an axis is -1 to 1")
-    if not isinstance(buttons, list) or not all(isinstance(b, str) and b in BUTTONS for b in buttons):
-        raise ValueError(f"buttons: {', '.join(sorted(BUTTONS))}")
-    return {k: max(-1.0, min(1.0, v)) for k, v in axes.items()}, set(buttons)
-
-
-def by_hand():
-    """The command that the clients ask for now"""
-    now = time.monotonic()
-    asked = [(axes, buttons) for axes, buttons, at in clients.values() if now - at < TIMEOUT]
-    held = set().union(*(buttons for _, buttons in asked))
-    action = LAND if "land" in held else TAKE_OFF if "takeoff" in held else NO_ACTION
-    total = {k: sum(axes.get(k, 0.0) for axes, _ in asked) for k in FULL}
-    return Command(action, **{k: max(-1.0, min(1.0, total[k])) * full for k, full in FULL.items()})
+def by_hand(clients):
+    """The command that the clients' keys and controllers ask for"""
+    left, right = MODES[sticks.mode]
+    action = NO_ACTION
+    total = dict.fromkeys(FULL, 0.0)
+    for c in clients:
+        if "KeyL" in c.keys or "b" in c.right.pressed:
+            action = LAND
+        elif action != LAND and ("KeyT" in c.keys or "a" in c.right.pressed):
+            action = TAKE_OFF
+        total["forward"] += c.key("KeyW", "KeyS")
+        total["left"] += c.key("KeyA", "KeyD") - c.right.right
+        total["up"] += c.key("KeyR", "KeyF")
+        total["turn_left"] += c.key("KeyQ", "KeyE") - c.left.right
+        total[left] += c.left.ahead
+        total[right] += c.right.ahead
+    return Command(action, **{k: limited(v) * FULL[k] for k, v in total.items()})
 
 
 async def send_commands():
     while True:
-        command = by_hand()
+        command = by_hand(control.inputs())
         if command != Command():
             autopilot.stop("flown by hand")
         elif autopilot.running and link.telemetry:  # without it: hold the place until it comes again
             command = autopilot.command
         link.send(command)
-        with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(changed.wait(), PERIOD)
-        changed.clear()
+        await control.wait(PERIOD)
 
 
 @contextlib.asynccontextmanager
-async def lifespan(_):
+async def running():
     await asyncio.get_running_loop().create_datagram_endpoint(lambda: link, remote_addr=(DRONE_HOST, int(DRONE_PORT)))
     task = asyncio.create_task(send_commands())
     yield
@@ -117,13 +107,8 @@ async def lifespan(_):
     link.transport.close()
 
 
-app = FastAPI(title="Drone control", lifespan=lifespan)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=VIEWER_ORIGINS,
-    allow_methods=["GET", "POST", "DELETE"],
-    allow_headers=["Content-Type"],
-)
+control = RemoteControl("Drone control", running)
+app = control.app
 
 
 @app.get("/api/drone", summary="Where the drone is; null: it does not answer")
@@ -147,34 +132,21 @@ async def fly(plan: Plan):
 @app.delete("/api/autopilot", summary="Stop: the drone holds its place")
 async def stop():
     autopilot.stop("by the API")
-    changed.set()
+    control.changed.set()
     return autopilot.status()
 
 
-@app.websocket("/ws")
-async def control(ws: WebSocket):
-    # CORS does not hold for a WebSocket: not any page that is open in the browser. Without an origin it is no browser
-    if ws.headers.get("origin", VIEWER_ORIGINS[0]) not in VIEWER_ORIGINS:
-        await ws.close(1008)
-        return
-    await ws.accept()
-    try:
-        while True:
-            asked = parse(await ws.receive_text())
-            before = clients.get(ws, ({}, set()))[:2]
-            clients[ws] = (*asked, time.monotonic())
-            if asked != before:
-                changed.set()
-    except ValueError as e:
-        await ws.close(1003, str(e)[:100])
-    except WebSocketDisconnect:
-        pass
-    finally:
-        clients.pop(ws, None)
-        changed.set()
+@app.get("/api/sticks", summary="The mode of the headset's sticks")
+async def get_sticks():
+    return sticks
+
+
+@app.post("/api/sticks", summary="Change the mode of the headset's sticks")
+async def set_sticks(wanted: Sticks):
+    sticks.mode = wanted.mode
+    control.changed.set()
+    return sticks
 
 
 if __name__ == "__main__":
-    port = int(os.environ.get("CONTROL_PORT", "3001"))
-    listening = [socket.create_server((a, port)) for a in os.environ.get("CONTROL_ADDR", "127.0.0.1").split(",")]
-    uvicorn.Server(uvicorn.Config(app, access_log=False)).run(sockets=listening)
+    control.serve(3001)

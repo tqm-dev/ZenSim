@@ -15,25 +15,20 @@
 # <https://www.gnu.org/licenses/>.
 
 description: |
-  The driver, in place of a radio receiver (Cerebri's alias rc): moves the sticks and switches as the buttons
-  say, and gives Cerebri the course of its automatic mode
+  The driver, in place of a radio receiver (Cerebri's alias rc): moves the sticks and switches as the control
+  commands from the network say, and gives Cerebri the course of its automatic mode
 
 compatible: "zen,driver"
 
 properties:
-  buttons:
-    type: phandles
-    required: true
-    description: |
-      zen,gpio-input nodes: forward, back, left, right (active while held), run the course, stop
-  speed-mm-s:
+  max-speed-mm-s:
     type: int
     required: true
-    description: Speed while a button is held
-  steer-mrad:
+    description: Highest speed by hand, forward and back
+  max-steer-mrad:
     type: int
     required: true
-    description: Angle of the front wheels while a button is held
+    description: Largest angle of the front wheels by hand, to each side
   course-radius-mm:
     type: int
     required: true

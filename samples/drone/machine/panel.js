@@ -15,41 +15,23 @@
 // <https://www.gnu.org/licenses/>.
 
 // The drone's panel in the viewer (docs/panel.md): flying by hand with the buttons, the keys or a headset's controllers,
-// and the autopilot. It talks to the drone's control server (../control/server.py), not to the simulation. Which key,
-// stick and button does what is all here.
+// and the autopilot. It talks to the drone's control server (../control/server.py), not to the simulation. What each key,
+// stick and button does is decided there: by_hand().
 const PORT = 3001; // CONTROL_PORT of ../docker-compose.yaml
-const REPEAT = 100; // ms: the server takes a silent page as gone
-const STICK_PERIOD = 0.03; // s: between two messages while the controllers fly
-const DEAD = 0.15; // a stick this near its middle is at rest
-const EXPO = 0.4; // 0 (proportional) to 1 (cubic): how much finer the sticks are near their middle
 
-// The server's axes (-1 to 1) and buttons
-const BUTTONS = [
-  {name: 'takeoff', label: 'Take off', key: 'KeyT', button: 'takeoff'},
-  {name: 'land', label: 'Land', key: 'KeyL', button: 'land'},
-  {name: 'forward', label: 'Forward', key: 'KeyW', axes: {forward: 1}},
-  {name: 'back', label: 'Back', key: 'KeyS', axes: {forward: -1}},
-  {name: 'left', label: 'Left', key: 'KeyA', axes: {left: 1}},
-  {name: 'right', label: 'Right', key: 'KeyD', axes: {left: -1}},
-  {name: 'turn_left', label: 'Turn left', key: 'KeyQ', axes: {turn_left: 1}},
-  {name: 'turn_right', label: 'Turn right', key: 'KeyE', axes: {turn_left: -1}},
-  {name: 'up', label: 'Up', key: 'KeyR', axes: {up: 1}},
-  {name: 'down', label: 'Down', key: 'KeyF', axes: {up: -1}},
+// `area`: its place on a phone
+const KEYS = [
+  {label: 'Take off', key: 'KeyT', area: 'takeoff'},
+  {label: 'Land', key: 'KeyL', area: 'land'},
+  {label: 'Forward', key: 'KeyW', area: 'forward'},
+  {label: 'Back', key: 'KeyS', area: 'back'},
+  {label: 'Left', key: 'KeyA', area: 'left'},
+  {label: 'Right', key: 'KeyD', area: 'right'},
+  {label: 'Turn left', key: 'KeyQ', area: 'turn_left'},
+  {label: 'Turn right', key: 'KeyE', area: 'turn_right'},
+  {label: 'Up', key: 'KeyR', area: 'up'},
+  {label: 'Down', key: 'KeyF', area: 'down'},
 ];
-// The controllers, as a radio's sticks in mode 2. A stick is [x to the right, y toward the person]
-const [A, B] = [4, 5]; // of the right one (WebXR's xr-standard gamepad)
-const curve = v => {
-  const live = Math.sign(v) * Math.min(Math.max(Math.abs(v) - DEAD, 0) / (1 - DEAD), 1);
-  return (1 - EXPO) * live + EXPO * live ** 3;
-};
-const flown = ({left, right}) => ({
-  axes: {
-    up: -curve(left?.stick[1] ?? 0), turn_left: -curve(left?.stick[0] ?? 0),
-    forward: -curve(right?.stick[1] ?? 0), left: -curve(right?.stick[0] ?? 0),
-  },
-  buttons: [...(right?.buttons[A] ? ['takeoff'] : []), ...(right?.buttons[B] ? ['land'] : [])],
-});
-const REST = flown({});
 
 // Steps for the autopilot (../control/autopilot.py)
 const SQUARE = [
@@ -76,11 +58,11 @@ const HTML = `
     }
     html:not(.in-headset) .project .buttons button { min-width: 0; min-height: 52px; padding: 6px 2px; }
     html:not(.in-headset) .drone textarea { box-sizing: border-box; height: min(130px, 25vh); }
-${BUTTONS.map(({name}, i) => `    html:not(.in-headset) .project .buttons button:nth-child(${i + 1}) { grid-area: ${name}; }`).join('\n')}
+${KEYS.map(({area}, i) => `    html:not(.in-headset) .project .buttons button:nth-child(${i + 1}) { grid-area: ${area}; }`).join('\n')}
   }
 </style>
 <div class="drone">
-  <button class="headset-only controllers"></button>
+  <button class="headset-only sticks" disabled>Sticks: mode 1</button>
   <button class="fly">Fly the plan</button>
   <button class="stop">Stop</button>
   <span class="text" role="status"></span>
@@ -95,69 +77,9 @@ export default function mount(element, viewer) {
   const say = (el, text) => { if (el.textContent !== text) el.textContent = text; }; // (a change is drawn anew in a headset)
 
   // ---- by hand
-  let ws = null;
-  let closed = false;
-  let retry = null;
-  let sticks = REST;
-  let mine = false; // the controllers fly the drone
-  const connected = () => ws?.readyState === WebSocket.OPEN;
-  const send = () => {
-    if (!connected()) return;
-    const axes = {...sticks.axes};
-    const pressed = new Set(sticks.buttons);
-    for (const {name, button, axes: pushed = {}} of BUTTONS) {
-      if (!buttons.held.has(name)) continue;
-      if (button) pressed.add(button);
-      for (const [axis, v] of Object.entries(pushed)) axes[axis] += v;
-    }
-    ws.send(JSON.stringify({axes, buttons: [...pressed]}));
-  };
-  const buttons = viewer.holdButtons(BUTTONS, send);
-  element.append(buttons.element);
-
-  const show = () => {
-    buttons.enable(connected());
-    const el = $('.controllers');
-    say(el, `Controllers: ${mine ? 'drone' : 'you'}`);
-    el.setAttribute('aria-pressed', mine);
-    el.disabled = !connected() && !mine;
-  };
-  let since = 0;
-  const handler = {
-    takes: {right: [A, B]},
-    update: (hands, delta) => {
-      sticks = flown(hands);
-      since += delta;
-      if (since < STICK_PERIOD) return;
-      since = 0;
-      send();
-    },
-    end: () => {
-      mine = false;
-      sticks = REST;
-      send();
-      show();
-    },
-  };
-  $('.controllers').onclick = () => {
-    if (mine) {
-      viewer.takeControllers(null);
-      return;
-    }
-    mine = true;
-    viewer.takeControllers(handler);
-    show();
-  };
-
-  const connect = () => {
-    ws = new WebSocket(`ws://${location.hostname}:${PORT}/ws`);
-    ws.onopen = show;
-    ws.onclose = e => {
-      if (e.reason) console.error(`The drone's control server: ${e.reason}`);
-      show();
-      if (!closed) retry = setTimeout(connect, 1000);
-    };
-  };
+  const {buttons, controllers, connected} = viewer.remoteControl({port: PORT, machine: 'drone', keys: KEYS});
+  $('.drone').prepend(controllers);
+  element.append(buttons);
 
   // ---- the autopilot
   let refused = null; // why the plan was not taken
@@ -169,20 +91,25 @@ export default function mount(element, viewer) {
     const {detail} = answer;
     throw new Error(Array.isArray(detail) ? detail.map(d => `${d.loc.slice(1).join('.')}: ${d.msg}`).join('; ') : detail);
   };
+  let mode = 1; // of the sticks (MODES of the server)
   const look = async () => {
     const text = $('.text');
+    $('.sticks').disabled = !connected();
     if (!connected()) {
       say(text, 'No drone control server (docker compose -f samples/drone/docker-compose.yaml up)');
       return;
     }
     try {
-      const [drone, {state, reason, step, steps}] = await Promise.all([call('GET', 'drone'), call('GET', 'autopilot')]);
+      const [drone, {state, reason, step, steps}, sticks] = await Promise.all(['drone', 'autopilot', 'sticks'].map(what => call('GET', what)));
+      mode = sticks.mode;
+      say($('.sticks'), `Sticks: mode ${mode}`);
       const does = state === 'running' ? `step ${step + 1} of ${steps.length} (${steps[step].do})` : `${state}${reason ? ` (${reason})` : ''}`;
       say(text, `Drone: ${drone ? drone.state.replace('_', ' ') : 'no answer'}. Autopilot: ${refused ?? does}`);
     } catch {
       // the connection above says it
     }
   };
+  $('.sticks').onclick = () => call('POST', 'sticks', {mode: 3 - mode}).then(look, () => {});
   $('.fly').onclick = async () => {
     refused = null;
     try {
@@ -197,14 +124,7 @@ export default function mount(element, viewer) {
     call('DELETE', 'autopilot').then(look, () => {});
   };
 
-  connect();
-  show();
   look();
-  const timers = [setInterval(send, REPEAT), setInterval(look, 500)];
-  return () => {
-    closed = true;
-    timers.forEach(clearInterval);
-    clearTimeout(retry);
-    ws.close(); // the server lets go of what was held
-  };
+  const timer = setInterval(look, 500);
+  return () => clearInterval(timer);
 }

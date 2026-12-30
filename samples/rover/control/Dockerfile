@@ -14,12 +14,11 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-description: Digital input on a GPIO pin (a switch, a button, a sensor with a digital output)
-
-compatible: "zen,gpio-input"
-
-properties:
-  gpios:
-    type: phandle-array
-    required: true
-    description: The input; active when what it reads is on
+# The control server (server.py). The code is not in the image: this folder is mounted at /app
+FROM python:3.12-slim
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+WORKDIR /app
+CMD ["python", "server.py"]
