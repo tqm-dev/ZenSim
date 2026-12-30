@@ -15,7 +15,7 @@
 # <https://www.gnu.org/licenses/>.
 
 # A quadrotor drone. Do not repeat here what is in the URDF (shapes, masses, joints).
-# The keys are described in docs/sim_model.md.
+# The keys are described in docs/phy_model.md. Sensors, buttons and the display are in io_model.yaml.
 
 model:
   urdf: urdf/drone/drone.urdf
@@ -62,30 +62,3 @@ parts:
   drone:
     type: dynamic
     linear_damping: 0.06      # air drag of rdd2's airframe model, 0.12 N/(m/s) ÷ 2 kg
-    sensors:
-      - {id: 4, type: imu, model: ideal, link: imu, rate_hz: 500}
-      - {id: 5, type: optical_flow, model: ideal, link: flow_sensor, rate_hz: 50, max_range: 8}
-      - {id: 6, type: magnetometer, model: ideal, link: imu, rate_hz: 50}
-      - {id: 10, type: gpio_input, model: wired}
-      - {id: 11, type: gpio_input, model: wired}
-      - {id: 12, type: gpio_input, model: wired}
-      - {id: 13, type: gpio_input, model: wired}
-      - {id: 14, type: gpio_input, model: wired}
-      - {id: 15, type: gpio_input, model: wired}
-      - {id: 16, type: gpio_input, model: wired}
-      - {id: 17, type: gpio_input, model: wired}
-      - {id: 18, type: gpio_input, model: wired}
-      - {id: 19, type: gpio_input, model: wired}
-
-# The controller's buttons. gpio is the connected GPIO input (an id of sensors above)
-switches:
-  takeoff: {label: Take off, key: KeyT, gpio: 10}
-  land: {label: Land, key: KeyL, gpio: 11}
-  forward: {label: Forward, key: KeyW, gpio: 12}
-  back: {label: Back, key: KeyS, gpio: 13}
-  left: {label: Left, key: KeyA, gpio: 14}
-  right: {label: Right, key: KeyD, gpio: 15}
-  turn_left: {label: Turn left, key: KeyQ, gpio: 16}
-  turn_right: {label: Turn right, key: KeyE, gpio: 17}
-  up: {label: Up, key: KeyR, gpio: 18}
-  down: {label: Down, key: KeyF, gpio: 19}

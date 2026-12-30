@@ -82,7 +82,7 @@ function JointGroup({name, joints, values, initial}) {
   );
 }
 
-/** One kind of items (sim_model.yaml items): drop some (items.<kind>.drop), take them all
+/** One kind of items (phy_model.yaml items): drop some (items.<kind>.drop), take them all
     away. The backend refuses more than `max` of the kind (its error shows in the status). */
 const ItemControls = memo(function ItemControls({kind, item, count, send}) {
   const room = Math.max(0, item.max - count);
@@ -200,7 +200,7 @@ const ShowSwitches = memo(function ShowSwitches({show, setShow}) {
   );
 });
 
-/** The joints by unit (the scene's `group`: sim_model.yaml model.expand), the machine's own
+/** The joints by unit (the scene's `group`: phy_model.yaml model.expand), the machine's own
     ones (no group) first. */
 function groupJoints(joints) {
   const groups = new Map();

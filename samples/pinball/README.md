@@ -38,16 +38,17 @@ The score appears in the log of `renode-sim` as a yellow band like `★★★ SC
 |---|---|
 | `machine/pinball.solidcraft`, `ball.solidcraft` | The SolidCraft designs (the table with the flippers, and the ball) |
 | `machine/urdf/pinball/`, `ball/` | The URDF and STL files exported from the two designs |
-| `machine/sim_model.yaml` | Which servo moves which joint, the switches (label, key, connected GPIO), the sensors (type, condition, connected GPIO), friction and bounce, how the ball is dropped |
+| `machine/phy_model.yaml` | Which servo moves which joint, friction and bounce, how the ball is dropped |
+| `machine/io_model.yaml` | The switches (label, key, connected GPIO) and the bumper sensors (type, condition, connected GPIO) |
 | `app/src/main.c` | Moves the servos on the buttons' interrupts and counts the score on the bumper sensors' interrupts. Uses only the GPIO and PWM driver APIs |
 | `app/boards/mps2_an521_cpu0.overlay` | The pins of the buttons and sensors, the bumpers' points, the servos, the Backend's device IDs |
-| `app/scripts/gen_servos.py` | Generates the servos' signal and angle ranges from `sim_model.yaml` and the URDF at build time |
+| `app/scripts/gen_servos.py` | Generates the servos' signal and angle ranges from `phy_model.yaml` and the URDF at build time |
 | `app/scripts/run_nodes.sh` | Starts the node (Renode) |
 
 ## Changing it
 
-- Keys and labels: `key` and `label` under `switches` in `sim_model.yaml`; the connected GPIO is `gpio`. Restart the Backend.
-- Bumper sensors: their shape and position are the components `bumper_*_sensor` in `pinball.solidcraft` (1 mm thick rings around the bumpers). The type (`contact`, `proximity`) and the condition (force `min_force`, distance `range`, `hold_ms`) are under `sensors` in `sim_model.yaml`. The points are `points` in `app/boards/mps2_an521_cpu0.overlay`.
-- How the ball bounces: the second value of `solref` in `sim_model.yaml` (the damping ratio; smaller bounces more).
+- Keys and labels: `key` and `label` under `switches` in `io_model.yaml`; the connected GPIO is `gpio`. Restart the Backend.
+- Bumper sensors: their shape and position are the components `bumper_*_sensor` in `pinball.solidcraft` (1 mm thick rings around the bumpers). The type (`contact`, `proximity`) and the condition (force `min_force`, distance `range`, `hold_ms`) are under `detectors` in `io_model.yaml`. The points are `points` in `app/boards/mps2_an521_cpu0.overlay`.
+- How the ball bounces: the second value of `solref` in `phy_model.yaml` (the damping ratio; smaller bounces more).
 - How far the flippers swing: the user parameter `swing` (55°) in `pinball.solidcraft`. Set the joints back to 0, export the URDF to `machine/urdf/pinball/` and rebuild (the application's angles follow).
 - The bumpers' positions, the board's tilt (8°) and the outlines of the flippers and guides are plain numbers in the design. The tilt comes from the coordinate system of the joint `board_mount`, and the parameter `slope` changes only the length of the legs, so change both together.

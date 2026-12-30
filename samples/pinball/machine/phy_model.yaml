@@ -15,7 +15,7 @@
 # <https://www.gnu.org/licenses/>.
 
 # A simple pinball machine. Do not repeat here what is in the URDF (shapes, masses, joint ranges).
-# The keys are described in docs/sim_model.md.
+# The keys are described in docs/phy_model.md. Sensors, buttons and the display are in io_model.yaml.
 
 model:
   urdf: urdf/pinball/pinball.urdf
@@ -49,59 +49,20 @@ parts:
     friction: 0.2             # provisional: an estimate for smooth PLA on PLA (not measured)
   flipper_left:
     actuator: {device: servo, id: 0, angle_at_zero: 60, positive: increase}
-    sensors:
-      - {id: 2, type: gpio_input, model: wired}
   flipper_right:
     actuator: {device: servo, id: 1, angle_at_zero: 120, positive: decrease}
-    sensors:
-      - {id: 3, type: gpio_input, model: wired}
   # The rings around the bumpers. hull fills their holes, but the bumpers are inside, so hits are the same
   bumper_top_sensor:
     collision: hull
-    sensors:
-      - {id: 4, type: gpio_input, model: wired}
   bumper_left_sensor:
     collision: hull
-    sensors:
-      - {id: 5, type: gpio_input, model: wired}
   bumper_right_sensor:
     collision: hull
-    sensors:
-      - {id: 6, type: gpio_input, model: wired}
-
-# gpio is the connected GPIO input (an id of sensors under parts)
-switches:
-  left: {label: Left flipper, key: ArrowLeft, gpio: 2}
-  right: {label: Right flipper, key: ArrowRight, gpio: 3}
-
-sensors:
-  bumper_top:
-    part: bumper_top_sensor
-    type: contact
-    detects: [ball]
-    min_force: 0.2
-    hold_ms: 20               # the application does not miss short hits, and chatter counts as one
-    gpio: 4
-  bumper_left:
-    part: bumper_left_sensor
-    type: contact
-    detects: [ball]
-    min_force: 0.2
-    hold_ms: 20
-    gpio: 5
-  bumper_right:
-    part: bumper_right_sensor
-    type: contact
-    detects: [ball]
-    min_force: 0.2
-    hold_ms: 20
-    gpio: 6
 
 items:
   defaults:
     friction: 0.2             # as in parts.defaults
   ball:
-    label: Ball
     urdf: urdf/ball/ball.urdf
     max: 3
     collision: sphere

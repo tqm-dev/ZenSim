@@ -63,16 +63,17 @@ Only what surrounds the source differs from upstream:
 |---|---|
 | `machine/drone.solidcraft` | The SolidCraft design (airframe, propellers, IMU and flow sensor boards, floor) |
 | `machine/urdf/drone/` | The URDF and STL files exported from it |
-| `machine/sim_model.yaml` | The motors' speed, the propellers' thrust, the sensors' rates, the earth's magnetic field, the buttons. The airframe is `type: dynamic` (a freely moving part) |
+| `machine/phy_model.yaml` | The motors' speed, the propellers' thrust, the earth's magnetic field. The airframe is `type: dynamic` (a freely moving part) |
+| `machine/io_model.yaml` | The sensors and their rates, the buttons |
 | `app/prj.conf` | Cerebri's settings (airframe values, gains) |
 | `app/src/pilot.c` | Piloting: turns the buttons into the receiver's channel values. The climb to the take-off height, the height limit and the stop after landing are here too |
 | `app/src/position_sensors.c` | Passes the magnetic field and the position to Cerebri. Cerebri is made to receive its position over Ethernet from cameras in the room; instead, this gives the height from the distance sensor and a position integrated from the optical flow's velocity |
 | `app/boards/mps2_an521_cpu0.overlay` | The ESCs, sensors and buttons with the Backend's device IDs, the take-off height and the speeds |
-| `app/scripts/gen_drone.py` | Generates the ESCs' pulse widths and maximum speed from `sim_model.yaml` at build time |
+| `app/scripts/gen_drone.py` | Generates the ESCs' pulse widths and maximum speed from `phy_model.yaml` at build time |
 
 ## Changing it
 
 - Take-off height, speed of motion, height limit: `pilot` in `app/boards/mps2_an521_cpu0.overlay`. Rebuild.
 - How height and position are held, attitude gains: `CONFIG_CEREBRI_RDD2_*` in `app/prj.conf`.
-- Motor power, air drag: `machine/sim_model.yaml`. If you change the airframe's weight or the thrust, also change `THRUST_TRIM`, `THRUST_DELTA` (weight [mN]), `MOTOR_CT` and `MOTOR_CM` in `app/prj.conf`.
+- Motor power, air drag: `machine/phy_model.yaml`. If you change the airframe's weight or the thrust, also change `THRUST_TRIM`, `THRUST_DELTA` (weight [mN]), `MOTOR_CT` and `MOTOR_CM` in `app/prj.conf`.
 - The airframe's shape: edit `drone.solidcraft` and export the URDF to `machine/urdf/drone/` (after setting the joints back to 0). The motors' positions are the user parameter `arm_len` (also change `MOTOR_L_MM` in `app/prj.conf`).

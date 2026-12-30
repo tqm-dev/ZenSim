@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Takuma Hayashi
+#
+# This file is part of ZenSim.
+#
+# This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+# General Public License as published by the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+# implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+# License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License along with this program. If not, see
+# <https://www.gnu.org/licenses/>.
+
+# The drone's sensors and the controller's buttons. How the physics treats the parts is in phy_model.yaml.
+# The keys are described in docs/io_model.md. The device ids are the numbers in device-ids of
+# app/boards/mps2_an521_cpu0.overlay, one numbering with phy_model.yaml.
+
+gpio_inputs: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+
+sensors:
+  drone:
+    - {id: 4, type: imu, model: ideal, link: imu, rate_hz: 500}
+    - {id: 5, type: optical_flow, model: ideal, link: flow_sensor, rate_hz: 50, max_range: 8}
+    - {id: 6, type: magnetometer, model: ideal, link: imu, rate_hz: 50}
+
+switches:
+  takeoff: {label: Take off, key: KeyT, gpio: 10}
+  land: {label: Land, key: KeyL, gpio: 11}
+  forward: {label: Forward, key: KeyW, gpio: 12}
+  back: {label: Back, key: KeyS, gpio: 13}
+  left: {label: Left, key: KeyA, gpio: 14}
+  right: {label: Right, key: KeyD, gpio: 15}
+  turn_left: {label: Turn left, key: KeyQ, gpio: 16}
+  turn_right: {label: Turn right, key: KeyE, gpio: 17}
+  up: {label: Up, key: KeyR, gpio: 18}
+  down: {label: Down, key: KeyF, gpio: 19}

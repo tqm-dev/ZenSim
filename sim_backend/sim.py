@@ -16,7 +16,7 @@
 
 """The motion of the model: the frontend's devices and the joint targets drive the kinematic
 bodies of the physics world. Nothing moves them on its own. The items (dynamic bodies, of
-the kinds sim_model.yaml `items` names) are dropped and cleared on request; gravity and
+the kinds phy_model.yaml `items` names) are dropped and cleared on request; gravity and
 contacts move them."""
 
 import json
@@ -125,7 +125,7 @@ class Sim:
 
     def _kind(self, kind):
         if kind not in self.items:
-            known = ", ".join(self.items) or "none (sim_model.yaml has no items)"
+            known = ", ".join(self.items) or "none (phy_model.yaml has no items)"
             raise ValueError(f"unknown kind of items {kind!r}: {known}")
 
     def drop_items(self, kind, count, seed=None):

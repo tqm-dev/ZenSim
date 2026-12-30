@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Takuma Hayashi
+#
+# This file is part of ZenSim.
+#
+# This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+# General Public License as published by the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+# implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+# License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License along with this program. If not, see
+# <https://www.gnu.org/licenses/>.
+
+# The pinball machine's buttons and bumper sensors. How the physics treats the parts is in phy_model.yaml.
+# The keys are described in docs/io_model.md. The device ids are the numbers in device-ids of
+# app/boards/mps2_an521_cpu0.overlay, one numbering with phy_model.yaml.
+
+gpio_inputs: [2, 3, 4, 5, 6]
+
+switches:
+  left: {label: Left flipper, key: ArrowLeft, gpio: 2}
+  right: {label: Right flipper, key: ArrowRight, gpio: 3}
+
+# The bumpers' contact sensors
+detectors:
+  bumper_top:
+    part: bumper_top_sensor
+    type: contact
+    detects: [ball]
+    min_force: 0.2
+    hold_ms: 20               # the application does not miss short hits, and chatter counts as one
+    gpio: 4
+  bumper_left:
+    part: bumper_left_sensor
+    type: contact
+    detects: [ball]
+    min_force: 0.2
+    hold_ms: 20
+    gpio: 5
+  bumper_right:
+    part: bumper_right_sensor
+    type: contact
+    detects: [ball]
+    min_force: 0.2
+    hold_ms: 20
+    gpio: 6
+
+display:
+  labels: {ball: Ball}

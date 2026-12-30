@@ -15,12 +15,12 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-"""servos.h for the devicetree, from the machine's sim_model.yaml and its URDF (read with the
+"""servos.h for the devicetree, from the machine's phy_model.yaml and its URDF (read with the
 backend's own code): by device id, a servo's pulse widths (ns) at 0 and at its highest angle, its
 highest angle (degrees), its speed (degrees per second), and its angles (tenths of a degree) at the
 lower and the upper limit of its joint.
 
-    gen_servos.py <sim_backend> <sim_model.yaml> <output folder>
+    gen_servos.py <sim_backend> <phy_model.yaml> <output folder>
 """
 
 import sys

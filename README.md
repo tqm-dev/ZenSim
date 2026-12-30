@@ -62,8 +62,8 @@ The application layer (App) and the common API layer (API) are the same code on 
 | `sim_backend/` | The Backend (FastAPI, physics): `physics/` (physics), `device_emulation/` (device emulation, with the interface specification `sim_frontend_api.yaml`), and at the top level what both of them use |
 | `sim_viewer/` | The viewer (Node.js + React Three Fiber) |
 | `modules/` | External Zephyr modules used by the samples (git submodules), and the code that loads them |
-| `docs/` | The architecture diagram and [how to write `sim_model.yaml`](docs/sim_model.md) |
-| `samples/` | The sample projects. Each has `machine/` (the machine folder: `sim_model.yaml`, the SolidCraft design and the URDF), `app/` (the Zephyr application) and `VERSION` (the version of the whole project: the 3D models and settings as well as the application). They are listed under "Sample projects" above |
+| `docs/` | The architecture diagram and how to write [`phy_model.yaml`](docs/phy_model.md) and [`io_model.yaml`](docs/io_model.md) |
+| `samples/` | The sample projects. Each has `machine/` (the machine folder: `phy_model.yaml` (physics), `io_model.yaml` (sensors, buttons, display), the SolidCraft design and the URDF), `app/` (the Zephyr application) and `VERSION` (the version of the whole project: the 3D models and settings as well as the application). They are listed under "Sample projects" above |
 
 Nothing specific to one device goes into the Backend, the viewer or `sim_frontend`: it belongs in the machine folder (`MACHINE_DIR`) and the Zephyr application (`APP_DIR`).
 
@@ -84,7 +84,7 @@ $ docker compose up
 # Build only
 $ docker compose run --rm renode-sim-builder
 
-# Apply changes to the code, sim_model.yaml or the URDF
+# Apply changes to the code, phy_model.yaml, io_model.yaml or the URDF
 $ docker compose restart sim-backend
 
 # Choose a sample (a folder of samples/). Use the same PROJECT with the other commands too
@@ -96,7 +96,7 @@ $ PROJECT_DIR=../<folder> docker compose --profile build up
 
 ## External projects
 
-For a project outside `samples/`, give the path of its folder in `PROJECT_DIR` (a relative path starts at the root of this repository). The folder holds the same things as those in `samples/`: `machine/` (`sim_model.yaml` and so on) and `app/` (the Zephyr application, whose `scripts/run_nodes.sh` starts the nodes), and optionally `VERSION` (the version of the whole project, in the format of Zephyr's VERSION file).
+For a project outside `samples/`, give the path of its folder in `PROJECT_DIR` (a relative path starts at the root of this repository). The folder holds the same things as those in `samples/`: `machine/` (`phy_model.yaml` and so on) and `app/` (the Zephyr application, whose `scripts/run_nodes.sh` starts the nodes), and optionally `VERSION` (the version of the whole project, in the format of Zephyr's VERSION file).
 
 To avoid typing it every time, write it in `.env` at the root of this repository (git ignores that file):
 

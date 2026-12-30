@@ -18,7 +18,7 @@ description: |
   Devices of the simulation backend (sim_backend/device_emulation/sim_frontend_api.yaml) that the
   devices of a unit stand for. Each node runs one unit and uses the entry of
   its unit in device-ids (the ids are numbered across the whole machine, as
-  its sim_model.yaml gives them).
+  its phy_model.yaml and io_model.yaml give them).
 
   The devices are the application's nodes, recognised by their compatible (the application's
   bindings define them): zen,stepper (stepper-driver and stepper-ctrl: the fake stepper driver

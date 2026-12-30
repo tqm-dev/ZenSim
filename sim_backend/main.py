@@ -16,7 +16,7 @@
 
 """ZenSim simulator backend (FastAPI): serves the scene and streams the motion of its moving parts.
 
-A machine is a folder with its sim_model.yaml (SIM_MODEL): `model.urdf` names the URDF as
+A machine is a folder with its phy_model.yaml (SIM_MODEL): `model.urdf` names the URDF as
 SolidCraft exports it and, for a unit placed several times, `model.expand` how to expand its
 moving parts to every placement (expand_units.py), in memory at start: the expanded model is
 what it serves and moves (machine.py). Viewers do not read the URDF. It turns the URDF into
@@ -25,7 +25,7 @@ link (a link no moving joint carries). A viewer (sim_viewer/, served by its own 
 draws each object's meshes once and places the moving objects where the stream says.
 
 Physics: MuJoCo (physics_mujoco.py) steps a world of the scene in a thread of its own, by
-sim_model.yaml's world.mujoco.timestep. How it treats each part of the URDF is sim_model.yaml's
+phy_model.yaml's world.mujoco.timestep. How it treats each part of the URDF is phy_model.yaml's
 (physics_config.py): the ground parts are fixed colliders; a kinematic part is placed by
 its joint, which a device of the Sim Frontend moves or which follows a position target
 at a limited speed (nothing moves it on its own), or follows another joint (URDF mimic: a
@@ -33,14 +33,14 @@ rack its pinion, a gear the one that drives it); a dynamic part is free, moved b
 contacts and the propellers on it; a jointed part turns or slides on its joint as forces make it. The stream reads the bodies back from the
 physics world.
 
-Items (sim_model.yaml `items`): the workpieces the machine handles, each kind a model of
+Items (phy_model.yaml `items`): the workpieces the machine handles, each kind a model of
 its own (a URDF of one rigid part, items.py), copied as dynamic bodies (gravity and contacts
 move them) as many as are dropped, up to its `max`.
 
 Devices (abstract_device, sim_frontend_api.yaml): each frontend (a node on Renode) connects
 to one WebSocket endpoint, starts a session for the devices it declares by their ids and sends
 their inputs; the session lasts as long as the connection. While a session holds a device, it
-moves its part (sim_model.yaml's `actuator`s) and the part takes no targets.
+moves its part (phy_model.yaml's `actuator`s) and the part takes no targets.
 
 API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
   GET  /api/scene            the scene, read once:
@@ -97,13 +97,13 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
                              switch: hold a switch of the machine (scene "switches") on, or let
                              it go. It is on while any client holds it; what a client holds is
                              let go when its connection ends. The backend turns the GPIO input
-                             it is wired to on and off (switches.py, sim_model.yaml `switches`)
+                             it is wired to on and off (switches.py, io_model.yaml `switches`)
                              bodies: put the parts that forces move (scene "dynamic_parts": the
                              names of the dynamic ones and of the free jointed ones on the
                              ground) back where they started, at rest
   GET  /api/switches         {name: on}
   GET  /api/sensors          {name: {"on", "count"}}: the sensors that watch the items (sensors.py,
-                             sim_model.yaml `sensors`); count: how many times each went on
+                             io_model.yaml `detectors`); count: how many times each went on
   POST /api/switches/{name}  {"on": true | false}: as the switch message, held until let go here
   POST /api/joints           {"<joint>": target, ...}: move there and hold (refused for a
                              joint a device of a frontend session moves and a joint that
@@ -116,11 +116,11 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
                              ?magnets=false leaves their force out
   GET  /api/stats            simulated time, steps, and the time a step takes (drive + physics)
   POST /api/items            {"kind", "count": n, "seed": optional}: drop n items of a kind
-                             (sim_model.yaml items.<kind>.drop), at most its `max` -> {"items": total}
+                             (phy_model.yaml items.<kind>.drop), at most its `max` -> {"items": total}
   DELETE /api/items          take the items away (?kind=: of one kind)
   POST /api/bodies/reset     as the bodies message
 
-  The trace of the items' motion (item_trace.py; sim_model.yaml `trace` has the defaults):
+  The trace of the items' motion (item_trace.py; io_model.yaml `trace` has the defaults):
   POST /api/trace            {"rate", "parts", "turn_deg", "seconds"}, all optional: record from
                              now on until stopped, or for `seconds` of simulated time (drops the
                              recording before)
@@ -146,14 +146,15 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
   GET   /abstract_device                 the devices (for checking)
   GET   /abstract_device/{device_id}     a device's state (for checking)
 
-  The backend's test API for the dummy sensors (sim_model.yaml `model: dummy`):
+  The backend's test API for the dummy sensors (io_model.yaml `model: dummy`):
   POST /api/dummy_sensors/{device_id}    {"active": true | false}: the sensor senses (or not);
                                          the session that holds it gets a hall message (a GPIO
                                          input: a gpio_input message)
 
 Settings (environment):
-  SIM_MODEL       the machine's sim_model.yaml (required): its URDF, how each part is
-                  treated, the devices that move them, the items
+  SIM_MODEL       the machine's phy_model.yaml (required): its URDF, how each part is
+                  treated, the motors that move them, the items. The io_model.yaml next to it
+                  (optional) has the sensors, inputs, outputs, switches and the display
   RATE            stream frames per second (30)
   MAX_LINEAR, MAX_ANGULAR
                   caps on the URDF joint velocity, m/s (0.05) and rad/s (3): the URDF
@@ -195,7 +196,7 @@ from physics.physics_mujoco import Physics, dynamic_bodies, jointed_parts
 
 RATE = float(os.environ.get("RATE", "30"))
 if not os.environ.get("SIM_MODEL"):
-    sys.exit("error: set SIM_MODEL to the machine's sim_model.yaml")
+    sys.exit("error: set SIM_MODEL to the machine's phy_model.yaml")
 SIM_MODEL = Path(os.environ["SIM_MODEL"])
 KEEPALIVE_MS = int(os.environ.get("KEEPALIVE_MS", "2000"))
 RENODE_CLOCK = os.environ.get("RENODE_CLOCK")
@@ -208,10 +209,12 @@ for line in MACHINE.report:
     print(line, flush=True)
 URDF_PATH, URDF_DIR = MACHINE.urdf_path, MACHINE.urdf_dir
 URDF_TEXT = MACHINE.urdf_text()
-model, SCENE, STATIC_POSES, CONFIG = MACHINE.model, MACHINE.scene, MACHINE.static_poses, MACHINE.config
+model, SCENE, STATIC_POSES, CONFIG, IO = MACHINE.model, MACHINE.scene, MACHINE.static_poses, MACHINE.config, MACHINE.io
 PHYSICS_HZ = 1 / CONFIG.world["mujoco"]["timestep"]
 for w in CONFIG.warnings:
     print(f"warning: {SIM_MODEL.name}: {w}", flush=True)
+for w in IO.warnings:
+    print(f"warning: {IO.path.name}: {w}", flush=True)
 for j in SCENE["joints"]:
     j["group"] = MACHINE.group_of(j["name"])
 ITEMS = {}  # kind -> items.ItemModel
@@ -221,7 +224,7 @@ for _kind, _its in CONFIG.items.items():
     except (OSError, ValueError) as e:
         sys.exit(f"error: {SIM_MODEL.name}: items.{_kind}: {e}")
     print(ITEMS[_kind].describe(), flush=True)
-SCENE["items"] = {k: m.scene(CONFIG.items[k]) for k, m in ITEMS.items()}
+SCENE["items"] = {k: m.scene({**CONFIG.items[k], "label": IO.display["labels"][k]}) for k, m in ITEMS.items()}
 SCENE["name"] = MACHINE.name
 SCENE["physics_hz"] = PHYSICS_HZ
 SCENE["max_substeps"] = MAX_SUBSTEPS
@@ -248,12 +251,12 @@ if CONFIG.magnets:  # before Sim, which builds the model again with the items
     except ValueError as e:
         sys.exit(f"error: {SIM_MODEL.name}: {e}")
     print(physics.magnets.describe(), flush=True)
-devices = DeviceHub(CONFIG.actuators, CONFIG.sensors, CONFIG.outputs, keepalive_ms=KEEPALIVE_MS,
+devices = DeviceHub(CONFIG.actuators, IO.sensors, IO.outputs, keepalive_ms=KEEPALIVE_MS,
                     motion=CONFIG.world["device_motion"])
-switches = SwitchPanel(CONFIG.switches, devices.set_gpio)
+switches = SwitchPanel(IO.switches, devices.set_gpio)
 SCENE["switches"] = switches.scene()
-sensors = SensorArray(CONFIG.detectors, physics, devices.set_gpio)
-motion_sensors = MotionSensorArray(CONFIG.sensors, model, physics, CONFIG.world["gravity"],
+sensors = SensorArray(IO.detectors, physics, devices.set_gpio)
+motion_sensors = MotionSensorArray(IO.sensors, model, physics, CONFIG.world["gravity"],
                                    CONFIG.world["mujoco"]["magnetic"], devices.sample)
 _clock = None
 if RENODE_CLOCK:
@@ -280,12 +283,12 @@ if CONFIG.surfaces:  # the belts: their drive joints' axes, in the world at the 
           flush=True)
 print("devices: " + (", ".join(f"{d} {a['type']} -> {a['part']}" for d, a in CONFIG.actuators.items()) or "none"),
       flush=True)
-print("sensors: " + (", ".join(f"{d} {s['type']} ({s['model']}) on {s['part']}" for d, s in CONFIG.sensors.items())
+print("sensors: " + (", ".join(f"{d} {s['type']} ({s['model']})" + (f" on {s['part']}" if s["part"] else "") for d, s in IO.sensors.items())
                      or "none"), flush=True)
-print("switches: " + (", ".join(f"{n} -> gpio {s['gpio']}" for n, s in CONFIG.switches.items()) or "none"), flush=True)
-print("item sensors: " + (", ".join(f"{n} ({s['type']}) {s['part']} -> gpio {s['gpio']}" for n, s in CONFIG.detectors.items())
+print("switches: " + (", ".join(f"{n} -> gpio {s['gpio']}" for n, s in IO.switches.items()) or "none"), flush=True)
+print("detectors: " + (", ".join(f"{n} ({s['type']}) {s['part']} -> gpio {s['gpio']}" for n, s in IO.detectors.items())
                           or "none"), flush=True)
-print("outputs: " + (", ".join(f"{d} {o['type']} ({o['model']}) on {o['part']}" for d, o in CONFIG.outputs.items())
+print("outputs: " + (", ".join(f"{d} {o['type']} ({o['model']}) on {o['part']}" for d, o in IO.outputs.items())
                      or "none"), flush=True)
 
 
@@ -313,7 +316,7 @@ def versioned_meshes(node):
 
 TRACE_UNITS = item_trace.unit_frames(SCENE["objects"], STATIC_POSES, MACHINE.group_of, srt_matrix)
 try:
-    DISPLAY = DisplayMeshes(SCENE, mesh_path, MACHINE.display_tolerance, os.environ.get("MESH_CACHE"))
+    DISPLAY = DisplayMeshes(SCENE, mesh_path, IO.display["tolerance"], os.environ.get("MESH_CACHE"))
 except ModuleNotFoundError as e:
     sys.exit(f"error: no Python module {e.name}: build the image again (docker compose build sim-backend), or on the "
              "host install sim_backend/requirements.txt")
@@ -446,7 +449,7 @@ class ItemDrop(BaseModel):
     seed: int | None = None
 
 
-@app.post("/api/items", summary="Drop items of a kind (sim_model.yaml items.<kind>.drop)")
+@app.post("/api/items", summary="Drop items of a kind (phy_model.yaml items.<kind>.drop)")
 def drop_items(req: ItemDrop):
     try:
         return {"items": sim.drop_items(req.kind, req.count, req.seed)}
@@ -499,10 +502,10 @@ def trace_copy():
 
 @app.post("/api/trace", summary="Record the items' motion and contacts from now on")
 def trace_start(req: TraceStart | None = None):
-    settings = {"seconds": None, **CONFIG.trace, **(req.model_dump(exclude_none=True) if req else {})}
+    settings = {"seconds": None, **IO.trace, **(req.model_dump(exclude_none=True) if req else {})}
     try:
         recorder = item_trace.Recorder(physics, TRACE_UNITS, settings,
-                                       {k: {"label": CONFIG.items[k]["label"] or k, "size": list(m.size)}
+                                       {k: {"label": IO.display["labels"][k], "size": list(m.size)}
                                         for k, m in ITEMS.items()})
     except ValueError as e:
         raise HTTPException(400, str(e))

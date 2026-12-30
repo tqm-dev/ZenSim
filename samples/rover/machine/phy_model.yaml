@@ -15,7 +15,7 @@
 # <https://www.gnu.org/licenses/>.
 
 # A vehicle that drives on the floor (front-wheel steering, rear-wheel drive). Do not repeat here what is in the URDF (shapes, masses, joints).
-# The keys are described in docs/sim_model.md.
+# The keys are described in docs/phy_model.md. Sensors, buttons and the display are in io_model.yaml.
 
 model:
   urdf: urdf/rover/rover.urdf
@@ -59,25 +59,5 @@ parts:
     collision: none
     differential: [wheel_rear_left, wheel_rear_right]
     actuator: {device: drive_motor, id: 1, positive: increase}
-    sensors:
-      # As with the B3RB's encoder, the count decreases when driving forward
-      - {id: 3, type: encoder, model: ideal, rate_hz: 100, counts_per_rev: 4096, positive: decrease}
   rover:
     type: dynamic
-    sensors:
-      - {id: 2, type: imu, model: ideal, link: imu, rate_hz: 500}
-      - {id: 10, type: gpio_input, model: wired}
-      - {id: 11, type: gpio_input, model: wired}
-      - {id: 12, type: gpio_input, model: wired}
-      - {id: 13, type: gpio_input, model: wired}
-      - {id: 14, type: gpio_input, model: wired}
-      - {id: 15, type: gpio_input, model: wired}
-
-# The driving buttons. gpio is the connected GPIO input (an id of sensors above)
-switches:
-  forward: {label: Forward, key: KeyW, gpio: 10}
-  back: {label: Back, key: KeyS, gpio: 11}
-  left: {label: Left, key: KeyA, gpio: 12}
-  right: {label: Right, key: KeyD, gpio: 13}
-  course: {label: Follow course, key: KeyC, gpio: 14}
-  stop: {label: Stop, key: Space, gpio: 15}

@@ -1,6 +1,8 @@
-# Writing sim_model.yaml
+# Writing phy_model.yaml
 
-The simulation settings of a machine, kept in its machine folder (`samples/<name>/machine/`). They say how the physics engine treats the parts of the URDF, which device moves which part, and what items the machine handles.
+The physics settings of a machine, kept in its machine folder (`samples/<name>/machine/`). They say what the URDF cannot: how the physics engine treats the parts, which motor moves which part, and what items the machine handles.
+
+What does not bear on the physics (sensors, GPIO, buttons, recording, display) goes in `io_model.yaml` next to it: see [Writing io_model.yaml](io_model.md).
 
 - It is read by the Backend (at startup) and by the build of the Zephyr application (which generates ranges of motion and servo values). After a change, run `docker compose restart sim-backend`. If you changed a device's values or how it is mounted, rebuild the application too.
 - **Do not repeat what is in the URDF**: the kinds of the parts, the joints' ranges, speeds and mimic ratios, masses, shapes and dimensions.
@@ -15,12 +17,9 @@ The simulation settings of a machine, kept in its machine folder (`samples/<name
 | [`model`](#model) | Yes | The machine's URDF, and the expansion of repeated units |
 | [`world`](#world) | | Physics settings |
 | [`devices`](#devices) | | Motor specifications, by name |
-| [`parts`](#parts) | | Settings for each part and the devices connected to it. The defaults for all parts are in `parts.defaults` |
-| [`switches`](#switches) | | Switches operated from the browser |
-| [`sensors`](#sensors-top-level) | | Sensors that detect items |
+| [`parts`](#parts) | | Settings for each part and the motor that moves it. The defaults for all parts are in `parts.defaults` |
 | [`items`](#items) | | Items (objects moved by gravity and contact). The defaults for all kinds are in `items.defaults` |
 | [`magnets`](#magnets) | Depends | The machine's magnets and the settings of the magnet calculation (required when an item has a magnet; not allowed otherwise) |
-| [`trace`](#trace) | | Defaults for recording the items' motion |
 
 A minimal example:
 
@@ -51,7 +50,6 @@ parts:
 | Key | Default | Description |
 |---|---|---|
 | `urdf` | Required | The machine's URDF. The meshes are referenced from the URDF |
-| `display_tolerance` | 0.00005 | How far the surfaces that the viewer draws may be from the exported meshes [m] (approximate). At startup the Backend makes meshes with fewer triangles for drawing; the physics, the magnets and the viewer's "Collision shapes" use the exported meshes. Larger is faster to draw but coarser; 0 draws the exported meshes |
 | `expand` | None | For a design that places the same unit in several places: at startup, expands in memory the joints that only the first unit has to all units. Write all three of the following |
 | `expand.template` | | The link name of the unit that has the joints (e.g. `unit_1`). It must match the form of `copies` |
 | `expand.copies` | | The form of the units' link names, with `{n}` as the number (e.g. `"unit_{n}"`) |
@@ -156,7 +154,7 @@ The kind follows from the URDF. Only `belt`, `dynamic` and `jointed` are written
 
 ### Common keys
 
-All of these except `extend`, `sensors` and `outputs` can be written in `parts.defaults`.
+All of these except `extend` can be written in `parts.defaults`.
 
 | Key | Default | Description |
 |---|---|---|
@@ -165,7 +163,6 @@ All of these except `extend`, `sensors` and `outputs` can be written in `parts.d
 | `concavity` | 0.05 | How finely a concave shape is split into convex pieces (CoACD's threshold). Smaller is closer to the original, with more pieces. For `collision: mesh` |
 | `simplify` | None | How far the collision shape may deviate from the original [m]. Reduces the vertices of each convex piece for speed. For any `collision` but `none` |
 | `extend` | None | Direction and length by which to extend the collision shape, `[x, y, z]` [m] (in the part's frame). Closes narrow gaps that items cannot pass, so that a pushed item does not slip through. The appearance does not change. Mesh parts only |
-| `sensors`, `outputs` | None | [Input and output devices](#sensors-and-outputs-of-a-part) |
 
 `collision`:
 
@@ -228,7 +225,7 @@ The device that moves a `kinematic` or `jointed` part. A part can have only one.
 | Key | Applies to | Description |
 |---|---|---|
 | `device` | All | A name in `devices` |
-| `id` | All | `device_id` (an integer from 0, unique in the whole file). Use the same number as in `device-ids` of the Sim Frontend's devicetree. When the pattern matches several parts, a list in the order of the part names |
+| `id` | All | `device_id` (an integer from 0, unique in this file and `io_model.yaml` together). Use the same number as in `device-ids` of the Sim Frontend's devicetree. When the pattern matches several parts, a list in the order of the part names |
 | `gear` | Stepper, rotating joint | Motor revolutions per revolution of the joint |
 | `lead_mm` | Stepper, linear joint | Travel of the joint per motor revolution [mm] |
 | `positive` | Stepper, servo on the joint's axis, ESC, DC motor | `increase` or `decrease`: whether a step in the positive direction (for a servo a larger angle, for an ESC or DC motor its rotation) increases or decreases the joint's value |
@@ -236,61 +233,6 @@ The device that moves a `kinematic` or `jointed` part. A part can have only one.
 | `angle_at_lower`, `angle_at_upper` | Servo through a linkage or the like | The servo's angles at the joint's lower and upper limits [°], proportional in between. Cannot be combined with `angle_at_zero` |
 
 An ESC (on a `kinematic` part) and a DC motor (on a `jointed` part) go on a rotating joint without a range (`continuous`). For a servo, the whole range of motion must fit within the servo's 0 to `max_angle`.
-
-### sensors and outputs of a part
-
-These assign the Sim Frontend's input and output devices to a part. Both are lists whose elements have `id` (written as in `actuator`), `type` and `model`.
-
-| Key | `type` | `model` | Behavior |
-|---|---|---|---|
-| `sensors` | `hall`, `gpio_input` | `dummy` | Ignores the part's position and takes the value set by the test API `POST /api/dummy_sensors/{device_id}` |
-| `sensors` | `gpio_input` | `wired` | Follows the ON/OFF state of the connected switch (`switches`) or sensor (top-level `sensors`) |
-| `sensors` | `imu` | `ideal` | Measures the part's motion: angular velocity and specific force (acceleration − gravity; 1 g upward at rest) |
-| `sensors` | `optical_flow` | `ideal` | Measures the part's motion: the distance along the link's −z and the ground velocity along x and y |
-| `sensors` | `magnetometer` | `ideal` | Measures the magnetic field at the part (`magnetic` in `world.mujoco`) |
-| `sensors` | `encoder` | `ideal` | Measures the angle of the joint that turns the part, in counts. It starts from 0 when the Sim Frontend connects |
-| `outputs` | `gpio_output` | `dummy` | Only records the value and does not move the part |
-
-```yaml
-parts:
-  stopper_sensor:
-    sensors:
-      - {id: 21, type: gpio_input, model: wired}
-```
-
-`imu`, `optical_flow`, `magnetometer` and `encoder` also take the following keys. Except for `encoder`, values are measured in the frame of the sensor's link (x, y, z).
-
-| Key | Applies to | Description |
-|---|---|---|
-| `link` | All but `encoder` | Name of the sensor's link (a link fixed to the part) |
-| `rate_hz` | All | Measurements per second. The physics rate (`1 / timestep`) must be a multiple of it |
-| `max_range` | `optical_flow` | Measurable distance [m]. With nothing inside it, the sensor reports that it could not measure |
-| `counts_per_rev` | `encoder` | Counts per revolution |
-| `positive` | `encoder` | `increase` or `decrease`: whether the count goes up or down when the joint's value increases |
-
-## switches
-
-Push buttons shown in the browser, on only while pressed. The keys are the names of the switches (letters, digits, `_`, `-`).
-
-| Key | Default | Description |
-|---|---|---|
-| `gpio` | Required | The `id` of the connected `gpio_input` (`model: wired`). It cannot be shared with another switch or sensor |
-| `label` | The name | The name shown in the viewer |
-| `key` | None | The keyboard key that presses it ([KeyboardEvent.code](https://developer.mozilla.org/docs/Web/API/KeyboardEvent/code), e.g. `ArrowLeft`) |
-
-## sensors (top level)
-
-Sensors that detect items by contact or distance. The `sensors` inside `parts` are the Sim Frontend's input devices; these say what is detected and when, and `gpio` connects the two. The keys are the names of the sensors (letters, digits, `_`, `-`).
-
-| Key | Default | Description |
-|---|---|---|
-| `part` | Required | Name of the part whose surface detects (no patterns). It needs a collision shape |
-| `type` | Required | `contact` (pressed) or `proximity` (close). Decided by the threshold alone |
-| `min_force` | Required for `contact` | On when pressed with at least this force [N] |
-| `range` | Required for `proximity` | On when the distance between the surfaces is within this [m] |
-| `detects` | All kinds | List of the kinds of items to detect (names in `items`) |
-| `hold_ms` | 0 | How long it stays on after the detection ends [ms]. Keeps short hits from being missed and chatter from being counted repeatedly |
-| `gpio` | Required | The `id` of the connected `gpio_input` (`model: wired`) |
 
 ## items
 
@@ -314,7 +256,6 @@ items:
 | `urdf` | Required | The item's URDF (one rigid body). Mass, center of mass and inertia come from it |
 | `max` | Required | The most that can exist at the same time |
 | `drop` | Required | Where they are dropped (table below) |
-| `label` | The name | The name shown in the viewer |
 | `collision` | `round_box` | The collision shape (table below) |
 | `round_radius` | Required for `round_box` | Radius of the rounded corners [m] |
 | `links` | None | `collision` for patterns of link names. `none` leaves out that link's shape (e.g. an embedded magnet) |
@@ -373,17 +314,3 @@ magnets:
   machine:
     "*_lifter_magnet": {grade: N35, north: [0, 0, 1], ring: 12, rings: 4, range: 0.04}
 ```
-
-## trace
-
-Defaults for recording the items' motion ("Motion recording" in the viewer, `POST /api/trace`). They do not change the results of the physics.
-
-| Key | Default | Description |
-|---|---|---|
-| `parts` | `[]` | List of patterns of the part names to analyze. Empty means all |
-| `rate` | 100 | Recordings per second |
-| `turn_deg` | 20 | Report motions that turn an item by at least this angle [°] |
-| `lift` | None | Settings of the output on lifted items (`GET /api/trace/lifts`, "JSON for AI" in the viewer) |
-| `lift.parts` | Required | List of patterns of the names of the parts that lift items |
-| `lift.rise` | Required | Includes the items that rose by at least this height [m] |
-| `lift.notes` | Empty | A description of the machine for the reader, included in the output as it is |
