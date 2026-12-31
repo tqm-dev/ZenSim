@@ -21,11 +21,11 @@ The 3D models are created with 3D CAD software such as [SolidCraft](https://soli
     <td width="50%"><img src="docs/images/zensim_pinball.gif" alt="The pinball sample running in ZenSim"></td>
   </tr>
   <tr>
-    <td colspan="2"><b><a href="samples/drone/README.md">Drone</a></b>: Takes off, flies around and turns under <a href="https://github.com/CogniPilot/cerebri">CogniPilot Cerebri</a>'s flight control (played at 1.5× speed).</td>
+    <td colspan="2"><b><a href="samples/drone/README.md">Drone</a></b>: Four drones take off, fly a plan without hitting each other and land, under <a href="https://github.com/CogniPilot/cerebri">CogniPilot Cerebri</a>'s flight control (played at 2× speed).</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/solidcraft_drone.png" alt="The drone design in SolidCraft"></td>
-    <td width="50%"><img src="docs/images/zensim_drone.gif" alt="The drone sample running in ZenSim"></td>
+    <td width="50%"><img src="docs/images/zensim_drone.gif" alt="The drone sample running in ZenSim: four drones flying at once"></td>
   </tr>
   <tr>
     <td colspan="2"><b><a href="samples/rover/README.md">Rover</a></b>: Follows the figure-eight course by itself, then is driven by hand, under <a href="https://github.com/CogniPilot/cerebri">CogniPilot Cerebri</a>'s vehicle control (played at 1.5× speed).</td>
@@ -170,8 +170,14 @@ A project can let the controllers drive its machine instead (the drone and the r
 
 The panels are those of the page: the side panel, the switches and the messages. Downloads are left out. To leave, press **Exit** on them.
 
+The drone sample in VR, seen from the headset and flown with its controllers:
+
+<p align="center">
+  <img src="docs/images/zensim_drone_vr.gif" alt="The drone sample in VR on a Meta Quest: four drones in their real size, and the panels at the hand">
+</p>
+
 ## License
 
 Copyright (C) 2026 Takuma Hayashi
 
-ZenSim and its sample projects, their 3D models included, are licensed under the GNU Affero General Public License, version 3 or (at your option) any later version (`AGPL-3.0-or-later`): see [LICENSE](LICENSE). The git submodules in `modules/`, and the parts marked in the files themselves, are under their own licenses.
+ZenSim and its sample projects, their 3D models included, are licensed under the GNU Affero General Public License, version 3 or (at your option) any later version (`AGPL-3.0-or-later`): see [LICENSE](LICENSE). The git submodules in `modules/`, and the parts marked in the files themselves, are under their own licenses. The airframe of the drone sample's 3D model is made from that of [CogniPilot RDD2](https://github.com/CogniPilot/rdd2) (Copyright 2023 CogniPilot Foundation, Apache-2.0: [samples/drone/machine/LICENSE.rdd2](samples/drone/machine/LICENSE.rdd2)).
