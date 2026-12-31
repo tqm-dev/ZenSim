@@ -29,8 +29,6 @@ world.mujoco are MuJoCo's.
 
     world:
       gravity: [0, 0, -9.81]     # m/s2
-      device_motion: realtime    # the devices' time, and how their parts move when the physics is
-                                 # slower than real time (DEVICE_MOTIONS)
       mujoco:                    # MuJoCo's settings (MUJOCO, its defaults)
         timestep: 0.002          # s: the physics step
         solver: Newton           # Newton | CG | PGS
@@ -149,31 +147,33 @@ Settings of type kinematic:
                device never changes hands unseen).
 
 The devices (the top-level `devices`): what each motor is, whatever part it moves, by a name
-the parts' actuators refer to; a type, optionally its model (default, and only: ideal), and in
-params the settings of that type (DEVICE_PARAMS; those of DEVICE_DEFAULTS may be left out):
-  stepper      steps_per_rev, disabled (default, and only: hold)
+the parts' actuators refer to; a type, and in params the settings of that type (DEVICE_PARAMS):
+  stepper      steps_per_rev. Not enabled, it holds its position too
   servo        a hobby servo on a PWM signal: min_pulse_us, max_pulse_us (the pulse widths of the
-               angles 0 and max_angle_deg), max_angle_deg (degrees), speed_dps (degrees per second),
-               signal_off (default, and only: hold; `off` alone is a boolean in YAML)
+               angles 0 and max_angle_deg), max_angle_deg (degrees), speed_dps (degrees per second).
+               Without a signal it holds its position
   esc          a brushless motor with its speed controller, on a PWM signal: min_pulse_us,
                max_pulse_us (the pulse widths of 0 and max_rpm; linear between), max_rpm,
                time_constant_ms (the speed follows the signal as a first-order lag, whatever the
-               load). signal_off (default, and only: stop)
+               load). Without a signal it stops
   motor        a DC motor (with its gear) and its driver, on a PWM signal: min_pulse_us, max_pulse_us
                (the pulse widths of full speed backward and forward; standstill halfway, linear
                between), max_rpm (without a load), stall_torque (N m at standstill, at full signal:
-               the torque falls linearly to 0 at the speed of the signal). signal_off (default, and
-               only: stop)
+               the torque falls linearly to 0 at the speed of the signal). Without a
+               signal: as at standstill
 
 The model (the `model` section, required): the machine's URDF, as SolidCraft exports it, and
 the placements of a repeated unit to expand (expand_units.py):
 
     model:
       urdf: urdf/machine.urdf    # relative to this file; its meshes next to it
-      expand:                    # optional: a unit placed several times, joints in the first only
-        template: unit_1         # the link whose subtree has the joints
-        copies: unit_{n}         # the links of the template and its copies; {n} a number
-        prefix: u{i}_            # the names of copy n's parts: i = n - the template's n
+      units:                     # optional: several of one unit, a node each. The other settings are those of the first
+        template: drone          # the link of the unit
+        places: [[0, 0, 0], [0, 1, 0]]   # m: where each stands, from where the design has it
+                                 # or, for a design that has them all, with joints in the first only,
+                                 # copies: unit_{n}: the links of the units; {n} a number
+        prefix: u{i}_            # the names of unit i's parts (the first, 0, keeps its own)
+      expand:                    # the same with copies (template, copies, prefix), with settings written for all
 
 Items (the `items` section, optional): what the machine handles (workpieces: coins,
 balls, blocks), dynamic bodies that gravity and contacts move, by kind. Each kind is a model of its
@@ -220,12 +220,13 @@ are links of the URDFs, cylinders (`ring`) or rectangular blocks (`grid`), in th
                          grid: 7}   # a block, not a cylinder: grid x grid points on each end face
 """
 
-import fnmatch
 import math
 import re
 from pathlib import Path
 
 import yaml
+
+import expand_units
 
 
 class _UniqueKeyLoader(yaml.SafeLoader):
@@ -267,16 +268,13 @@ TYPES_BY_JOINT = {
     "floating": ("dynamic",),
 }
 # A device of the top-level `devices` (what the device is, whatever it moves), and its `params` by its type
-DEVICE_KEYS = {"type", "model"}
+DEVICE_KEYS = {"type"}
 DEVICE_PARAMS = {
-    "stepper": {"steps_per_rev", "disabled"},
-    "servo": {"min_pulse_us", "max_pulse_us", "max_angle_deg", "speed_dps", "signal_off"},
-    "esc": {"min_pulse_us", "max_pulse_us", "max_rpm", "time_constant_ms", "signal_off"},
-    "motor": {"min_pulse_us", "max_pulse_us", "max_rpm", "stall_torque", "signal_off"},
+    "stepper": {"steps_per_rev"},
+    "servo": {"min_pulse_us", "max_pulse_us", "max_angle_deg", "speed_dps"},
+    "esc": {"min_pulse_us", "max_pulse_us", "max_rpm", "time_constant_ms"},
+    "motor": {"min_pulse_us", "max_pulse_us", "max_rpm", "stall_torque"},
 }
-# What a device's settings are when left out: so far, the only thing each can be
-DEVICE_DEFAULTS = {"stepper": {"model": "ideal", "disabled": "hold"}, "servo": {"model": "ideal", "signal_off": "hold"},
-                   "esc": {"model": "ideal", "signal_off": "stop"}, "motor": {"model": "ideal", "signal_off": "stop"}}
 # A part's actuator: which device (by name) and how it is fitted to the part's joint, and its `params` by the
 # device's type
 MOUNT_KEYS = {"id", "device", "positive"}
@@ -294,7 +292,7 @@ RENAMED = {k: f"{k}_deg" for k in ("max_angle", "angle_at_zero", "angle_at_lower
 PROPELLER = ("thrust", "torque", "rpm", "rotation")  # a part's propeller: what it needs
 PART_DEFAULT_KEYS = {"collision", "simplify", "friction", "concavity"}  # parts.defaults
 SECTIONS = ("model", "world", "devices", "parts", "items", "magnets")
-MODEL_KEYS = {"urdf", "expand"}
+MODEL_KEYS = {"urdf", "units", "expand"}
 ITEM_KEYS = {"urdf", "max", "magnet", "collision", "round_radius", "remove_below", "friction",
              "linear_damping", "angular_damping", "links", "drop"}
 # items.defaults: what is not a kind's own (its model, how many, where it drops, its magnet)
@@ -316,27 +314,13 @@ DROP_FACES = ("random", "up", "down")
 ITEM_DEFAULTS = {"collision": "round_box", "round_radius": 0.0, "remove_below": None, "friction": 0.5,
                  "linear_damping": 0.0, "angular_damping": 0.0, "links": {},
                  "magnet": None}
-WORLD = {"gravity": [0.0, 0.0, -9.81], "device_motion": "realtime"}
+WORLD = {"gravity": [0.0, 0.0, -9.81]}
 # MuJoCo's own settings (world.mujoco), with its defaults
 MUJOCO = {"timestep": 0.002, "solver": "Newton", "cone": "pyramidal", "iterations": 100, "ls_iterations": 50,
           "impratio": 1.0, "noslip_iterations": 0, "margin": 0.0, "threads": 1,
           "solref": [0.02, 1.0], "solimp": [0.9, 0.95, 0.001, 0.5, 2.0], "magnetic": [0.0, -0.5, 0.0]}
 MUJOCO_COUNTS = ("iterations", "ls_iterations", "noslip_iterations", "threads")
 MUJOCO_CHOICES = {"solver": ("Newton", "CG", "PGS"), "cone": ("pyramidal", "elliptic")}
-DEVICE_MOTIONS = {
-    # realtime, speed_limited: the frontend runs in real time; a physics step takes longer than its tick when there is
-    # much to compute (many items), and then the simulation falls behind real time.
-    "realtime": "each step puts the part where the device is in real time: when the physics falls "
-                "behind, a part moves in one step what the device made in the real time the step took "
-                "(the part goes too fast for the physics: it kicks the items it touches)",
-    "speed_limited": "in one step a part moves at most the device's speed (a stepper's at its last pulse "
-                     "interval, a servo's speed_dps) times the step's time: when the physics falls behind, "
-                     "the part falls behind the frontend and catches up later (it keeps moving after the "
-                     "frontend has stopped it)",
-    # The frontend takes its time from the simulation (renode_clock.py): both fall behind real time together
-    "simulated": "the devices run in simulated time, as the frontend does; a part moves at most the device's "
-                 "speed times the step's time, so a message that comes late does not make it jump",
-}
 DEFAULTS = {"collision": "mesh", "simplify": None, "friction": 0.5, "concavity": 0.05, "extend": None}
 
 
@@ -388,7 +372,7 @@ def _check(where, settings, allowed):
     unknown = set(settings) - allowed
     if moved := sorted(unknown & {"sensors", "outputs"}):
         raise ConfigError(f"{where}: {', '.join(moved)} of a part go in io_model.yaml ({', '.join(moved)}, by name, with "
-                          "part; a gpio_input with model wired goes in its gpio_inputs)")
+                          "part; a gpio_input that a switch or a sensor turns on goes in its gpio_inputs)")
     if unknown:
         raise ConfigError(f"{where}: unknown setting {', '.join(sorted(unknown))} (allowed: {', '.join(sorted(allowed))})")
     out = {}
@@ -486,9 +470,9 @@ def read_yaml(path, sections=SECTIONS, gone=None):
     return data
 
 
-def free_parts(path, data, robot):
+def free_parts(path, data, robot, units):
     """Make the parts that phy_model.yaml calls `type: dynamic` free in the URDF `robot` (in place):
-    the fixed joint that holds each to the ground becomes a floating one."""
+    the fixed joint that holds each to the ground becomes a floating one. `units`: expand_units.Units."""
     parts = data.get("parts")
     patterns = [str(p) for p, s in (parts.items() if isinstance(parts, dict) else ())
                 if isinstance(s, dict) and s.get("type") == "dynamic"]
@@ -505,7 +489,7 @@ def free_parts(path, data, robot):
         return None
 
     free = [link.get("name") for link in robot.findall("link")
-            if any(fnmatch.fnmatchcase(link.get("name"), p) for p in patterns)]
+            if any(units.matches(link.get("name"), p) for p in patterns)]
     for link in free:
         where = f"{path}: part {link} (type dynamic)"
         if link not in joints:
@@ -519,10 +503,8 @@ def free_parts(path, data, robot):
 
 
 def model_settings(path, data):
-    """The `model` section of a phy_model.yaml (read_yaml), checked: {urdf (its path), expand
+    """The `model` section of a phy_model.yaml (read_yaml), checked: {urdf (its path), units
     (expand_units.settings, or None)}."""
-    import expand_units
-
     path = Path(path)
     where = f"{path}: model"
     m = data.get("model")
@@ -530,26 +512,31 @@ def model_settings(path, data):
         raise ConfigError(f"{where}: display_tolerance goes in io_model.yaml, as display.tolerance")
     if not isinstance(m, dict) or "urdf" not in m or set(m) - MODEL_KEYS:
         raise ConfigError(f"{where}: give urdf (the machine's URDF, relative to this file) and, for a unit "
-                          "placed several times, expand")
+                          "there is several times, units")
     urdf = (path.parent / str(m["urdf"])).resolve()
     if not urdf.is_file():
         raise ConfigError(f"{where}: urdf {m['urdf']} not found ({urdf})")
-    expand = None
-    if m.get("expand") is not None:
-        try:
-            expand = expand_units.settings(f"{where}.expand", m["expand"])
-        except expand_units.ExpandError as e:
-            raise ConfigError(str(e)) from None
-    return {"urdf": urdf, "expand": expand}
+    if m.get("units") is not None and m.get("expand") is not None:
+        raise ConfigError(f"{where}: give units or expand, not both")
+    units = None
+    try:
+        if m.get("units") is not None:
+            units = expand_units.settings(f"{where}.units", m["units"], each=True)
+        elif m.get("expand") is not None:
+            units = expand_units.settings(f"{where}.expand", m["expand"])
+    except expand_units.ExpandError as e:
+        raise ConfigError(str(e)) from None
+    return {"urdf": urdf, "units": units}
 
 
 class PhysicsConfig:
     """phy_model.yaml resolved against a model: `parts` {object id: settings}, `world`,
     the actuators, `items`, `magnets` and `warnings`. `data`: the file's
-    sections (read_yaml) when they are read already."""
+    sections (read_yaml) when they are read already. `units`: the machine's expand_units.Units."""
 
-    def __init__(self, path, model, scene, data=None):
+    def __init__(self, path, model, scene, data=None, units=None):
         self.path = Path(path)
+        self.units = units or expand_units.Units()
         if data is None:
             data = read_yaml(self.path)
 
@@ -564,13 +551,13 @@ class PhysicsConfig:
 
         objects = {o["id"]: o for o in scene["objects"]}
         self.warnings = [f"parts.{p}: matches no part" for p in rules
-                         if not any(fnmatch.fnmatchcase(oid, p) for oid in objects)]
+                         if not any(self.units.matches(oid, p) for oid in objects)]
         self.parts, wrong = {}, []
         for oid, obj in objects.items():
             s = dict(defaults)
             types = {}      # {type: the first pattern that gives it}
             for pattern, settings in rules.items():
-                if fnmatch.fnmatchcase(oid, pattern):
+                if self.units.matches(oid, pattern):
                     propeller = {**s.get("propeller", {}), **settings.get("propeller", {})}
                     s.update(settings)
                     if propeller:
@@ -656,11 +643,6 @@ class PhysicsConfig:
             if not isinstance(g, list) or len(g) != 3:
                 raise ConfigError(f"{where}.gravity must be [x, y, z]")
             out["gravity"] = [_number("world", "gravity", v) for v in g]
-        if "device_motion" in world:
-            if world["device_motion"] not in DEVICE_MOTIONS:
-                raise ConfigError(f"{where}.device_motion must be one of {', '.join(DEVICE_MOTIONS)}, "
-                                  f"not {world['device_motion']!r}")
-            out["device_motion"] = world["device_motion"]
 
         def whole(w, key, v):
             least = 0 if key in ("noslip_iterations", "threads") else 1
@@ -705,7 +687,8 @@ class PhysicsConfig:
         machine = m["machine"] or {}
         if not isinstance(machine, dict):
             raise ConfigError(f"{where}.machine: map link name patterns to the magnets' settings")
-        out["machine"] = {str(p): _magnet(f"{where}.machine.{p}", ms, MAGNET_SETTINGS) for p, ms in machine.items()}
+        out["machine"] = self.units.spread(
+            {str(p): _magnet(f"{where}.machine.{p}", ms, MAGNET_SETTINGS) for p, ms in machine.items()}, self.units.members)
         return out
 
     def _item(self, kind, t):
@@ -773,8 +756,8 @@ class PhysicsConfig:
         return out
 
     def _devices(self, defs):
-        """{name: device} from the top-level `devices`: each a type, a model and the settings of that type
-        (DEVICE_PARAMS), unfolded; checked when an actuator uses it."""
+        """{name: device} from the top-level `devices`: each a type and the settings of that type (DEVICE_PARAMS),
+        unfolded; checked when an actuator uses it."""
         if not isinstance(defs, dict):
             raise ConfigError(f"{self.path}: devices must map device names to settings")
         out = {}
@@ -782,9 +765,8 @@ class PhysicsConfig:
             where = f"{self.path}: devices.{name}"
             if not isinstance(d, dict) or d.get("type") not in DEVICE_PARAMS:
                 raise ConfigError(f"{where}: give type ({' | '.join(DEVICE_PARAMS)}) and in params the settings of that type")
-            out[str(name)] = {**DEVICE_DEFAULTS[d["type"]],
-                              **unfold(where, d, DEVICE_KEYS, DEVICE_PARAMS[d["type"]], f"a device of type {d['type']}",
-                                       "; how it is fitted to a part goes in the part's actuator")}
+            out[str(name)] = unfold(where, d, DEVICE_KEYS, DEVICE_PARAMS[d["type"]], f"a device of type {d['type']}",
+                                    "; how it is fitted to a part goes in the part's actuator")
         return out
 
     def _actuators(self, rules, model):
@@ -792,8 +774,7 @@ class PhysicsConfig:
         each refers to a device of `devices` by name (device) and gives how it is fitted."""
         out, owner = {}, {}
         for pattern, a in rules.items():
-            matched = sorted(oid for oid in self.parts if fnmatch.fnmatchcase(oid, pattern))
-            if not matched:
+            if not any(self.units.matches(oid, pattern) for oid in self.parts):
                 continue  # warned about already
             where = f"{self.path}: parts.{pattern}.actuator"
             name = a.get("device")
@@ -803,16 +784,11 @@ class PhysicsConfig:
             d = self.devices[name]
             a = unfold(where, a, MOUNT_KEYS, MOUNT_PARAMS[d["type"]], f"an actuator with a device of type {d['type']}",
                        f"; what the device is goes in devices.{name}")
-            ids = a.get("id")
-            if isinstance(ids, list):
-                if len(ids) != len(matched):
-                    raise ConfigError(f"{where}: {len(ids)} ids for {len(matched)} parts ({', '.join(matched)})")
-            elif len(matched) == 1:
-                ids = [ids]
-            else:
-                raise ConfigError(f"{where}: the pattern matches {len(matched)} parts ({', '.join(matched)}): "
-                                  "give a list of ids, one per part in this order")
-            for oid, did in zip(matched, ids):
+            try:
+                fitted = self.units.device_ids(where, self.parts, pattern, a.get("id"))
+            except expand_units.ExpandError as e:
+                raise ConfigError(str(e)) from None
+            for oid, did in fitted:
                 s = self.parts[oid]
                 if oid in owner:
                     raise ConfigError(f"{where}: part {oid} has an actuator from parts.{owner[oid]} already")
@@ -895,21 +871,14 @@ class PhysicsConfig:
         """{object id: {type, joint, radius}} from the parts' `surface` settings."""
         out = {}
         for pattern, a in rules.items():
-            matched = sorted(oid for oid in self.parts if fnmatch.fnmatchcase(oid, pattern))
-            if not matched:
-                continue  # warned about already
             where = f"{self.path}: parts.{pattern} (type {a['type']})"
             radius = a["radius"]
-            joints = a["joint"]
-            if isinstance(joints, list):
-                if len(joints) != len(matched):
-                    raise ConfigError(f"{where}: {len(joints)} joints for {len(matched)} parts ({', '.join(matched)})")
-            elif len(matched) == 1:
-                joints = [joints]
-            else:
-                raise ConfigError(f"{where}: the pattern matches {len(matched)} parts ({', '.join(matched)}): "
-                                  "give a list of joints, one per part in this order")
-            for oid, name in zip(matched, joints):
+            try:  # (a joint of the machine as a whole is the same one for each unit)
+                turned = self.units.assign(where, self.parts, pattern, a["joint"], "joints",
+                                           lambda name, unit: self.units.names.get((unit, name), name))
+            except expand_units.ExpandError as e:
+                raise ConfigError(str(e)) from None
+            for oid, name in turned:
                 s = self.parts[oid]
                 if oid in out:
                     raise ConfigError(f"{where}: part {oid} has a surface already")
@@ -1016,19 +985,21 @@ def _actuator(where, a, joint):
     return {"stepper": _stepper, "servo": _servo, "esc": _esc, "motor": _motor}[kind](where, a, joint)
 
 
+def _positive(where, a):
+    if a["positive"] not in ("increase", "decrease"):
+        raise ConfigError(f"{where}: positive must be increase or decrease, not {a['positive']!r}")
+
+
 def _stepper(where, a, joint):
     if joint.mimic or joint.type not in ("revolute", "continuous", "prismatic"):
         raise ConfigError(f"{where}: its joint {joint.name} ({joint.type}) cannot be driven by a stepper")
-    for key in ("steps_per_rev", "positive", "disabled", "model"):
+    for key in ("steps_per_rev", "positive"):
         if key not in a:
             raise ConfigError(f"{where}: {key} is required")
     spr = a["steps_per_rev"]
     if isinstance(spr, bool) or not isinstance(spr, int) or spr <= 0:
         raise ConfigError(f"{where}: steps_per_rev must be a positive integer, not {spr!r}")
-    choices = {"positive": ("increase", "decrease"), "disabled": ("hold",), "model": ("ideal",)}
-    for key, allowed in choices.items():
-        if a[key] not in allowed:
-            raise ConfigError(f"{where}: {key} must be {' or '.join(allowed)}, not {a[key]!r}")
+    _positive(where, a)
     if joint.type == "prismatic":
         if "gear" in a or "lead_mm" not in a:
             raise ConfigError(f"{where}: its joint {joint.name} is prismatic: give lead_mm (mm per motor turn), not gear")
@@ -1066,8 +1037,7 @@ def _servo(where, a, joint):
         if joint.type != "revolute":
             raise ConfigError(f"{where}: angle_at_zero_deg is for a revolute joint on the servo's shaft, "
                               f"not {joint.name} ({joint.type}): give angle_at_lower_deg and angle_at_upper_deg")
-        if a["positive"] not in ("increase", "decrease"):
-            raise ConfigError(f"{where}: positive must be increase or decrease, not {a['positive']!r}")
+        _positive(where, a)
         zero, sign = _number(where, "angle_at_zero_deg", a["angle_at_zero_deg"]), 1 if a["positive"] == "increase" else -1
         a["angle_at_lower_deg"] = zero + sign * math.degrees(joint.lower)
         a["angle_at_upper_deg"] = zero + sign * math.degrees(joint.upper)
@@ -1083,9 +1053,6 @@ def _servo(where, a, joint):
                               + (" (from angle_at_zero_deg and the joint's limits)" if a["shaft"] else ""))
     if a["angle_at_lower_deg"] == a["angle_at_upper_deg"]:
         raise ConfigError(f"{where}: angle_at_lower_deg and angle_at_upper_deg must differ")
-    for key, allowed in {"signal_off": ("hold",), "model": ("ideal",)}.items():
-        if a[key] not in allowed:
-            raise ConfigError(f"{where}: {key} must be {' or '.join(allowed)}, not {a[key]!r}")
     if joint.lower >= joint.upper:
         raise ConfigError(f"{where}: its joint {joint.name} has no range ({joint.lower} to {joint.upper})")
     return {**a, "joint": joint.name, "limits": (joint.lower, joint.upper)}
@@ -1104,9 +1071,7 @@ def _esc(where, a, joint):
         a[key] = _number(where, key, a[key], positive=True)
     if a["min_pulse_us"] >= a["max_pulse_us"]:
         raise ConfigError(f"{where}: min_pulse_us must be below max_pulse_us")
-    for key, allowed in {"positive": ("increase", "decrease"), "signal_off": ("stop",), "model": ("ideal",)}.items():
-        if a[key] not in allowed:
-            raise ConfigError(f"{where}: {key} must be {' or '.join(allowed)}, not {a[key]!r}")
+    _positive(where, a)
     speed = a["max_rpm"] * 2 * math.pi / 60
     return {**a, "joint": joint.name, "limits": None, "speed": speed if a["positive"] == "increase" else -speed}
 
@@ -1125,8 +1090,6 @@ def _motor(where, a, joint):
     a["min_pulse_us"] = _number(where, "min_pulse_us", a["min_pulse_us"])
     if not 0 <= a["min_pulse_us"] < a["max_pulse_us"]:
         raise ConfigError(f"{where}: min_pulse_us must be from 0 to below max_pulse_us")
-    for key, allowed in {"positive": ("increase", "decrease"), "signal_off": ("stop",), "model": ("ideal",)}.items():
-        if a[key] not in allowed:
-            raise ConfigError(f"{where}: {key} must be {' or '.join(allowed)}, not {a[key]!r}")
+    _positive(where, a)
     speed = a["max_rpm"] * 2 * math.pi / 60
     return {**a, "joint": joint.name, "limits": None, "speed": speed if a["positive"] == "increase" else -speed}

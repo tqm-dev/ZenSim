@@ -67,6 +67,10 @@
 		compatible = "zen,sim-magnetometer";
 	};
 
+	place: position {
+		compatible = "zen,sim-position";
+	};
+
 	flow: optical-flow {
 		compatible = "zen,sim-optical-flow";
 	};
@@ -119,6 +123,7 @@
 		compatible = "zen,position-sensors";
 		flow = <&flow>;
 		magnetometer = <&mag>;
+		position = <&place>;
 	};
 
 	pilot: pilot {
@@ -132,6 +137,8 @@
 
 	sim-backend {
 		compatible = "zen,sim-backend";
+		/* The ids are the first drone's */
+		each-unit;
 
 		esc-0 {
 			device = <&esc0>;
@@ -166,6 +173,11 @@
 		magnetometer {
 			device = <&mag>;
 			device-ids = <6>;
+		};
+
+		position {
+			device = <&place>;
+			device-ids = <7>;
 		};
 	};
 };

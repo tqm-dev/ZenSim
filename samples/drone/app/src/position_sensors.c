@@ -21,10 +21,10 @@
  * finder and optical flow sensor:
  *
  *   topic_magnetic_field: the magnetometer's
- *   topic_odometry_ethernet: the place (Cerebri has it from cameras round the room, over Ethernet). The height
- *     is the range; x and y add up the velocity from the optical flow, turned by the estimated attitude
+ *   topic_odometry_ethernet: the place (Cerebri has it from cameras round the room, over Ethernet). x and y are
+ *     the position sensor's, the same for all the drones; the height is the range
  *
- * With no floor in the sensor's range, the place goes on with the velocity Cerebri estimates.
+ * With no floor in the sensor's range, the height goes on with the velocity Cerebri estimates.
  */
 
 #define DT_DRV_COMPAT zen_position_sensors
@@ -41,6 +41,8 @@ LOG_MODULE_REGISTER(position_sensors, CONFIG_PILOT_LOG_LEVEL);
 
 static const struct device *const flow = DEVICE_DT_GET(DT_INST_PHANDLE(0, flow));
 static const struct device *const mag = DEVICE_DT_GET(DT_INST_PHANDLE(0, magnetometer));
+
+static const struct device *const position = DEVICE_DT_GET(DT_INST_PHANDLE(0, position));
 
 static K_SEM_DEFINE(sampled, 0, 1);
 
@@ -102,11 +104,15 @@ static void publish_place(double dt)
 	};
 	static synapse_pb_Odometry estimate;
 	struct sensor_value range;
-	struct sensor_value speed[2];
+	struct sensor_value at[3];
 	double body[3];
 	double world[3];
 	bool floor;
 
+	if ((sensor_sample_fetch(position) != 0) ||
+	    (sensor_channel_get(position, (enum sensor_channel)SIM_SENSOR_CHAN_PLACE_XYZ, at) != 0)) {
+		return;
+	}
 	if ((zros_topic_read(&topic_odometry_estimator, &estimate) != 0) || !estimate.has_pose) {
 		/* Not running yet: level */
 		estimate = (synapse_pb_Odometry){.pose.orientation.w = 1.0};
@@ -116,15 +122,9 @@ static void publish_place(double dt)
 	body[2] = estimate.twist.linear.z;
 
 	floor = (sensor_sample_fetch(flow) == 0) &&
-		(sensor_channel_get(flow, SENSOR_CHAN_DISTANCE, &range) == 0) &&
-		(sensor_channel_get(flow, (enum sensor_channel)SIM_SENSOR_CHAN_VELOCITY_XY, speed) == 0);
-	if (floor) {
-		body[0] = sensor_value_to_double(&speed[0]);
-		body[1] = sensor_value_to_double(&speed[1]);
-	}
-	to_world(&estimate.pose.orientation, body, world);
-	msg.pose.position.x += world[0] * dt;
-	msg.pose.position.y += world[1] * dt;
+		(sensor_channel_get(flow, SENSOR_CHAN_DISTANCE, &range) == 0);
+	msg.pose.position.x = sensor_value_to_double(&at[0]);
+	msg.pose.position.y = sensor_value_to_double(&at[1]);
 	if (floor) {
 		const synapse_pb_Quaternion *q = &estimate.pose.orientation;
 
@@ -132,6 +132,7 @@ static void publish_place(double dt)
 		msg.pose.position.z = sensor_value_to_double(&range) *
 				      (1.0 - (2.0 * ((q->x * q->x) + (q->y * q->y))));
 	} else {
+		to_world(&estimate.pose.orientation, body, world);
 		msg.pose.position.z += world[2] * dt;
 	}
 	stamp_msg(&msg.stamp, k_uptime_ticks());
@@ -150,9 +151,9 @@ static void position_sensors_thread(void *p1, void *p2, void *p3)
 	ARG_UNUSED(p2);
 	ARG_UNUSED(p3);
 
-	if (!device_is_ready(mag) || !device_is_ready(flow) ||
+	if (!device_is_ready(mag) || !device_is_ready(flow) || !device_is_ready(position) ||
 	    (sensor_trigger_set(flow, &trigger, on_flow) != 0)) {
-		LOG_ERR("%s, %s: not ready", mag->name, flow->name);
+		LOG_ERR("%s, %s, %s: not ready", mag->name, flow->name, position->name);
 		return;
 	}
 

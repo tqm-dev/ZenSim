@@ -14,8 +14,8 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-"""The sensors of the motion of the parts (io_model.yaml: `sensors` of type imu, optical_flow or
-magnetometer) and of the joints (type encoder), ideal: no noise and no bias.
+"""The sensors of the motion of the parts (io_model.yaml: `sensors` of type imu, optical_flow,
+magnetometer or position) and of the joints (type encoder), ideal: no noise and no bias.
 
 A sensor is a link of the part (a component of the design): it senses where the link is, in the link's x, y
 and z. Each takes a sample every `every` physics steps, and its samples are messages for the frontend's
@@ -26,6 +26,7 @@ session that holds it (sim_frontend_api.yaml), in whole numbers of small units:
                 moves with it), or valid false when there is none within max_range; velocity (um/s): the sensor's own, along its x and y,
                 which a flow camera gives from the flow, the distance and the turning
   magnetometer  field (uG): the magnetic field
+  position      place (um): where the link is in the world, as cameras round the room would find it
 An encoder is on the joint of its part:
   encoder       position: the counts of the angle its joint has turned, counts_per_rev to a turn, up or
                 down (positive) as the joint turns positive
@@ -94,6 +95,8 @@ class MotionSensorArray:
                 self.send(did, {"accel": micro(rot_s.T @ force), "gyro": micro(turned.T @ w)})
             elif s["type"] == "magnetometer":
                 self.send(did, {"field": micro(rot_s.T @ self.magnetic)})
+            elif s["type"] == "position":
+                self.send(did, {"place": micro(pos + rot @ at)})
             else:
                 d = self.physics.ray(s["part"], pos + rot @ at, -rot_s[:, 2], s["max_range"])
                 self.send(did, {"valid": d is not None, "distance": round((d or 0.0) * 1e6),

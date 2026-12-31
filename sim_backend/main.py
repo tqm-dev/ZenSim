@@ -17,8 +17,8 @@
 """ZenSim simulator backend (FastAPI): serves the scene and streams the motion of its moving parts.
 
 A machine is a folder with its phy_model.yaml (SIM_MODEL): `model.urdf` names the URDF as
-SolidCraft exports it and, for a unit placed several times, `model.expand` how to expand its
-moving parts to every placement (expand_units.py), in memory at start: the expanded model is
+SolidCraft exports it and, for several of one unit, `model.units` (or `model.expand`) how to make
+them all (expand_units.py), in memory at start: the expanded model is
 what it serves and moves (machine.py). Viewers do not read the URDF. It turns the URDF into
 a scene of objects: one per moving link (with the fixed links below it) and one per ground
 link (a link no moving joint carries). A viewer (sim_viewer/, served by its own container)
@@ -58,7 +58,7 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
                                 "physics_hz", "max_substeps"}       (the state's "physics")
                              items: each kind's shapes, in the item's frame (the stream places
                              each item)
-                             group: the unit of a joint (model.expand), else null
+                             group: the unit of a joint (model.units, model.expand), else null
                              mimic: {joint, multiplier, offset} of a joint that follows another
                              (URDF <mimic>: value = joint's × multiplier + offset), else null;
                              it takes no target
@@ -70,6 +70,8 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
   GET  /mesh/items/<kind>/<file>  a mesh (STL) of a kind of items
   GET  /mesh/display/<file>  one of them simplified for drawing: what the scene's visuals name (display_meshes.py)
   GET  /urdf/<file>          the expanded URDF (and its meshes), for other tools
+  GET  /api/units            {"count"}: how many units the machine has (model.units, model.expand; 1 without them),
+                             a node each (sim_frontend/renode/run_nodes.sh asks)
   GET  /api/panel.js         the project's own panel in the viewer: panel.js of the machine's folder (docs/panel.md)
   GET  /api/state            one state message
   WS   /api/ws               WebSocket. On connecting, the server sends the model
@@ -147,12 +149,12 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
                                          (from the frontend also several in one, an array).
                                          From the frontend: session (first), stepper, pwm, gpio_output,
                                          sync;
-                                         to it: session, hall, gpio_input, imu, optical_flow, magnetometer, encoder, error,
+                                         to it: session, hall, gpio_input, imu, optical_flow, magnetometer, position, encoder, error,
                                          session_closed, keepalive, sync
   GET   /abstract_device                 the devices (for checking)
   GET   /abstract_device/{device_id}     a device's state (for checking)
 
-  The backend's test API for the dummy sensors (io_model.yaml `model: dummy`):
+  The backend's test API for the dummy sensors (io_model.yaml `sensors` of type hall or gpio_input):
   POST /api/dummy_sensors/{device_id}    {"active": true | false}: the sensor senses (or not);
                                          the session that holds it gets a hall message (a GPIO
                                          input: a gpio_input message)
@@ -224,7 +226,7 @@ for w in CONFIG.warnings:
 for w in IO.warnings:
     print(f"warning: {IO.path.name}: {w}", flush=True)
 for j in SCENE["joints"]:
-    j["group"] = MACHINE.group_of(j["name"])
+    j["group"] = MACHINE.units.group(j["name"])
 ITEMS = {}  # kind -> items.ItemModel
 for _kind, _its in CONFIG.items.items():
     try:
@@ -259,8 +261,7 @@ if CONFIG.magnets:  # before Sim, which builds the model again with the items
     except ValueError as e:
         sys.exit(f"error: {SIM_MODEL.name}: {e}")
     print(physics.magnets.describe(), flush=True)
-devices = DeviceHub(CONFIG.actuators, IO.sensors, IO.outputs, keepalive_ms=KEEPALIVE_MS,
-                    motion=CONFIG.world["device_motion"])
+devices = DeviceHub(CONFIG.actuators, IO.sensors, IO.outputs, keepalive_ms=KEEPALIVE_MS)
 switches = SwitchPanel(IO.switches, devices.set_gpio)
 lamps = LampPanel(IO.lamps, devices.gpio_output)
 PANEL = SIM_MODEL.parent / "panel.js"  # the project's own panel in the viewer (docs/panel.md)
@@ -294,12 +295,12 @@ if CONFIG.surfaces:  # the belts: their drive joints' axes, in the world at the 
 print("devices: " + (", ".join(f"{d} {a['type']} -> {a['part']}" for d, a in CONFIG.actuators.items()) or "none"),
       flush=True)
 print("sensors: " + (", ".join([f"{n} ({s['type']}) {s['part']} -> gpio {s['gpio_input']}" for n, s in IO.item_sensors.items()]
-                               + [f"{s['name']} ({s['type']}, {s['model']}) {s['part']} = {d}" for d, s in IO.sensors.items() if s["part"]])
+                               + [f"{s['name']} ({s['type']}) {s['part']} = {d}" for d, s in IO.sensors.items() if s["part"]])
                      or "none"), flush=True)
 print("gpio inputs: " + (", ".join(f"{n} = {d}" for n, d in IO.gpio_inputs.items()) or "none"), flush=True)
 print("switches: " + (", ".join(f"{n} -> gpio {s['gpio_input']}" for n, s in IO.switches.items()) or "none"), flush=True)
 print("lamps: " + (", ".join(f"{n} <- gpio {s['gpio_output']}" for n, s in IO.lamps.items()) or "none"), flush=True)
-print("outputs: " + (", ".join(f"{d} {o['type']} ({o['model']})" + (f" on {o['part']}" if o["part"] else "") for d, o in IO.outputs.items())
+print("outputs: " + (", ".join(f"{d} {o['type']}" + (f" on {o['part']}" if o["part"] else "") for d, o in IO.outputs.items())
                      or "none"), flush=True)
 
 
@@ -325,7 +326,7 @@ def versioned_meshes(node):
     return out
 
 
-TRACE_UNITS = item_trace.unit_frames(SCENE["objects"], STATIC_POSES, MACHINE.group_of, srt_matrix)
+TRACE_UNITS = item_trace.unit_frames(SCENE["objects"], STATIC_POSES, MACHINE.units.group, srt_matrix)
 try:
     DISPLAY = DisplayMeshes(SCENE, mesh_path, IO.display["tolerance"], os.environ.get("MESH_CACHE"))
 except ModuleNotFoundError as e:
@@ -341,7 +342,7 @@ async def lifespan(app):
     stop = threading.Event()
     thread = threading.Thread(target=sim.run, args=(1 / PHYSICS_HZ, stop), daemon=True)
     thread.start()
-    print(f"serving {MACHINE.name} ({URDF_PATH}{', units expanded' if MACHINE.expand else ''}): "
+    print(f"serving {MACHINE.name} ({URDF_PATH}{', units expanded' if MACHINE.units.count > 1 else ''}): "
           f"{len(model.moving)} moving joints", flush=True)
     yield
     devices.close_all("shutdown")
@@ -354,6 +355,11 @@ app = FastAPI(title="ZenSim simulator backend", lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST", "DELETE"],
                    allow_headers=["Content-Type"])
+
+
+@app.get("/api/units", summary="How many units the machine has, a node each")
+def get_units():
+    return {"count": MACHINE.units.count}
 
 
 def json_response(text):
@@ -654,7 +660,7 @@ class Message(BaseModel):
 class DeclaredDevice(Message):
     device_id: int = Field(ge=0)
     type: Literal["stepper", "servo", "esc", "motor", "hall", "pressure", "gpio_input", "imu", "optical_flow",
-                  "magnetometer", "encoder", "gpio_output"]
+                  "magnetometer", "position", "encoder", "gpio_output"]
 
 
 class SessionMessage(Message):

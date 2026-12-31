@@ -71,7 +71,6 @@ The keys are the names of the sensors (letters, digits, `_`, `-`). The type deci
 | `type` | The type of the sensor (tables below) |
 | `params` | The settings that only this type takes. Left out for a type that has none |
 | `gpio_input` | `contact` and `proximity`: the connected input, one of [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or sensor |
-| `model` | The other types: how the sensor is simulated. Can be left out: each type has only one so far (table below) |
 | `id` | The other types: `device_id`; the sensor is a device itself. When `part` is a pattern (`*` and `?`) that matches several parts, a list in the order of the part names. A `part` that matches no part gives a warning in the startup log |
 
 `contact` and `proximity` detect items with the surface of the part, which needs a collision shape. They turn the GPIO input on and off, decided by the threshold alone. `part` is the name of one part.
@@ -85,13 +84,14 @@ The keys are the names of the sensors (letters, digits, `_`, `-`). The type deci
 
 The other types:
 
-| `type` | `model` | `params` (all required) | Behavior |
-|---|---|---|---|
-| `imu` | `ideal` | `link`, `rate_hz` | Measures the part's motion: angular velocity and specific force (acceleration − gravity; 1 g upward at rest) |
-| `optical_flow` | `ideal` | `link`, `rate_hz`, `max_range` | Measures the part's motion: the distance along the link's −z and the ground velocity along x and y |
-| `magnetometer` | `ideal` | `link`, `rate_hz` | Measures the magnetic field at the part (`magnetic` in `world.mujoco` of `phy_model.yaml`) |
-| `encoder` | `ideal` | `rate_hz`, `counts_per_rev`, `positive` | Measures the angle of the joint that turns the part, in counts. It starts from 0 when the Sim Frontend connects |
-| `hall`, `gpio_input` | `dummy` | None | Ignores the part's position and takes the value set by the test API `POST /api/dummy_sensors/{device_id}` |
+| `type` | `params` (all required) | Behavior |
+|---|---|---|
+| `imu` | `link`, `rate_hz` | Measures the part's motion: angular velocity and specific force (acceleration − gravity; 1 g upward at rest) |
+| `optical_flow` | `link`, `rate_hz`, `max_range` | Measures the part's motion: the distance along the link's −z and the ground velocity along x and y |
+| `magnetometer` | `link`, `rate_hz` | Measures the magnetic field at the part (`magnetic` in `world.mujoco` of `phy_model.yaml`) |
+| `position` | `link`, `rate_hz` | Measures where the part is in the world, as cameras round the room would |
+| `encoder` | `rate_hz`, `counts_per_rev`, `positive` | Measures the angle of the joint that turns the part, in counts. It starts from 0 when the Sim Frontend connects |
+| `hall`, `gpio_input` | None | A dummy: ignores the part's position and takes the value set by the test API `POST /api/dummy_sensors/{device_id}` |
 
 | `params` | Description |
 |---|---|
@@ -103,7 +103,7 @@ The other types:
 
 ## outputs
 
-Outputs that act on a part, by name, with `part`, `type`, `model` and `id` as for [sensors](#sensors). The only `type` is `gpio_output` and the only `model` is `dummy` (can be left out), which records the value and does not move the part.
+Outputs that act on a part, by name, with `part`, `type` and `id` as for [sensors](#sensors). The only `type` is `gpio_output`, which records the value and does not move the part.
 
 ```yaml
 outputs:

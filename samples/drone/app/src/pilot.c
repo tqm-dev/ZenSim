@@ -92,7 +92,7 @@ struct packet {
 #define PACKET_MAGIC 0x5a444331 /* "ZDC1" */
 
 /* The answer to the last sender, big-endian, every TELEMETRY_STEPS steps while commands come. The places are
- * Cerebri's estimate, in its own frame (z: above the ground), the headings counterclockwise from its x axis.
+ * Cerebri's estimate, in the room (z: above the ground), the headings counterclockwise from its x axis.
  * The goals are what Cerebri holds the drone at
  */
 struct telemetry {

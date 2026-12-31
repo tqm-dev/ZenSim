@@ -20,9 +20,6 @@
 model:
   urdf: urdf/rover/rover.urdf
 
-world:
-  device_motion: simulated    # timestep is MuJoCo's default, 0.002 s (the IMU's 500 Hz is once per step)
-
 devices:
   steering_servo:
     type: servo

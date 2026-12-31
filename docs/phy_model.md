@@ -15,7 +15,7 @@ What does not bear on the physics (sensors, GPIO, buttons, recording, display) g
 
 | Section | Required | Contents |
 |---|---|---|
-| [`model`](#model) | Yes | The machine's URDF, and the expansion of repeated units |
+| [`model`](#model) | Yes | The machine's URDF, and how many units there are of it |
 | [`world`](#world) | | Physics settings |
 | [`devices`](#devices) | | Motor specifications, by name |
 | [`parts`](#parts) | | Settings for each part and the motor that moves it. The defaults for all parts are in `parts.defaults` |
@@ -27,9 +27,6 @@ A minimal example:
 ```yaml
 model:
   urdf: urdf/machine.urdf
-
-world:
-  device_motion: simulated
 
 devices:
   servo:
@@ -58,30 +55,47 @@ parts:
 | Key | Default | Description |
 |---|---|---|
 | `urdf` | Required | The machine's URDF. The meshes are referenced from the URDF |
-| `expand` | None | For a design that places the same unit in several places: at startup, expands in memory the joints that only the first unit has to all units. Write all three of the following |
-| `expand.template` | | The link name of the unit that has the joints (e.g. `unit_1`). It must match the form of `copies` |
-| `expand.copies` | | The form of the units' link names, with `{n}` as the number (e.g. `"unit_{n}"`) |
-| `expand.prefix` | | The prefix of the expanded part names (e.g. `"u{i}_"`). `{i}` is n − the n of `template`, so the parts of `template` get 0. The viewer groups the joints by this prefix |
+| `units` | None | Several of the same unit, each run by a Zephyr node of its own ([below](#modelunits)) |
+| `expand` | None | The same as `units` with `copies` (write `template`, `copies` and `prefix`), but the other settings are written for all the units: the patterns match the parts' names as they are, and `id` is a list with one for each unit |
+
+### model.units
+
+The settings in this file and in `io_model.yaml` are written **for the first unit only**, and hold for each. Write `template`, `prefix` and either `places` or `copies`.
+
+| Key | Description |
+|---|---|
+| `template` | The link name of the unit. For `copies`, of the one that has the joints |
+| `places` | For a design that has the unit once: where each unit stands [m], `[x, y, z]` from where the design has it, one for each unit. The headings are the same. The unit must be on the ground (`template` and all it carries is copied) |
+| `copies` | For a design that has all the units, with the joints in the first only: the form of their link names, with `{n}` as the number (e.g. `"unit_{n}"`). Their number, places and headings come from the URDF |
+| `prefix` | The prefix of the names of the units' parts (e.g. `"u{i}_"`), `{i}` from 0. The first unit's parts keep their names. The viewer groups the joints by it |
+
+```yaml
+model:
+  urdf: urdf/drone/drone.urdf
+  units:
+    template: drone
+    places:
+      - [0, 0, 0]
+      - [0, 1, 0]
+    prefix: "u{i}_"
+```
+
+- **Parts**: a pattern in `parts` that matches a part of the first unit is for that of each unit. To change one of another unit only, add its own name (`u1_propeller_fr`).
+- **Device ids**: write the first unit's, below 100. The next unit has them + 100, the one after it + 200 and so on. In the devicetree write the same ids, with `each-unit` in the `zen,sim-backend` node (`first-unit-only` for a device of the machine as a whole, which the first node has).
+- **Sensors, GPIO, switches, lamps** (`io_model.yaml`): each unit has its own. The names of the others have the prefix (`u1_start`).
+- **Nodes**: `run_nodes.sh units` in the application's `scripts/run_nodes.sh` starts as many as there are units. All run the same build: a change of the number needs no build, only a restart of `sim-backend` and `renode-sim`. Set `CONFIG_ZEN_SIM_FRONTEND_IPV4_FROM_MAC=y`, for each node to find its unit.
+- **UDP**: when the nodes have a UDP port (`run_nodes.sh units <port>`), node 1 is at `127.0.0.1:5010` of this computer, node 2 at 5011 and so on, up to eight (`NODE_UDP_PORTS`, default `5010-5017`).
 
 ## world
 
 | Key | Default | Description |
 |---|---|---|
 | `gravity` | `[0, 0, -9.81]` | Gravity [m/s²] |
-| `device_motion` | `realtime` | How time advances for the devices (table below; an `esc` runs on simulation time in every case) |
 | `mujoco` | | MuJoCo settings ([table below](#worldmujoco)) |
-
-`device_motion`:
-
-| Value | Behavior | Use it when |
-|---|---|---|
-| `simulated` | Devices run on simulation time | The Backend also advances the nodes' time (the current setup with Renode nodes) |
-| `speed_limited` | Limits the motion in one step to the device's speed. When the physics falls behind, the parts catch up later | The nodes run in real time |
-| `realtime` | Places parts where the devices are in real time. When the physics falls behind, parts jump and knock the items away | The physics always keeps up with real time |
 
 ### world.mujoco
 
-The names, meanings and defaults are the same as MuJoCo's (`threads` is the size of MuJoCo's thread pool). One physics step of the Backend is `timestep` seconds. The time of the nodes (Renode) advances by the same amount at each step.
+The names, meanings and defaults are the same as MuJoCo's (`threads` is the size of MuJoCo's thread pool). One physics step of the Backend is `timestep` seconds. The time of the nodes (Renode) and of the devices advances by the same amount at each step.
 
 | Key | Default | Description |
 |---|---|---|
@@ -100,47 +114,42 @@ The names, meanings and defaults are the same as MuJoCo's (`threads` is the size
 
 ## devices
 
-The specifications of the motors themselves, by name. Which part a motor moves, and how, goes in [`actuator` under `parts`](#actuator). Except for `model`, `disabled` and `signal_off`, every key is required for a device that a part uses.
+The specifications of the motors themselves, by name. Which part a motor moves, and how, goes in [`actuator` under `parts`](#actuator). Every key is required for a device that a part uses.
 
 | Key | Description |
 |---|---|
 | `type` | `stepper`, `servo`, `esc` or `motor` |
-| `model` | Can be left out. Only `ideal` (what it leaves out is given with each type) |
 | `params` | The settings of that type (tables below) |
 
-`type: stepper` (stepper motor). `ideal`: never loses steps by stalling
+`type: stepper` (stepper motor). Never loses steps by stalling, and keeps its position even when not energized
 
 | `params` | Description |
 |---|---|
 | `steps_per_rev` | Full steps per revolution (200 for 1.8°) |
-| `disabled` | Can be left out. Only `hold`: keeps its position even when not energized |
 
-`type: servo` (PWM servo). `ideal`: moves at a constant speed whatever the load
+`type: servo` (PWM servo). Moves at a constant speed whatever the load, and keeps its position without a signal
 
 | `params` | Description |
 |---|---|
 | `min_pulse_us`, `max_pulse_us` | Pulse widths for 0° and `max_angle_deg` [µs]. Outside this range the angle is that of the nearer end |
 | `max_angle_deg` | Maximum angle [°] |
 | `speed_dps` | Rotation speed [°/s] |
-| `signal_off` | Can be left out. Only `hold`: keeps its position even without a signal |
 
-`type: esc` (brushless motor and ESC; the PWM sets the speed). `ideal`: turns at the speed of the signal whatever the load
+`type: esc` (brushless motor and ESC; the PWM sets the speed). Turns at the speed of the signal whatever the load, and stops without a signal
 
 | `params` | Description |
 |---|---|
 | `min_pulse_us`, `max_pulse_us` | Pulse widths for stop and full speed [µs]. The speed is proportional in between; outside this range it is that of the nearer end |
 | `max_rpm` | Maximum speed [rpm] |
 | `time_constant_ms` | Time constant of the first-order lag with which the speed follows the signal [ms] |
-| `signal_off` | Can be left out. Only `stop`: stops without a signal |
 
-`type: motor` (geared DC motor and driver; the PWM turns it in both directions)
+`type: motor` (geared DC motor and driver; the PWM turns it in both directions). No signal is the same as the stop signal
 
 | `params` | Description |
 |---|---|
 | `min_pulse_us`, `max_pulse_us` | Pulse widths for full speed in the reverse and the positive direction [µs]. It stops at the center. Proportional in between; outside this range the value is that of the nearer end |
 | `max_rpm` | Maximum speed without load [rpm] |
 | `stall_torque` | Torque at standstill with a full-speed signal [N·m]. The torque falls as the speed approaches the one the signal asks for, and is 0 there |
-| `signal_off` | Can be left out. Only `stop`: no signal is the same as the stop signal |
 
 ## parts
 

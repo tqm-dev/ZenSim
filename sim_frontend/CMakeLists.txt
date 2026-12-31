@@ -18,6 +18,7 @@ if(CONFIG_ZEN_SIM_FRONTEND)
   zephyr_library_named(zen_sim_frontend)
   zephyr_library_sources(sim_frontend.c)
   zephyr_library_sources_ifdef(CONFIG_ZEN_SIM_FRONTEND_LINK sim_link.c)
+  zephyr_library_sources_ifdef(CONFIG_ZEN_SIM_FRONTEND_IPV4_FROM_MAC ipv4_from_mac.c)
   zephyr_library_sources_ifdef(CONFIG_ZEN_SIM_SENSORS sim_sensors.c)
   zephyr_include_directories(include)
 

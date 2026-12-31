@@ -22,7 +22,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 export APP_DIR=./sim_frontend/tests/clock
 # Any free one: the test does not use it, and ZenSim may be running
-export NODE_UDP_PORT=0
+export NODE_UDP_PORTS=
 STEP=${1:-0.002}
 dc() { docker compose -p "zensim-clocktest-${STEP//./}" "$@"; }
 OUT=$(mktemp -d)

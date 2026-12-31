@@ -26,6 +26,13 @@ sensors:
     params:
       link: imu
       rate_hz: 500
+  position:                 # before flow, whose sample is when position_sensors.c reads both
+    part: drone
+    id: 7
+    type: position
+    params:
+      link: imu
+      rate_hz: 50
   flow:
     part: drone
     id: 5

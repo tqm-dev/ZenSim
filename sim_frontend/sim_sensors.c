@@ -81,6 +81,14 @@ void sim_magnetometer_sample(const struct device *dev, const int32_t field[3])
 	new_sample(dev, &s);
 }
 
+void sim_position_sample(const struct device *dev, const int32_t place[3])
+{
+	struct sample s = {.valid = true};
+
+	memcpy(s.v, place, 3 * sizeof(int32_t));
+	new_sample(dev, &s);
+}
+
 void sim_encoder_sample(const struct device *dev, int32_t position)
 {
 	struct sample s = {.valid = true, .v = {position}};
@@ -159,6 +167,17 @@ static int mag_get(const struct device *dev, enum sensor_channel chan, struct se
 	return 0;
 }
 
+static int position_get(const struct device *dev, enum sensor_channel chan, struct sensor_value *val)
+{
+	const struct sim_sensor_data *data = dev->data;
+
+	if ((int)chan != SIM_SENSOR_CHAN_PLACE_XYZ) {
+		return -ENOTSUP;
+	}
+	put(val, &data->fetched.v[0], 3);
+	return 0;
+}
+
 struct sim_encoder_config {
 	uint32_t counts_per_rev;
 };
@@ -208,6 +227,12 @@ static DEVICE_API(sensor, mag_api) = {
 	.trigger_set = trigger_set,
 };
 
+static DEVICE_API(sensor, position_api) = {
+	.sample_fetch = fetch,
+	.channel_get = position_get,
+	.trigger_set = trigger_set,
+};
+
 static DEVICE_API(sensor, encoder_api) = {
 	.sample_fetch = fetch,
 	.channel_get = encoder_get,
@@ -222,6 +247,7 @@ static DEVICE_API(sensor, encoder_api) = {
 #define SIM_IMU(node)  SIM_SENSOR(node, NULL, &imu_api)
 #define SIM_FLOW(node) SIM_SENSOR(node, NULL, &flow_api)
 #define SIM_MAG(node)  SIM_SENSOR(node, NULL, &mag_api)
+#define SIM_POSITION(node) SIM_SENSOR(node, NULL, &position_api)
 #define SIM_ENCODER(node)                                                                          \
 	static const struct sim_encoder_config _CONCAT(sim_encoder_config_, DT_DEP_ORD(node)) = {  \
 		.counts_per_rev = DT_PROP(node, counts_per_revolution),                            \
@@ -231,4 +257,5 @@ static DEVICE_API(sensor, encoder_api) = {
 DT_FOREACH_STATUS_OKAY(zen_sim_imu, SIM_IMU)
 DT_FOREACH_STATUS_OKAY(zen_sim_optical_flow, SIM_FLOW)
 DT_FOREACH_STATUS_OKAY(zen_sim_magnetometer, SIM_MAG)
+DT_FOREACH_STATUS_OKAY(zen_sim_position, SIM_POSITION)
 DT_FOREACH_STATUS_OKAY(zen_sim_encoder, SIM_ENCODER)

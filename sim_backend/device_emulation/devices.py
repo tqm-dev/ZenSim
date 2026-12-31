@@ -28,14 +28,14 @@ what pins a driver board has is the frontend's business. The actuators (which de
 and how) are phy_model.yaml's; the sensors and the outputs, io_model.yaml's.
 
 Sensors: a hall sensor or a GPIO input is active or not and counts its changes (`edges`); the
-frontend gets a hall sensor's as a hall message, a GPIO input's as a gpio_input message. The dummy model
+frontend gets a hall sensor's as a hall message, a GPIO input's as a gpio_input message. A dummy one
 senses what the backend's test API sets (`set_dummy`); each change goes to the session that
 holds the sensor as a message, and a session starts with the current value of each of its
-sensors. A GPIO input of the wired model is on or off as the backend's part it is wired to says
-(`set_gpio`; what that is, the hub does not know). A motion sensor (an imu, an optical_flow, a magnetometer, an
-encoder: motion_sensors.py) samples at its rate: each sample goes to the session that holds it (`sample`).
+sensors. A wired GPIO input is on or off as the backend's part it is wired to says
+(`set_gpio`; what that is, the hub does not know). A motion sensor (an imu, an optical_flow, a magnetometer, a
+position, an encoder: motion_sensors.py) samples at its rate: each sample goes to the session that holds it (`sample`).
 
-Outputs: a GPIO output is active or not, as the frontend says. The dummy model only keeps it.
+Outputs: a GPIO output is active or not, as the frontend says. The hub only keeps it.
 
 Messages to a frontend go through the session's `outbox` (a function that takes a message, a
 dict, and must not block: the connection's handler sends them in order).
@@ -48,7 +48,6 @@ the hub never takes that lock.
 import math
 import secrets
 import threading
-import time
 
 WRAP = 1 << 32  # step counts wrap at 2^32
 
@@ -418,20 +417,20 @@ class BinaryInput:
 
 
 class HallSensor(BinaryInput):
-    """A hall sensor (model dummy): active as the test API sets it."""
+    """A hall sensor (a dummy): active as the test API sets it."""
 
     type = "hall"
 
 
 class GpioInput(BinaryInput):
-    """A GPIO input of the frontend: active as the test API sets it (model dummy) or as what it is
-    wired to does (model wired). The frontend gets it as a gpio_input message."""
+    """A GPIO input of the frontend: active as the test API sets it (a dummy: io_model.yaml `sensors`) or as what
+    it is wired to does (`gpio_inputs`). The frontend gets it as a gpio_input message."""
 
     type = "gpio_input"
 
 
 class GpioOutput:
-    """A GPIO output of the frontend: kept, moves nothing. model wired: a lamp shows it (lamps.py)."""
+    """A GPIO output of the frontend: kept, moves nothing. One of `gpio_outputs`: a lamp shows it (lamps.py)."""
 
     type = "gpio_output"
     message = "gpio_output"
@@ -463,12 +462,11 @@ class Session:
 
 
 class DeviceHub:
-    def __init__(self, actuators, sensors=None, outputs=None, keepalive_ms=2000, motion="realtime"):
-        """`actuators`, `sensors`, `outputs`: {device_id: spec} (physics_config.PhysicsConfig, io_config.IoConfig);
-        `motion`: phy_model.yaml world.device_motion (physics_config.DEVICE_MOTIONS)."""
-        self.motion = motion
-        self.sim_time = 0.0  # the simulated time given to `drive`
-        self.lag = {}  # joint -> where the device is less where its part is (speed_limited)
+    def __init__(self, actuators, sensors=None, outputs=None, keepalive_ms=2000):
+        """`actuators`, `sensors`, `outputs`: {device_id: spec} (physics_config.PhysicsConfig, io_config.IoConfig)."""
+        # The devices' time (s): the simulated time given to `drive`, which is the frontend's too (renode_clock.py)
+        self.now = 0.0
+        self.lag = {}  # joint -> where the device is less where its part is
         self.devices = {did: {"servo": Servo, "stepper": Stepper, "esc": Esc, "motor": Motor}[a["type"]](a)
                         for did, a in actuators.items()}
         self.devices.update({did: {"gpio_input": GpioInput, "hall": HallSensor, "encoder": Encoder}.get(s["type"], MotionSensor)(s)
@@ -481,10 +479,6 @@ class DeviceHub:
         self.lock = threading.Lock()
         self.sessions = {}
         self.owner = {}  # device_id -> session id
-
-    def _now(self):
-        """The devices' time (s): the frontend's. Real time, or with motion simulated the simulated time."""
-        return self.sim_time if self.motion == "simulated" else time.monotonic()
 
     # ---- sessions ----
     def start_session(self, declared, outbox):
@@ -560,7 +554,7 @@ class DeviceHub:
                                        "it takes no inputs (an input of the frontend)")
             if kind != dev.message:
                 raise DeviceError(422, f"device {did} is a {dev.type}: send {dev.message}, not {kind}")
-            dev.apply(inputs, self._now())
+            dev.apply(inputs, self.now)
 
     def gpio_output(self, did):
         """Whether a GPIO output is active. Without a session nothing drives it: it is not."""
@@ -568,33 +562,31 @@ class DeviceHub:
             return did in self.owner and self.devices[did].active
 
     # ---- the simulation ----
-    def drive(self, values, dt=None):
+    def drive(self, values, dt):
         """{joint: value} for the parts the devices of a session move now; `values` are the
-        joints' current values (where a session's devices start from). With motion
-        speed_limited or simulated, a part moves at most the device's speed times `dt` (the
-        step's simulated time) from where it is."""
+        joints' current values (where a session's devices start from). A part
+        moves at most the device's speed times `dt` (the step's simulated time) from where it
+        is, so a message that comes late does not make it jump."""
         out = {}
         with self.lock:
-            self.sim_time += dt or 0.0
-            now = self._now()
+            self.now += dt
             for did, dev in self.devices.items():
                 if did not in self.owner or not isinstance(dev, (Stepper, Servo)):
                     continue
                 joint = dev.spec["joint"]
-                q = dev.joint_value(now, values[joint])
-                if self.motion != "realtime" and dt is not None:
-                    reach = dev.speed() * dt
-                    if reach > 0:  # (no speed yet: the part goes where the device is)
-                        current = values[joint]
-                        q = min(max(q, current - reach), current + reach)
-                    gap = dev.value - q
-                    if abs(gap) > 1e-9:
-                        self.lag[joint] = gap
-                    else:
-                        self.lag.pop(joint, None)
+                q = dev.joint_value(self.now, values[joint])
+                reach = dev.speed() * dt
+                if reach > 0:  # (no speed yet: the part goes where the device is)
+                    current = values[joint]
+                    q = min(max(q, current - reach), current + reach)
+                gap = dev.value - q
+                if abs(gap) > 1e-9:
+                    self.lag[joint] = gap
+                else:
+                    self.lag.pop(joint, None)
                 out[joint] = q
             for dev in self.escs:
-                out[dev.spec["joint"]] = dev.turn(values[dev.spec["joint"]], dt or 0.0)
+                out[dev.spec["joint"]] = dev.turn(values[dev.spec["joint"]], dt)
         return out
 
     def torques(self):
@@ -616,17 +608,17 @@ class DeviceHub:
             dev = self.devices.get(did)
             if dev is None:
                 raise DeviceError(404, f"no device {did}")
-            if not isinstance(dev, BinaryInput) or dev.spec["model"] != "dummy":
+            if not isinstance(dev, BinaryInput) or dev.spec.get("wired"):
                 raise DeviceError(422, f"device {did} is not a dummy sensor")
             self._sense(did, active)
-            return dev.state(self._now())
+            return dev.state(self.now)
 
-    # ---- the GPIO inputs (model wired) ----
+    # ---- the wired GPIO inputs ----
     def set_gpio(self, did, on):
         """Turn a wired GPIO input on or off; the session that holds it gets the change."""
         with self.lock:
             dev = self.devices.get(did)
-            if not isinstance(dev, GpioInput) or dev.spec["model"] != "wired":
+            if not isinstance(dev, GpioInput) or not dev.spec.get("wired"):
                 raise DeviceError(422, f"device {did} is not a wired GPIO input")
             self._sense(did, on)
 
@@ -651,7 +643,7 @@ class DeviceHub:
             dev = self.devices.get(did)
             if dev is None:
                 raise DeviceError(404, f"no device {did}")
-            out = dev.state(self._now())
+            out = dev.state(self.now)
             if isinstance(dev, (Stepper, Servo, Esc, Motor)) and (did not in self.owner or out["joint_value"] is None):
                 # not driven, or a session just started (before its first tick): where the part is,
                 # which is also where the session's steps count from

@@ -34,8 +34,8 @@ services:
       CONTROL_ADDR: ${CONTROL_ADDR:-127.0.0.1${HOST_ADDR_HTTP:+,${HOST_ADDR_HTTP}}}
       # As PORT in machine/panel.js
       CONTROL_PORT: ${CONTROL_PORT:-3002}
-      # As NODE_UDP_PORT of ZenSim
-      ROVER: ${ROVER:-127.0.0.1:${NODE_UDP_PORT:-5010}}
+      # As the first of ZenSim's NODE_UDP_PORTS
+      ROVER: ${ROVER:-127.0.0.1:5010}
       # The addresses of the viewer's page, as the browser has them
       VIEWER_ORIGINS: ${VIEWER_ORIGINS:-http://localhost:${VIEWER_PORT:-3000},http://127.0.0.1:${VIEWER_PORT:-3000}${HOST_ADDR_HTTP:+,http://${HOST_ADDR_HTTP}:${VIEWER_PORT:-3000}}${HOST_ADDR_HTTPS:+,https://${HOST_ADDR_HTTPS}:${HTTPS_PORT:-3443}}}
     # The code. After a change: docker compose -f samples/rover/docker-compose.yaml restart

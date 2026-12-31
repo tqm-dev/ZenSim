@@ -117,7 +117,7 @@ function SceneObject({obj, show, onPick, onError, groups}) {
   }, [obj.id, groups]);
   return (
     <group ref={ref} name={obj.id}>
-      {show.visual && obj.visuals.map((v, i) => (
+      {obj.visuals.map((v, i) => (
         <Shape key={`v${i}`} shape={v} material={visualMaterial(v.color)} onPick={onPick} onError={onError} />
       ))}
       {show.collision && obj.collisions.map((c, i) => (
@@ -177,7 +177,7 @@ function ItemShape({onError, ...props}) {
 function Items({kind, item, latest, show, onError}) {
   return (
     <>
-      {show.visual && item.visuals.map((v, i) => (
+      {item.visuals.map((v, i) => (
         <ItemShape key={`v${i}`} kind={kind} shape={v} material={visualMaterial(v.color)} max={item.max} latest={latest} onError={onError} />
       ))}
       {show.collision && item.collisions.map((c, i) => (
