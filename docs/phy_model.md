@@ -28,9 +28,6 @@ A minimal example:
 model:
   urdf: urdf/machine.urdf
 
-world:
-  device_motion: simulated
-
 devices:
   servo:
     type: servo
@@ -94,20 +91,11 @@ model:
 | Key | Default | Description |
 |---|---|---|
 | `gravity` | `[0, 0, -9.81]` | Gravity [m/s²] |
-| `device_motion` | `realtime` | How time advances for the devices (table below; an `esc` runs on simulation time in every case) |
 | `mujoco` | | MuJoCo settings ([table below](#worldmujoco)) |
-
-`device_motion`:
-
-| Value | Behavior | Use it when |
-|---|---|---|
-| `simulated` | Devices run on simulation time | The Backend also advances the nodes' time (the current setup with Renode nodes) |
-| `speed_limited` | Limits the motion in one step to the device's speed. When the physics falls behind, the parts catch up later | The nodes run in real time |
-| `realtime` | Places parts where the devices are in real time. When the physics falls behind, parts jump and knock the items away | The physics always keeps up with real time |
 
 ### world.mujoco
 
-The names, meanings and defaults are the same as MuJoCo's (`threads` is the size of MuJoCo's thread pool). One physics step of the Backend is `timestep` seconds. The time of the nodes (Renode) advances by the same amount at each step.
+The names, meanings and defaults are the same as MuJoCo's (`threads` is the size of MuJoCo's thread pool). One physics step of the Backend is `timestep` seconds. The time of the nodes (Renode) and of the devices advances by the same amount at each step.
 
 | Key | Default | Description |
 |---|---|---|
@@ -126,47 +114,42 @@ The names, meanings and defaults are the same as MuJoCo's (`threads` is the size
 
 ## devices
 
-The specifications of the motors themselves, by name. Which part a motor moves, and how, goes in [`actuator` under `parts`](#actuator). Except for `model`, `disabled` and `signal_off`, every key is required for a device that a part uses.
+The specifications of the motors themselves, by name. Which part a motor moves, and how, goes in [`actuator` under `parts`](#actuator). Every key is required for a device that a part uses.
 
 | Key | Description |
 |---|---|
 | `type` | `stepper`, `servo`, `esc` or `motor` |
-| `model` | Can be left out. Only `ideal` (what it leaves out is given with each type) |
 | `params` | The settings of that type (tables below) |
 
-`type: stepper` (stepper motor). `ideal`: never loses steps by stalling
+`type: stepper` (stepper motor). Never loses steps by stalling, and keeps its position even when not energized
 
 | `params` | Description |
 |---|---|
 | `steps_per_rev` | Full steps per revolution (200 for 1.8°) |
-| `disabled` | Can be left out. Only `hold`: keeps its position even when not energized |
 
-`type: servo` (PWM servo). `ideal`: moves at a constant speed whatever the load
+`type: servo` (PWM servo). Moves at a constant speed whatever the load, and keeps its position without a signal
 
 | `params` | Description |
 |---|---|
 | `min_pulse_us`, `max_pulse_us` | Pulse widths for 0° and `max_angle_deg` [µs]. Outside this range the angle is that of the nearer end |
 | `max_angle_deg` | Maximum angle [°] |
 | `speed_dps` | Rotation speed [°/s] |
-| `signal_off` | Can be left out. Only `hold`: keeps its position even without a signal |
 
-`type: esc` (brushless motor and ESC; the PWM sets the speed). `ideal`: turns at the speed of the signal whatever the load
+`type: esc` (brushless motor and ESC; the PWM sets the speed). Turns at the speed of the signal whatever the load, and stops without a signal
 
 | `params` | Description |
 |---|---|
 | `min_pulse_us`, `max_pulse_us` | Pulse widths for stop and full speed [µs]. The speed is proportional in between; outside this range it is that of the nearer end |
 | `max_rpm` | Maximum speed [rpm] |
 | `time_constant_ms` | Time constant of the first-order lag with which the speed follows the signal [ms] |
-| `signal_off` | Can be left out. Only `stop`: stops without a signal |
 
-`type: motor` (geared DC motor and driver; the PWM turns it in both directions)
+`type: motor` (geared DC motor and driver; the PWM turns it in both directions). No signal is the same as the stop signal
 
 | `params` | Description |
 |---|---|
 | `min_pulse_us`, `max_pulse_us` | Pulse widths for full speed in the reverse and the positive direction [µs]. It stops at the center. Proportional in between; outside this range the value is that of the nearer end |
 | `max_rpm` | Maximum speed without load [rpm] |
 | `stall_torque` | Torque at standstill with a full-speed signal [N·m]. The torque falls as the speed approaches the one the signal asks for, and is 0 there |
-| `signal_off` | Can be left out. Only `stop`: no signal is the same as the stop signal |
 
 ## parts
 

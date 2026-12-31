@@ -154,7 +154,7 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
   GET   /abstract_device                 the devices (for checking)
   GET   /abstract_device/{device_id}     a device's state (for checking)
 
-  The backend's test API for the dummy sensors (io_model.yaml `model: dummy`):
+  The backend's test API for the dummy sensors (io_model.yaml `sensors` of type hall or gpio_input):
   POST /api/dummy_sensors/{device_id}    {"active": true | false}: the sensor senses (or not);
                                          the session that holds it gets a hall message (a GPIO
                                          input: a gpio_input message)
@@ -261,8 +261,7 @@ if CONFIG.magnets:  # before Sim, which builds the model again with the items
     except ValueError as e:
         sys.exit(f"error: {SIM_MODEL.name}: {e}")
     print(physics.magnets.describe(), flush=True)
-devices = DeviceHub(CONFIG.actuators, IO.sensors, IO.outputs, keepalive_ms=KEEPALIVE_MS,
-                    motion=CONFIG.world["device_motion"])
+devices = DeviceHub(CONFIG.actuators, IO.sensors, IO.outputs, keepalive_ms=KEEPALIVE_MS)
 switches = SwitchPanel(IO.switches, devices.set_gpio)
 lamps = LampPanel(IO.lamps, devices.gpio_output)
 PANEL = SIM_MODEL.parent / "panel.js"  # the project's own panel in the viewer (docs/panel.md)
@@ -296,12 +295,12 @@ if CONFIG.surfaces:  # the belts: their drive joints' axes, in the world at the 
 print("devices: " + (", ".join(f"{d} {a['type']} -> {a['part']}" for d, a in CONFIG.actuators.items()) or "none"),
       flush=True)
 print("sensors: " + (", ".join([f"{n} ({s['type']}) {s['part']} -> gpio {s['gpio_input']}" for n, s in IO.item_sensors.items()]
-                               + [f"{s['name']} ({s['type']}, {s['model']}) {s['part']} = {d}" for d, s in IO.sensors.items() if s["part"]])
+                               + [f"{s['name']} ({s['type']}) {s['part']} = {d}" for d, s in IO.sensors.items() if s["part"]])
                      or "none"), flush=True)
 print("gpio inputs: " + (", ".join(f"{n} = {d}" for n, d in IO.gpio_inputs.items()) or "none"), flush=True)
 print("switches: " + (", ".join(f"{n} -> gpio {s['gpio_input']}" for n, s in IO.switches.items()) or "none"), flush=True)
 print("lamps: " + (", ".join(f"{n} <- gpio {s['gpio_output']}" for n, s in IO.lamps.items()) or "none"), flush=True)
-print("outputs: " + (", ".join(f"{d} {o['type']} ({o['model']})" + (f" on {o['part']}" if o["part"] else "") for d, o in IO.outputs.items())
+print("outputs: " + (", ".join(f"{d} {o['type']}" + (f" on {o['part']}" if o["part"] else "") for d, o in IO.outputs.items())
                      or "none"), flush=True)
 
 

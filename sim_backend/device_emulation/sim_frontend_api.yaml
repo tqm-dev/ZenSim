@@ -129,7 +129,7 @@ info:
     - The FE sends `gpio_output` when the application changes the value of an output pin (setting the same value sends nothing).
       In Zephyr, gpio-emul calls a callback when an output pin changes (output-wiring), which is how the FE knows.
     - `active` is the logical value (the FE converts the polarity, such as `GPIO_ACTIVE_LOW` in the devicetree).
-    - `model: dummy` in the BE only records the value and does not move a part (it can be read with the GET for checking).
+    - The BE only records the value and does not move a part (it can be read with the GET for checking).
     - An output of `gpio_outputs` in the BE's `io_model.yaml` lights what it is connected to inside the BE (`lamps` = lamps shown
       in the browser). The FE sees no difference.
 
@@ -138,7 +138,7 @@ info:
       after the session starts (as with Hall sensors).
     - `active` is the logical value. The FE turns it into the pin's level by the polarity in the devicetree (such as `GPIO_ACTIVE_LOW`)
       and, in Zephyr, sets the input pin of gpio-emul (the application learns of it from an interrupt callback, as on the real machine).
-    - `model: dummy` in the BE ignores the parts' positions and follows what the test API sets.
+    - An input of `sensors` in the BE's `io_model.yaml` ignores the parts' positions and follows what the test API sets.
     - An input of `gpio_inputs` in the BE's `io_model.yaml` follows what it is connected to inside the BE (`switches` = switches
       operated from the browser, `sensors` of type `contact` or `proximity` = parts that detect items). The FE sees no difference.
     - If the FE sends `gpio_output` to a GPIO input, it is an `error` (the BE decides the inputs).
@@ -352,7 +352,7 @@ components:
         the speed `speed_dps`. From the angle to the joint's value: for the joint on the servo's axis (a pinion), the same angle
         (`angle_at_zero_deg`, `positive`); otherwise proportionally between the angles at the joint's lower and upper limits
         (`angle_at_lower_deg`, `angle_at_upper_deg`). A servo has an absolute position, so until the first signal of the session
-        the part is held where it is. `pulse_ns` 0 is no signal, and the part is held there (`signal_off: hold`).
+        the part is held where it is. `pulse_ns` 0 is no signal, and the part is held there.
         `pulse_ns` longer than `period_ns` is an `error`.
         For an ESC, the pulse width is the speed (stop at `min_pulse_us`, `max_rpm` at `max_pulse_us`). 0 stops it.
         For a DC motor, `min_pulse_us` is full speed in reverse, `max_pulse_us` full speed in the positive direction, and the center stops it. 0 stops it

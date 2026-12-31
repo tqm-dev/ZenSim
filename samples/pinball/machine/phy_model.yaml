@@ -21,7 +21,6 @@ model:
   urdf: urdf/pinball/pinball.urdf
 
 world:
-  device_motion: simulated
   mujoco:
     # The default is 0.002 s. This is 1/6 of the time constant of solref. If it is too coarse, bounces
     # accelerate the ball (a restitution of up to 1.7 in a test with 2 ms and a time constant of 5 ms)

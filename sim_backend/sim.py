@@ -233,7 +233,7 @@ class Sim:
                     "ms_per_step": 1000 * self.step_seconds / max(self.steps, 1),
                     "items": {k: len(v) for k, v in self.physics.live.items()},
                     "items_removed": dict(self.physics.items_removed),
-                    # world.device_motion speed_limited, simulated: how far each part is behind its device
+                    # how far each part is behind its device
                     "device_lag": dict(self.devices.lag) if self.devices else {},
                     # the nodes, which take their time from the simulation: how long they have run
                     "nodes": self.clock.stats() if self.clock else {}}

@@ -48,13 +48,12 @@ the sensor is and what shape it has; it needs a collision shape. params:
   both, optional: detects: the kinds of items it detects (default: all); hold_ms (default 0): it stays on this
                long after the last detection
 
-Sensors that are devices of the frontend themselves: each has an id and may give its model (default,
-and only, what is said here), id: a device_id (or, when part is a pattern
+Sensors that are devices of the frontend themselves: each has an id: a device_id (or, when part is a pattern
 (fnmatch: * and ?) that several parts match, a list of them in the order of the parts' names). params:
-  hall, gpio_input   model dummy, no params: the part is not watched: the sensor senses only what the backend's
+  hall, gpio_input   dummies, no params: the part is not watched: the sensor senses only what the backend's
                test API (POST /api/dummy_sensors/{device_id}) says it does
   imu, optical_flow, magnetometer, position (MOTION_SENSORS; device_emulation/motion_sensors.py): the part's motion,
-               model ideal (no noise, no bias), with link: the link of the part that is the sensor (where it
+               ideal (no noise, no bias), with link: the link of the part that is the sensor (where it
                is, and its x, y, z), and rate_hz: samples per second (a whole number of physics steps each):
                  imu:   the angular velocity and the specific force (at rest: 1 g up)
                  optical_flow: a range finder and flow camera that looks along the link's -z: the
@@ -62,12 +61,12 @@ and only, what is said here), id: a device_id (or, when part is a pattern
                         its x and y
                  magnetometer: the magnetic field (phy_model.yaml world.mujoco.magnetic)
                  position: where the link is in the world, as from cameras round the room
-  encoder      on a part that a joint turns, model ideal, with rate_hz as above, counts_per_rev: the counts of
+  encoder      on a part that a joint turns, ideal, with rate_hz as above, counts_per_rev: the counts of
                a turn, and positive: increase or decrease: whether it counts up or down as the joint turns
                positive; it counts from the start of the frontend's session
 
-Outputs: each has a part, an id (or a list of them) as above, a type (gpio_output) and a model:
-  dummy        the backend keeps the output's level and moves nothing
+Outputs: each has a part, an id (or a list of them) as above, and a type:
+  gpio_output  the backend keeps the output's level and moves nothing
 
 Switches (switches.py): the push buttons a person operates in the browser, by name; on while held down. A
 switch only knows which GPIO input it is wired to:
@@ -118,7 +117,7 @@ FILE = "io_model.yaml"
 SECTIONS = ("gpio_inputs", "gpio_outputs", "sensors", "outputs", "switches", "lamps", "trace", "display")
 GONE = {"detectors": "is now part of sensors: the same names, with what only the type takes (min_force, range, "
                      "detects, hold_ms) in params"}
-SENSOR_KEYS = {"part", "type", "model", "id"}     # a sensor that is a device, and what its params need, by its type
+SENSOR_KEYS = {"part", "type", "id"}     # a sensor that is a device, and what its params need, by its type
 MOTION_SENSORS = {"imu": {"link", "rate_hz"},   # those of a part's motion
                   "optical_flow": {"link", "rate_hz", "max_range"},
                   "magnetometer": {"link", "rate_hz"},
@@ -131,11 +130,8 @@ ITEM_SENSOR_OPTIONS = {"detects", "hold_ms"}                      # and what bot
 SWITCH_KEYS = {"gpio_input"}
 LAMP_KEYS = {"gpio_output"}
 IN_PANEL = {"label", "key"}     # of a switch or a lamp: now in the project's panel
-# The models of each type; the first is that of one that does not say
-SENSOR_MODELS = {"hall": ("dummy",), "gpio_input": ("dummy",), "encoder": ("ideal",), **{k: ("ideal",) for k in MOTION_SENSORS}}
-OUTPUT_KEYS = {"part", "type", "model", "id"}
+OUTPUT_KEYS = {"part", "type", "id"}
 OUTPUT_TYPES = ("gpio_output",)
-OUTPUT_MODELS = ("dummy",)
 # the trace of the items' motion (item_trace.py), with its defaults
 TRACE = {"parts": [], "rate": 100.0, "turn_deg": 20.0, "lift": None}
 TRACE_LIFT = {"parts", "rise", "notes"}
@@ -228,7 +224,7 @@ class IoConfig:
             _device_id(f"{where}.{name}", did)
             if did in out:
                 raise ConfigError(f"{where}.{name}: device {did} is that of {out[did]['name']} already")
-            out[did] = {"id": did, "type": kind, "model": "wired", "part": None, "name": name}
+            out[did] = {"id": did, "type": kind, "wired": True, "part": None, "name": name}
         return dict(sorted(out.items()))
 
     def _by_name(self, data, key):
@@ -455,11 +451,6 @@ def _sensor(where, a):
     where = f"{where} (type {kind})"
     needs = SENSOR_PARAMS[kind]
     a = unfold(where, a, SENSOR_KEYS, needs, f"a sensor of type {kind}")
-    if kind == "gpio_input" and a.get("model") == "wired":
-        raise ConfigError(f"{where}: a gpio_input that a switch or a sensor turns on goes in gpio_inputs")
-    a = {"model": SENSOR_MODELS[kind][0], **a}
-    if a["model"] not in SENSOR_MODELS[kind]:
-        raise ConfigError(f"{where}: model must be {' or '.join(SENSOR_MODELS[kind])}, not {a['model']!r}")
     if missing := needs - set(a):
         raise ConfigError(f"{where}: params: give {', '.join(sorted(missing))}")
     a = {**a, **{k: _number(where, k, a[k], positive=True) for k in needs - {"link", "positive"}}}
@@ -475,7 +466,4 @@ def _output(where, a):
     kind = a["type"]
     if kind not in OUTPUT_TYPES:
         raise ConfigError(f"{where}: type must be {' or '.join(OUTPUT_TYPES)}, not {kind!r}")
-    a = {"model": OUTPUT_MODELS[0], **unfold(where, a, OUTPUT_KEYS, set(), f"an output of type {kind}")}
-    if a["model"] not in OUTPUT_MODELS:
-        raise ConfigError(f"{where}: model must be {' or '.join(OUTPUT_MODELS)}, not {a['model']!r}")
-    return a
+    return unfold(where, a, OUTPUT_KEYS, set(), f"an output of type {kind}")
