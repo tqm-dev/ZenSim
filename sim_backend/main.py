@@ -149,7 +149,7 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
                                          (from the frontend also several in one, an array).
                                          From the frontend: session (first), stepper, pwm, gpio_output,
                                          sync;
-                                         to it: session, hall, gpio_input, imu, optical_flow, magnetometer, encoder, error,
+                                         to it: session, hall, gpio_input, imu, optical_flow, magnetometer, position, encoder, error,
                                          session_closed, keepalive, sync
   GET   /abstract_device                 the devices (for checking)
   GET   /abstract_device/{device_id}     a device's state (for checking)
@@ -661,7 +661,7 @@ class Message(BaseModel):
 class DeclaredDevice(Message):
     device_id: int = Field(ge=0)
     type: Literal["stepper", "servo", "esc", "motor", "hall", "pressure", "gpio_input", "imu", "optical_flow",
-                  "magnetometer", "encoder", "gpio_output"]
+                  "magnetometer", "position", "encoder", "gpio_output"]
 
 
 class SessionMessage(Message):

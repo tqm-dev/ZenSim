@@ -25,14 +25,15 @@
   DELETE /api/autopilot  stops it: the drone holds its place
   GET    /api/sticks     {"mode": 1 | 2}: which way round the headset's sticks are (MODES), for all clients
   POST   /api/sticks     the same, to change it
-  GET    /api/drone      where the drone is (link.py Telemetry), or null when it does not answer
+  GET    /api/drone      where the drone is (link.py Telemetry), or null when it does not answer. ?drone=<number>: another
+                         than the first
   GET    /api/drones     the numbers and places of the drones that answer: [{"drone": 1, "time", "state", ...}]
   GET    /api/target     {"drone": 1}: which one is flown, by all clients; null: all of them
   POST   /api/target     the same, to change it
   GET    /docs           the API, to try
 
-/api/autopilot and /api/drone take ?drone=<number>. Without it they are for the target (GET: the first of it).
-Anything asked for by hand goes to the target, and stops its autopilot. The other drones hold their places.
+/api/autopilot is for all the drones that answer, or for one with ?drone=<number>; they keep clear of each other.
+Anything asked for by hand goes to the target, and stops its autopilot. The other drones hold their places, or fly on.
 
 Environment: DRONE (host:port of the first, default 127.0.0.1:5010; the others are at the ports after it), STICK_MODE (1 or 2, the mode at the start, default 1), and those of
 remote_control.py (CONTROL_PORT: default 3001).
@@ -61,6 +62,7 @@ FULL = {"forward": 1.0, "left": 1.0, "up": 0.6, "turn_left": 1.0}
 MODES = {1: ("forward", "up"), 2: ("up", "forward")}
 
 PERIOD = 0.05  # s: the commands are repeated
+GONE = 10.0  # s: a drone that has not answered for so long is in nobody's way
 MOST = 8  # drones: the ports that ZenSim publishes (docker-compose.yaml)
 
 Number = Annotated[int, Field(ge=1, le=MOST)]
@@ -78,7 +80,9 @@ class Target(BaseModel):
 
 class Drone:
     def __init__(self):
-        self.autopilot = Autopilot()
+        # The others where they were last, when they were there a moment ago
+        self.autopilot = Autopilot(lambda: [
+            (d.link.last, d.autopilot.wish) for d in drones.values() if d is not self and d.link.age < GONE])
         self.link = Link(self.autopilot.update)
 
 
@@ -87,10 +91,16 @@ target = Target(drone=1)
 drones = {n: Drone() for n in range(1, MOST + 1)}
 
 
-def chosen(number=None):
-    """The drones that something is for: the one asked for, or the target"""
-    number = number or target.drone
-    return [drones[number]] if number else list(drones.values())
+def chosen(number):
+    """The drone of that number, or all"""
+    return {number: drones[number]} if number else drones
+
+
+def autopilots():
+    """What the autopilot does, of all together and of each drone that answers"""
+    each = {n: d.autopilot.status() for n, d in drones.items() if d.link.telemetry}
+    all_of = next((s for s in ("running", "failed", "stopped", "done") if any(e["state"] == s for e in each.values())), "idle")
+    return {"state": all_of, "drones": each}
 
 
 def by_hand(clients):
@@ -115,7 +125,7 @@ def by_hand(clients):
 async def send_commands():
     while True:
         command = by_hand(control.inputs())
-        flown = chosen()
+        flown = chosen(target.drone).values()
         for drone in drones.values():
             autopilot, own = drone.autopilot, Command()
             if drone in flown and command != Command():
@@ -145,7 +155,7 @@ app = control.app
 
 @app.get("/api/drone", summary="Where the drone is; null: it does not answer")
 async def where(drone: Number | None = None):
-    return chosen(drone)[0].link.telemetry
+    return drones[drone or 1].link.telemetry
 
 
 @app.get("/api/drones", summary="The drones that answer, and where they are")
@@ -166,26 +176,34 @@ async def set_target(wanted: Target):
 
 
 @app.get("/api/autopilot", summary="What the autopilot does")
-async def get_autopilot(drone: Number | None = None):
-    return chosen(drone)[0].autopilot.status()
+async def get_autopilot():
+    return autopilots()
 
 
 @app.post("/api/autopilot", summary="Fly a plan, in place of the one that is flown")
 async def fly(plan: Plan, drone: Number | None = None):
-    there = [d for d in chosen(drone) if d.link.telemetry]
-    if not there:
-        raise HTTPException(503, "the drone does not answer: is ZenSim running?")
-    for d in there:
-        d.autopilot.start(plan)
-    return there[0].autopilot.status()
+    if plan.drones and drone:
+        raise HTTPException(422, "give the steps of one drone as steps")
+    if plan.drones:
+        steps = plan.drones
+    else:
+        steps = {n: plan.steps for n, d in chosen(drone).items() if d.link.telemetry}
+    if gone := [n for n in steps if n not in drones or not drones[n].link.telemetry]:
+        raise HTTPException(503, f"no answer from drone {', '.join(map(str, gone))}")
+    if not steps:
+        raise HTTPException(503, "the drones do not answer: is ZenSim running?")
+    together = [drones[n].autopilot for n in steps]
+    for n, own in steps.items():
+        drones[n].autopilot.start(own, together)
+    return autopilots()
 
 
-@app.delete("/api/autopilot", summary="Stop: the drone holds its place")
+@app.delete("/api/autopilot", summary="Stop: the drones hold their places")
 async def stop(drone: Number | None = None):
-    for d in chosen(drone):
+    for d in chosen(drone).values():
         d.autopilot.stop("by the API")
     control.changed.set()
-    return chosen(drone)[0].autopilot.status()
+    return autopilots()
 
 
 @app.get("/api/sticks", summary="The mode of the headset's sticks")

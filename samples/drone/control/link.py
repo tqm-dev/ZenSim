@@ -17,6 +17,7 @@
 app/src/pilot.c)."""
 
 import asyncio
+import math
 import struct
 import time
 from dataclasses import dataclass
@@ -39,9 +40,9 @@ class Command:
 
 @dataclass(frozen=True)
 class Telemetry:
-    """Places (x, y, height) in m, in a frame of the drone's own; headings in rad, counterclockwise from its x. The
+    """Places (x, y, height) in m, in the room: the same for all the drones; headings in rad, counterclockwise from x. The
     goals are what the flight control holds the drone at. `time`: s of the drone's clock, which stands still when
-    the simulation does"""
+    the simulation does. `velocity` (x, y; m/s) is from the change of the place"""
 
     time: float
     state: str
@@ -49,6 +50,7 @@ class Telemetry:
     goal_heading: float
     place: tuple
     goal: tuple
+    velocity: tuple = (0.0, 0.0)
 
 
 class Link(asyncio.DatagramProtocol):
@@ -69,7 +71,12 @@ class Link(asyncio.DatagramProtocol):
     @property
     def telemetry(self):
         """The last one, or None when the drone does not answer"""
-        return self.last if time.monotonic() - self.at < TIMEOUT else None
+        return self.last if self.age < TIMEOUT else None
+
+    @property
+    def age(self):
+        """How old the last one is, s"""
+        return time.monotonic() - self.at if self.last else math.inf
 
     def send(self, command):
         self.sequence = (self.sequence + 1) & 0xFFFFFFFF
@@ -91,6 +98,10 @@ class Link(asyncio.DatagramProtocol):
         if magic != self.TELEMETRY_MAGIC or state >= len(STATES):
             return
         m = tuple(v / 1000 for v in places)
-        self.last = Telemetry(ms / 1000, STATES[state], heading / 1000, goal_heading / 1000, m[:3], m[3:])
+        now, before, velocity = ms / 1000, self.last, (0.0, 0.0)
+        if before and 0 < now - before.time < TIMEOUT:
+            # Each half the last ones', against the steps of 1 mm
+            velocity = tuple((v + (b - a) / (now - before.time)) / 2 for v, a, b in zip(before.velocity, before.place, m))
+        self.last = Telemetry(now, STATES[state], heading / 1000, goal_heading / 1000, m[:3], m[3:], velocity)
         self.at = time.monotonic()
         self.on_telemetry(self.last)

@@ -17,13 +17,18 @@
 
 It moves the place that the flight control holds the drone at (Telemetry.goal) to where the step ends, slower as it
 comes near, and goes on once the drone is there too. Times are the drone's.
+
+Several drones fly at once, each its own steps or all the same: each step starts when all are through the one before,
+and on the way they keep clear of each other (airspace.py).
 """
 
 import math
+from dataclasses import replace
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from airspace import clear
 from link import LAND, NO_ACTION, TAKE_OFF, Command
 
 GAIN = 1.5  # 1/s: slows the end of a step
@@ -32,6 +37,8 @@ NEAR = 0.1  # m: and the drone
 GOAL_TURNED = 0.02  # rad
 TURNED = 0.07  # rad
 MAX_CLIMB = 0.6  # m/s
+STUCK = 0.15  # m: a drone that others keep from its way and that gets no further than this
+PATIENCE = 2.5  # s: in so long, tries the other side
 SPARE = 20.0  # s: a step that takes so much longer than it should has failed
 
 Distance = Annotated[float, Field(ge=-20, le=20, allow_inf_nan=False)]
@@ -61,6 +68,15 @@ class Move(Step):
     speed: float = Field(0.5, ge=0.05, le=1.0, description="m/s; up and down 0.6 at the most")
 
 
+class Go(Step):
+    """To a place in the room, at the height and in the heading of now"""
+
+    do: Literal["go"]
+    x: Distance
+    y: Distance
+    speed: float = Field(0.5, ge=0.05, le=1.0, description="m/s")
+
+
 class Turn(Step):
     do: Literal["turn"]
     left: float = Field(ge=-720, le=720, allow_inf_nan=False, description="degrees; negative: to the right")
@@ -74,9 +90,24 @@ class Wait(Step):
     seconds: float = Field(ge=0, le=600)
 
 
+Steps = Annotated[
+    list[Annotated[TakeOff | Land | Move | Go | Turn | Wait, Field(discriminator="do")]],
+    Field(min_length=1, max_length=200),
+]
+
+
 class Plan(BaseModel):
+    """`steps`: for each drone the same; or `drones`: each one's own, by its number"""
+
     model_config = ConfigDict(extra="forbid")
-    steps: list[Annotated[TakeOff | Land | Move | Turn | Wait, Field(discriminator="do")]] = Field(min_length=1, max_length=200)
+    steps: Steps | None = None
+    drones: dict[Annotated[int, Field(ge=1)], Steps] | None = Field(None, min_length=1)
+
+    @model_validator(mode="after")
+    def one_of_them(self):
+        if (self.steps is None) == (self.drones is None):
+            raise ValueError("give either steps or drones")
+        return self
 
 
 def wrap(angle):
@@ -84,8 +115,14 @@ def wrap(angle):
 
 
 class Autopilot:
-    def __init__(self):
-        self.plan = None
+    def __init__(self, others=lambda: []):
+        """`others()`: [(Telemetry, wish)] of the other drones"""
+        self.others = others
+        self.together = []  # the autopilots that fly at once, this one too
+        self.steps = []
+        self.turned = False  # passes the others on the other side
+        self.since = None  # (time, goal): got no further since then
+        self.wish = (0.0, 0.0)  # the velocity in the room without the others, m/s
         self.state = "idle"  # running, done, stopped, failed
         self.reason = None
         self.index = 0
@@ -98,7 +135,7 @@ class Autopilot:
 
     def status(self):
         """`step`: the number of the one that is flown, or was last, from 0"""
-        steps = self.plan.steps if self.plan else []
+        steps = self.steps
         return {
             "state": self.state,
             "reason": self.reason,
@@ -106,32 +143,56 @@ class Autopilot:
             "steps": [s.model_dump() for s in steps],
         }
 
-    def start(self, plan):
-        self.plan, self.state, self.reason = plan, "running", None
+    def start(self, steps, together):
+        self.steps, self.together, self.state, self.reason = steps, together, "running", None
         self.index, self.flight, self.command = 0, None, Command()
+        self.turned, self.since = False, None
 
     def stop(self, reason, state="stopped"):
         if self.running:
-            self.state, self.reason, self.command = state, reason, Command()
+            self.state, self.reason, self.command, self.wish = state, reason, Command(), (0.0, 0.0)
 
     def update(self, t):
         """Takes the drone's telemetry; `command` is then what to send"""
         while self.running:
             try:
                 if self.flight is None:
-                    self.flight = FLY[type(self.plan.steps[self.index])](self.plan.steps[self.index], t)
-                    self.command = next(self.flight)
+                    if any(a.running and a.index < self.index for a in self.together):
+                        self.command = self.steered(t, Command())
+                        return
+                    step = self.steps[self.index]
+                    self.flight = FLY[type(step)](step, t)
+                    self.command = self.steered(t, next(self.flight))
                 else:
-                    self.command = self.flight.send(t)
+                    self.command = self.steered(t, self.flight.send(t))
                 return
             except StopIteration:
-                self.flight, self.command = None, Command()
-                if self.index + 1 == len(self.plan.steps):
+                self.flight, self.command, self.wish = None, Command(), (0.0, 0.0)
+                self.turned = False
+                if self.index + 1 == len(self.steps):
                     self.state = "done"
                 else:
                     self.index += 1
             except Failed as e:
                 self.stop(str(e), "failed")
+
+    def steered(self, t, command):
+        """The command, clear of the other drones"""
+        self.wish = (0.0, 0.0)
+        if t.state != "flying" or command.action != NO_ACTION:
+            return command
+        cos, sin = math.cos(t.goal_heading), math.sin(t.goal_heading)
+        wish = (command.forward * cos - command.left * sin, command.forward * sin + command.left * cos)
+        self.wish = wish
+        x, y = clear(t, self.others(), wish, self.turned)
+        if (x, y) == wish:
+            self.since = None
+            return command
+        if self.since is None or math.dist(self.since[1], t.goal) > STUCK:
+            self.since = (t.time, t.goal)
+        elif t.time - self.since[0] > PATIENCE:
+            self.turned, self.since = not self.turned, None
+        return replace(command, forward=x * cos + y * sin, left=y * cos - x * sin)
 
 
 class Failed(Exception):
@@ -145,7 +206,7 @@ def flying(t):
 
 def in_time(t, end):
     if t.time > end:
-        raise Failed("the step took too long: the drone does not get there")
+        raise Failed("the step took too long: the drone does not get there (is another one in its place?)")
 
 
 def take_off(_, t):
@@ -170,12 +231,21 @@ def move(step, t):
         t.goal[1] + step.forward * sin + step.left * cos,
         t.goal[2] + step.up,
     )
-    climb = min(step.speed, MAX_CLIMB)
-    end = t.time + math.hypot(step.forward, step.left) / step.speed + abs(step.up) / climb + SPARE
+    yield from fly_to(aim, step.speed, t)
+
+
+def go(step, t):
+    flying(t)
+    yield from fly_to((step.x, step.y, t.goal[2]), step.speed, t)
+
+
+def fly_to(aim, speed, t):
+    climb = min(speed, MAX_CLIMB)
+    end = t.time + 2 * math.dist(aim[:2], t.goal[:2]) / speed + abs(aim[2] - t.goal[2]) / climb + SPARE
     while math.dist(aim, t.goal) > GOAL_NEAR or math.dist(aim, t.place) > NEAR:
         in_time(t, end)
         x, y, up = (GAIN * (a - g) for a, g in zip(aim, t.goal))
-        slower = min(1.0, step.speed / max(math.hypot(x, y), 1e-9))
+        slower = min(1.0, speed / max(math.hypot(x, y), 1e-9))
         cos, sin = math.cos(t.goal_heading), math.sin(t.goal_heading)
         t = yield Command(
             forward=slower * (x * cos + y * sin),
@@ -205,4 +275,4 @@ def wait(step, t):
         t = yield Command()
 
 
-FLY = {TakeOff: take_off, Land: land, Move: move, Turn: turn, Wait: wait}
+FLY = {TakeOff: take_off, Land: land, Move: move, Go: go, Turn: turn, Wait: wait}

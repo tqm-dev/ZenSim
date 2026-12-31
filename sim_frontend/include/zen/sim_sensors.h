@@ -27,6 +27,7 @@
  * SIM_SENSOR_CHAN_VELOCITY_XY (m/s, the sensor's own along its x and y). sensor_sample_fetch() gives
  * -ENODATA while there is nothing within its range.
  * zen,sim-magnetometer: SENSOR_CHAN_MAGN_XYZ (G).
+ * zen,sim-position: SIM_SENSOR_CHAN_PLACE_XYZ (m, in the world of the simulation).
  * zen,sim-encoder: SENSOR_CHAN_ROTATION (degrees), over all the turns.
  */
 
@@ -46,6 +47,8 @@ enum sim_sensor_channel {
 	SIM_SENSOR_CHAN_COUNT = SENSOR_CHAN_PRIV_START,
 	/* Two values */
 	SIM_SENSOR_CHAN_VELOCITY_XY,
+	/* Three values */
+	SIM_SENSOR_CHAN_PLACE_XYZ,
 };
 
 /* For the link: a new sample. In millionths (um/s^2, urad/s, um, um/s, uG) */
@@ -54,6 +57,7 @@ void sim_imu_sample(const struct device *dev, int32_t count, const int32_t accel
 void sim_optical_flow_sample(const struct device *dev, bool valid, int32_t distance,
 			     const int32_t velocity[2]);
 void sim_magnetometer_sample(const struct device *dev, const int32_t field[3]);
+void sim_position_sample(const struct device *dev, const int32_t place[3]);
 /* In counts */
 void sim_encoder_sample(const struct device *dev, int32_t position);
 

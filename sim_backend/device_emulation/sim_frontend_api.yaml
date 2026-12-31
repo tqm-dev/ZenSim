@@ -59,6 +59,7 @@ info:
       | `imu` | BE→FE | Specific force and angular velocity (at a fixed rate) |
       | `optical_flow` | BE→FE | Distance to the surface below and ground velocity (at a fixed rate) |
       | `magnetometer` | BE→FE | Magnetic field (at a fixed rate) |
+      | `position` | BE→FE | Where the sensor is in the world (at a fixed rate) |
       | `encoder` | BE→FE | Counts of the angle a joint has turned (at a fixed rate) |
       | `pressure` | BE→FE | ADC value (proposal) |
 
@@ -119,7 +120,7 @@ info:
     - Only the current pulse width matters, so the FE may replace an old value waiting to be sent with a new one.
     - Without a signal (`pulse_ns` 0, before the first signal of the session, after the session has ended) the motor stops.
 
-    ## How IMUs, optical flow sensors, magnetometers and encoders are handled
+    ## How IMUs, optical flow sensors, magnetometers, position sensors and encoders are handled
     - The BE measures at `rate_hz` of `io_model.yaml` (in simulation time) and sends every measurement to the session responsible.
     - Values are integers (in millionths of the unit; counts for an encoder). `count` is the number of measurements since the session started, and the time between two measurements is
       the difference of `count` ÷ `rate_hz` (which also shows how many the FE skipped).
@@ -167,6 +168,7 @@ x-websocket:
     imu: { $ref: '#/components/schemas/ImuMessage' }
     optical_flow: { $ref: '#/components/schemas/OpticalFlowMessage' }
     magnetometer: { $ref: '#/components/schemas/MagnetometerMessage' }
+    position: { $ref: '#/components/schemas/PositionMessage' }
     encoder: { $ref: '#/components/schemas/EncoderMessage' }
     pressure: { $ref: '#/components/schemas/PressureMessage' }
     error: { $ref: '#/components/schemas/ErrorMessage' }
@@ -271,7 +273,7 @@ components:
     DeviceType:
       type: string
       description: Type of the device (`pressure` is a proposal). `gpio_input` is a GPIO input, `gpio_output` a GPIO output
-      enum: [stepper, servo, esc, motor, hall, pressure, gpio_input, imu, optical_flow, magnetometer, encoder, gpio_output]
+      enum: [stepper, servo, esc, motor, hall, pressure, gpio_input, imu, optical_flow, magnetometer, position, encoder, gpio_output]
 
     # ---- FE → BE ----
 
@@ -479,6 +481,22 @@ components:
           minItems: 3
           maxItems: 3
 
+    PositionMessage:
+      description: One measurement of where the sensor is in the world (x, y, z), as cameras round the room would find it
+      type: object
+      required: [type, device_id, count, place]
+      additionalProperties: false
+      properties:
+        type: { const: position }
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        count: { description: Number of measurements since the session started (returns to 0 at 2^31), type: integer, minimum: 0 }
+        place:
+          description: Place [µm]
+          type: array
+          items: { type: integer }
+          minItems: 3
+          maxItems: 3
+
     EncoderMessage:
       description: One measurement of an encoder
       type: object
@@ -650,6 +668,10 @@ components:
       description: The last measurement of a magnetometer (as `MagnetometerMessage`; no value before the first measurement)
       allOf: [{ $ref: '#/components/schemas/MagnetometerMessage' }]
 
+    PositionState:
+      description: The last measurement of a position sensor (as `PositionMessage`; no value before the first measurement)
+      allOf: [{ $ref: '#/components/schemas/PositionMessage' }]
+
     EncoderState:
       description: The last measurement of an encoder (as `EncoderMessage`; no value before the first measurement)
       allOf: [{ $ref: '#/components/schemas/EncoderMessage' }]
@@ -686,6 +708,7 @@ components:
         - $ref: '#/components/schemas/ImuState'
         - $ref: '#/components/schemas/OpticalFlowState'
         - $ref: '#/components/schemas/MagnetometerState'
+        - $ref: '#/components/schemas/PositionState'
         - $ref: '#/components/schemas/EncoderState'
         - $ref: '#/components/schemas/HallState'
         - $ref: '#/components/schemas/GpioOutputState'
@@ -700,6 +723,7 @@ components:
           imu: '#/components/schemas/ImuState'
           optical_flow: '#/components/schemas/OpticalFlowState'
           magnetometer: '#/components/schemas/MagnetometerState'
+          position: '#/components/schemas/PositionState'
           encoder: '#/components/schemas/EncoderState'
           hall: '#/components/schemas/HallState'
           gpio_output: '#/components/schemas/GpioOutputState'

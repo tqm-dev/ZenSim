@@ -33,11 +33,12 @@ if ZEN_SIM_FRONTEND
 config ZEN_SIM_SENSORS
 	bool "Simulated motion sensors"
 	default y
-	depends on DT_HAS_ZEN_SIM_IMU_ENABLED || DT_HAS_ZEN_SIM_OPTICAL_FLOW_ENABLED || DT_HAS_ZEN_SIM_MAGNETOMETER_ENABLED || DT_HAS_ZEN_SIM_ENCODER_ENABLED
+	depends on DT_HAS_ZEN_SIM_IMU_ENABLED || DT_HAS_ZEN_SIM_OPTICAL_FLOW_ENABLED || DT_HAS_ZEN_SIM_MAGNETOMETER_ENABLED || DT_HAS_ZEN_SIM_POSITION_ENABLED || DT_HAS_ZEN_SIM_ENCODER_ENABLED
 	depends on SENSOR
 	help
 	  Sensor drivers (zen,sim-imu, zen,sim-optical-flow,
-	  zen,sim-magnetometer, zen,sim-encoder) that give the samples of the simulation backend.
+	  zen,sim-magnetometer, zen,sim-position, zen,sim-encoder) that give
+	  the samples of the simulation backend.
 
 config ZEN_SIM_FRONTEND_LINK
 	bool "Link to the simulation backend"

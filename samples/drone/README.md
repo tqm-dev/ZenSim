@@ -1,11 +1,11 @@
 # Drone
 
-A quadrotor drone flown by the quadrotor application (`app/rdd2`) of [CogniPilot Cerebri](https://github.com/CogniPilot/cerebri), open-source flight control for Zephyr. You fly it from the browser with buttons, keys or a VR headset's controllers, or let a simple autopilot fly it.
-The flight control runs in the Zephyr application (one node, on Renode's Cortex-M33). It receives the sensor values from the Backend's physics (MuJoCo) and sends signals to the ESCs of the four motors. The commands reach it over Ethernet (Renode has no Wi-Fi), from a control server that runs in a Linux container of its own.
+Four quadrotor drones, each flown by the quadrotor application (`app/rdd2`) of [CogniPilot Cerebri](https://github.com/CogniPilot/cerebri), open-source flight control for Zephyr. You fly them from the browser with buttons, keys or a VR headset's controllers, or let a simple autopilot fly all at once without collisions.
+The flight control runs in the Zephyr application (a node for each drone, on Renode's Cortex-M33). It receives the sensor values from the Backend's physics (MuJoCo) and sends signals to the ESCs of its drone's four motors. The commands reach it over Ethernet (Renode has no Wi-Fi), from one control server for all, in a Linux container of its own.
 
 ```
 Backend [motion of the airframe → IMU 500 Hz] ─ sim_frontend (sensor API) ─→ zros_drivers (reads at 200 Hz) ─┐
-Backend [distance, ground velocity, magnetic field 50 Hz] ─ sim_frontend ─→ position_sensors.c (position, field) ─┤
+Backend [position, distance, magnetic field 50 Hz] ─ sim_frontend ─→ position_sensors.c (position, field) ─┤
 Browser (panel.js) ─ WebSocket, HTTP ─→ control server (control/)                                             │
   ←─ UDP over Ethernet ─→ pilot.c (receiver channels) ─ input ─→ Cerebri's RC input ──────────────────────────┤
                                                                                                               ↓
@@ -67,39 +67,43 @@ The left controller's buttons keep their meaning in the viewer. While a hand poi
 
 ### Autopilot
 
-**Fly the plan** flies the steps under **Plan** (at first a square of 1 m), **Stop** ends it and the drone holds its place. Flying by hand ends it too. Other programs can use the same API (to try it: http://localhost:3001/docs):
+**Fly the plan** flies the plan under **Plan**, **Stop** ends it and the drones hold their places. All drones fly at once. At first the plan sends each to the place of the one opposite and back (with one drone: a square of 1 m). Flying one by hand ends its part; the others go on. Other programs can use the same API (to try it: http://localhost:3001/docs):
 
 ```bash
+# The same steps for all; for one drone only, .../api/autopilot?drone=2
 curl -X POST localhost:3001/api/autopilot -H 'Content-Type: application/json' -d '{"steps": [
   {"do": "takeoff"}, {"do": "move", "forward": 1, "up": 0.5, "speed": 0.5}, {"do": "turn", "left": 90},
   {"do": "wait", "seconds": 2}, {"do": "land"}]}'
-curl localhost:3001/api/autopilot              # what it does: idle, running, done, stopped or failed, and the step
+# Each its own
+curl -X POST localhost:3001/api/autopilot -H 'Content-Type: application/json' -d '{"drones": {
+  "1": [{"do": "takeoff"}, {"do": "go", "x": 1.5, "y": 1.5}, {"do": "land"}],
+  "3": [{"do": "takeoff"}, {"do": "go", "x": -1.5, "y": -1.5}, {"do": "land"}]}}'
+curl localhost:3001/api/autopilot              # what each does: idle, running, done, stopped or failed, and the step
 curl -X DELETE localhost:3001/api/autopilot    # stop
-curl localhost:3001/api/drone                  # where the drone is
+curl localhost:3001/api/drones                 # where the drones are
 ```
 
 | Step | Settings |
 |---|---|
 | `takeoff`, `land` | None |
 | `move` | `forward`, `left`, `up` [m] (negative: the other way), in the heading at the start of the step; `speed` [m/s] (default 0.5, up to 1) |
+| `go` | `x`, `y` [m]: a place in the room (the middle of the floor is 0, 0), at the height and in the heading of now; `speed` as for `move` |
 | `turn` | `left` [°] (negative: right); `speed` [°/s] (default 45, up to 57) |
 | `wait` | `seconds`, of the simulation |
 
 It goes by the position that the drone sends back, so the distances are right when the simulation runs slower than real time.
 
+**Keeping apart**: each step starts when all the drones are through the one before. On the way they keep 1.2 m between their centres (`APART` in `control/airspace.py`; the propellers touch at 0.75 m) and fly round each other, at any height. A drone on the ground or flown by hand is flown round as well. Where there is no way through, or another drone stands where one is to go, the step fails after a while and the drone holds its place. Drones flown by hand are not kept apart.
+
 ### Several drones
 
-`places` in `machine/phy_model.yaml` has a line for each drone, eight at the most: where it stands. After a change, restart `sim-backend` and `renode-sim`; no build is needed. Each drone is flown by a node of its own, all with the same program.
+`places` in `machine/phy_model.yaml` has a line for each drone, eight at the most: where it stands. After a change, restart `sim-backend` and `renode-sim`; no build is needed. Each drone is flown by a node of its own, all with the same program. One control server is for all of them.
 
-**Drone: 1** on the panel changes which drone the keys, the controllers and the autopilot are for: the next one, and after the last **all**. The others hold their places. With the API (each drone's place is from where it stood at the start):
+**Drone: 1** on the panel changes which drone the keys and the controllers fly: the next one, and after the last **all**. The others hold their places. With the API:
 
 ```bash
-curl localhost:3001/api/drones                                    # the drones that answer, and where they are
 curl -X POST localhost:3001/api/target -H 'Content-Type: application/json' -d '{"drone": 2}'   # null: all
-curl -X POST 'localhost:3001/api/autopilot?drone=2' ...           # for one drone, whichever is chosen
 ```
-
-The drones do not know of each other: nothing keeps them apart.
 
 ### The control server's interface
 
@@ -135,10 +139,10 @@ Only what surrounds the source differs from upstream:
 | `machine/phy_model.yaml` | How many drones and where, the motors' speed, the propellers' thrust, the earth's magnetic field. The airframe is `type: dynamic` (a freely moving part) |
 | `machine/io_model.yaml` | The sensors and their rates |
 | `machine/panel.js` | The panel in the browser: the buttons and their keys, and the autopilot's plan |
-| `docker-compose.yaml`, `control/` | The control server: `server.py` (what each key, stick and button does, the API), `autopilot.py`, `link.py` (UDP to the drone), `remote_control.py` (reads the browser's keys and controllers) |
+| `docker-compose.yaml`, `control/` | The control server: `server.py` (what each key, stick and button does, the API), `autopilot.py`, `airspace.py` (keeps the drones apart), `link.py` (UDP to a drone), `remote_control.py` (reads the browser's keys and controllers) |
 | `app/prj.conf` | Cerebri's settings (airframe values, gains) |
 | `app/src/pilot.c` | Piloting: receives the control commands by UDP, turns them into the receiver's channel values and answers with the drone's position. The climb to the take-off height, the limits of height and speed, holding the place without commands and the stop after landing are here too |
-| `app/src/position_sensors.c` | Passes the magnetic field and the position to Cerebri. Cerebri is made to receive its position over Ethernet from cameras in the room; instead, this gives the height from the distance sensor and a position integrated from the optical flow's velocity |
+| `app/src/position_sensors.c` | Passes the magnetic field and the position to Cerebri. Cerebri is made to receive its position over Ethernet from cameras in the room: the simulated position sensor stands for them, the same frame for all the drones. The height is from the distance sensor |
 | `app/boards/mps2_an521_cpu0.overlay` | The ESCs and sensors with the Backend's device IDs, the take-off height and the highest speeds |
 | `app/scripts/gen_drone.py` | Generates the ESCs' pulse widths and maximum speed from `phy_model.yaml` at build time |
 

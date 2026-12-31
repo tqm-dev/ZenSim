@@ -15,9 +15,8 @@
 # <https://www.gnu.org/licenses/>.
 
 description: |
-  Gives Cerebri's estimator the magnetic field and the place: the height from the range finder, and the
-  distance flown from the optical flow (Cerebri takes the place from outside, such as from cameras round
-  the room)
+  Gives Cerebri's estimator the magnetic field and the place: the height from the range finder, x and y
+  from the position sensor (Cerebri takes the place from outside, such as from cameras round the room)
 
 compatible: "zen,position-sensors"
 
@@ -30,3 +29,7 @@ properties:
     type: phandle
     required: true
     description: Magnetometer (x forward, y left, z up)
+  position:
+    type: phandle
+    required: true
+    description: Where the drone is in the room

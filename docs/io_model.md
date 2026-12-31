@@ -90,6 +90,7 @@ The other types:
 | `imu` | `ideal` | `link`, `rate_hz` | Measures the part's motion: angular velocity and specific force (acceleration − gravity; 1 g upward at rest) |
 | `optical_flow` | `ideal` | `link`, `rate_hz`, `max_range` | Measures the part's motion: the distance along the link's −z and the ground velocity along x and y |
 | `magnetometer` | `ideal` | `link`, `rate_hz` | Measures the magnetic field at the part (`magnetic` in `world.mujoco` of `phy_model.yaml`) |
+| `position` | `ideal` | `link`, `rate_hz` | Measures where the part is in the world, as cameras round the room would |
 | `encoder` | `ideal` | `rate_hz`, `counts_per_rev`, `positive` | Measures the angle of the joint that turns the part, in counts. It starts from 0 when the Sim Frontend connects |
 | `hall`, `gpio_input` | `dummy` | None | Ignores the part's position and takes the value set by the test API `POST /api/dummy_sensors/{device_id}` |
 

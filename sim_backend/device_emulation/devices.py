@@ -32,8 +32,8 @@ frontend gets a hall sensor's as a hall message, a GPIO input's as a gpio_input 
 senses what the backend's test API sets (`set_dummy`); each change goes to the session that
 holds the sensor as a message, and a session starts with the current value of each of its
 sensors. A GPIO input of the wired model is on or off as the backend's part it is wired to says
-(`set_gpio`; what that is, the hub does not know). A motion sensor (an imu, an optical_flow, a magnetometer, an
-encoder: motion_sensors.py) samples at its rate: each sample goes to the session that holds it (`sample`).
+(`set_gpio`; what that is, the hub does not know). A motion sensor (an imu, an optical_flow, a magnetometer, a
+position, an encoder: motion_sensors.py) samples at its rate: each sample goes to the session that holds it (`sample`).
 
 Outputs: a GPIO output is active or not, as the frontend says. The dummy model only keeps it.
 

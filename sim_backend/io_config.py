@@ -53,7 +53,7 @@ and only, what is said here), id: a device_id (or, when part is a pattern
 (fnmatch: * and ?) that several parts match, a list of them in the order of the parts' names). params:
   hall, gpio_input   model dummy, no params: the part is not watched: the sensor senses only what the backend's
                test API (POST /api/dummy_sensors/{device_id}) says it does
-  imu, optical_flow, magnetometer (MOTION_SENSORS; device_emulation/motion_sensors.py): the part's motion,
+  imu, optical_flow, magnetometer, position (MOTION_SENSORS; device_emulation/motion_sensors.py): the part's motion,
                model ideal (no noise, no bias), with link: the link of the part that is the sensor (where it
                is, and its x, y, z), and rate_hz: samples per second (a whole number of physics steps each):
                  imu:   the angular velocity and the specific force (at rest: 1 g up)
@@ -61,6 +61,7 @@ and only, what is said here), id: a device_id (or, when part is a pattern
                         distance to what is there, up to max_range (m), and its own velocity along
                         its x and y
                  magnetometer: the magnetic field (phy_model.yaml world.mujoco.magnetic)
+                 position: where the link is in the world, as from cameras round the room
   encoder      on a part that a joint turns, model ideal, with rate_hz as above, counts_per_rev: the counts of
                a turn, and positive: increase or decrease: whether it counts up or down as the joint turns
                positive; it counts from the start of the frontend's session
@@ -120,7 +121,8 @@ GONE = {"detectors": "is now part of sensors: the same names, with what only the
 SENSOR_KEYS = {"part", "type", "model", "id"}     # a sensor that is a device, and what its params need, by its type
 MOTION_SENSORS = {"imu": {"link", "rate_hz"},   # those of a part's motion
                   "optical_flow": {"link", "rate_hz", "max_range"},
-                  "magnetometer": {"link", "rate_hz"}}
+                  "magnetometer": {"link", "rate_hz"},
+                  "position": {"link", "rate_hz"}}
 SENSOR_PARAMS = {"hall": set(), "gpio_input": set(), **MOTION_SENSORS,     # pressure is planned (sim_frontend_api.yaml)
                  "encoder": {"rate_hz", "counts_per_rev", "positive"}}     # that of a joint's angle
 ITEM_SENSOR_KEYS = {"part", "type", "gpio_input"}     # a sensor of the items, and its params

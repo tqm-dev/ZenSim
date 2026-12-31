@@ -39,7 +39,7 @@ The 3D models are created with 3D CAD software such as [SolidCraft](https://soli
 | `Samples` | Contents | Nodes | Details |
 |---|---|---|---|
 | `pinball` (default) | A simple pinball machine (switches in the browser and contact sensors on the bumpers → GPIO inputs → servo flippers, score and a lamp on a GPIO output) | 1 | [README](samples/pinball/README.md) |
-| `drone` | A quadrotor drone ([CogniPilot](https://cognipilot.com/) Cerebri, open-source flight control for Zephyr: IMU, magnetometer and optical flow → flight control → ESCs). Commands over Ethernet from a control server in a container of its own (keys, a headset's controllers, a simple autopilot). Uses submodules | 1 | [README](samples/drone/README.md) |
+| `drone` | Four quadrotor drones, a node each ([CogniPilot](https://cognipilot.com/) Cerebri, open-source flight control for Zephyr: IMU, magnetometer, position and distance → flight control → ESCs). Commands over Ethernet from one control server in a container of its own (keys, a headset's controllers, a simple autopilot that flies all at once and keeps them apart). Uses submodules | 4 | [README](samples/drone/README.md) |
 | `rover` | A four-wheeled vehicle ([CogniPilot](https://cognipilot.com/) Cerebri for UGVs: IMU and wheel encoder → manual driving and an automatic figure-eight course → steering servo and DC motor). Commands over Ethernet from a control server, as with the drone (keys, a headset's controllers). Uses submodules | 1 | [README](samples/rover/README.md) |
 
 ## Architecture
@@ -54,6 +54,21 @@ The application layer (App) and the common API layer (API) are the same code on 
 - Simulator: Zephyr runs on Renode's Cortex-M33 (mps2-an521); the project decides the number of nodes. Fake drivers sit below the API, and `sim_frontend` sends their values to the Backend (`sim_backend`, FastAPI) over a WebSocket. The Backend moves the parts with a physics engine (MuJoCo) and the 3D model (URDF+STL). Zephyr's time follows the Backend's simulation time: for each physics step, Renode's External Control API advances the virtual time by the same amount. The 3D models are exported from SolidCraft.
 - The browser (WebGL) gets the viewer from the Frontend (Node.js) and talks to the Backend over HTTP / WebSocket.
 
+### Several nodes and their devices
+
+A machine can have several of the same unit, each run by a node of its own. All nodes run the same build; which devices are whose follows from the node's IP address.
+
+<p align="center">
+  <img src="docs/nodes_and_devices.svg" alt="Nodes and their devices: each node finds its unit from the last number of its IP address (192.0.2.1 is unit 0, 192.0.2.2 unit 1) and adds 100 × the unit to the device ids of unit 0. It declares these ids in the session message of its own WebSocket. The Backend keeps the list of devices of each session and connects it to the parts of that unit">
+</p>
+
+1. **The nodes start.** `run_nodes.sh` asks the Backend how many units there are (`GET /api/units`) and starts a node for each, with a MAC address of its own. The node takes its IP address `192.0.2.<n>` from it, and its unit is `n − 1`.
+2. **The node finds its devices.** The devicetree has the device ids of unit 0 only (`each-unit`). The node adds 100 × its unit to them.
+3. **The node declares them.** Every node opens one WebSocket to the same address of the Backend (`/abstract_device/ws`). Its first message, `session`, lists the ids and types of its devices.
+4. **The Backend keeps the list for each connection.** It checks the ids and types against `phy_model.yaml` and `io_model.yaml`. From then on, a sensor's values go only to the connection that has the sensor. When the connection ends, its devices are free again.
+
+The Backend has all devices of the machine in one numbering, and does not need to know the node's address: the connection stands for the node. A device belongs to one connection at a time; when a second one declares it, the first is closed. How to write the units is in [`docs/phy_model.md`](docs/phy_model.md#modelunits). (With `model.expand`, the devicetree has the ids of all units as a list, and the node takes the one of its unit.)
+
 | Path | Contents |
 |---|---|
 | `sim_frontend/` | The Sim Frontend library (a Zephyr module): hooks into the fake drivers, and the WebSocket to the Backend |
@@ -62,7 +77,7 @@ The application layer (App) and the common API layer (API) are the same code on 
 | `sim_backend/` | The Backend (FastAPI, physics): `physics/` (physics), `device_emulation/` (device emulation, with the interface specification `sim_frontend_api.yaml`), and at the top level what both of them use |
 | `sim_viewer/` | The viewer (Node.js + React Three Fiber) |
 | `modules/` | External Zephyr modules used by the samples (git submodules), and the code that loads them |
-| `docs/` | The architecture diagram and how to write [`phy_model.yaml`](docs/phy_model.md), [`io_model.yaml`](docs/io_model.md) and [`panel.js`](docs/panel.md) |
+| `docs/` | The diagrams and how to write [`phy_model.yaml`](docs/phy_model.md), [`io_model.yaml`](docs/io_model.md) and [`panel.js`](docs/panel.md) |
 | `samples/` | The sample projects. Each has `machine/` (the machine folder: `phy_model.yaml` (physics), `io_model.yaml` (sensors, buttons, lamps, display), `panel.js` (the project's own panel in the viewer), the SolidCraft design and the URDF), `app/` (the Zephyr application) and `VERSION` (the version of the whole project: the 3D models and settings as well as the application). They are listed under "Sample projects" above |
 
 Nothing specific to one device goes into the Backend, the viewer or `sim_frontend`: it belongs in the project's machine folder (`machine/`) and Zephyr application (`app/`).
