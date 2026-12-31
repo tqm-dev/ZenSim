@@ -62,6 +62,7 @@ ${KEYS.map(({area}, i) => `    html:not(.in-headset) .project .buttons button:nt
   }
 </style>
 <div class="drone">
+  <button class="which" hidden>Drone: 1</button>
   <button class="headset-only sticks" disabled>Sticks: mode 1</button>
   <button class="fly">Fly the plan</button>
   <button class="stop">Stop</button>
@@ -92,6 +93,8 @@ export default function mount(element, viewer) {
     throw new Error(Array.isArray(detail) ? detail.map(d => `${d.loc.slice(1).join('.')}: ${d.msg}`).join('; ') : detail);
   };
   let mode = 1; // of the sticks (MODES of the server)
+  let there = []; // the numbers of the drones that answer
+  let target = 1; // the one that is flown; null: all
   const look = async () => {
     const text = $('.text');
     $('.sticks').disabled = !connected();
@@ -100,16 +103,27 @@ export default function mount(element, viewer) {
       return;
     }
     try {
-      const [drone, {state, reason, step, steps}, sticks] = await Promise.all(['drone', 'autopilot', 'sticks'].map(what => call('GET', what)));
+      const [drones, {state, reason, step, steps}, sticks, {drone}] = await Promise.all(
+        ['drones', 'autopilot', 'sticks', 'target'].map(what => call('GET', what)));
       mode = sticks.mode;
+      there = drones.map(d => d.drone);
+      target = drone;
+      $('.which').hidden = there.length < 2 && target === 1;
+      say($('.which'), `Drone: ${target ?? 'all'}`);
       say($('.sticks'), `Sticks: mode ${mode}`);
       const does = state === 'running' ? `step ${step + 1} of ${steps.length} (${steps[step].do})` : `${state}${reason ? ` (${reason})` : ''}`;
-      say(text, `Drone: ${drone ? drone.state.replace('_', ' ') : 'no answer'}. Autopilot: ${refused ?? does}`);
+      const doing = drones.map(d => `Drone${there.length > 1 ? ` ${d.drone}` : ''}: ${d.state.replace('_', ' ')}`).join(', ');
+      say(text, `${doing || 'Drone: no answer'}. Autopilot: ${refused ?? does}`);
     } catch {
       // the connection above says it
     }
   };
   $('.sticks').onclick = () => call('POST', 'sticks', {mode: 3 - mode}).then(look, () => {});
+  // The next one, and after the last all of them
+  $('.which').onclick = () => {
+    const next = target === null ? there[0] ?? 1 : there.find(n => n > target) ?? null;
+    call('POST', 'target', {drone: next}).then(look, () => {});
+  };
   $('.fly').onclick = async () => {
     refused = null;
     try {

@@ -17,5 +17,6 @@
 #
 # Entry point of the renode-sim container: runs the application's nodes in Renode.
 
-# One node. The control commands go to its UDP port (CONFIG_NET_CONFIG_MY_IPV4_ADDR, CONFIG_PILOT_PORT)
-exec /sim_frontend/renode/run_nodes.sh 1 192.0.2.1:5010
+# A node for each drone (model.units of machine/phy_model.yaml). The control commands go to their UDP port
+# (CONFIG_PILOT_PORT)
+exec /sim_frontend/renode/run_nodes.sh units 5010

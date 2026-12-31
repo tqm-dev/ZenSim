@@ -87,11 +87,25 @@ curl localhost:3001/api/drone                  # where the drone is
 
 It goes by the position that the drone sends back, so the distances are right when the simulation runs slower than real time.
 
+### Several drones
+
+`places` in `machine/phy_model.yaml` has a line for each drone, eight at the most: where it stands. After a change, restart `sim-backend` and `renode-sim`; no build is needed. Each drone is flown by a node of its own, all with the same program.
+
+**Drone: 1** on the panel changes which drone the keys, the controllers and the autopilot are for: the next one, and after the last **all**. The others hold their places. With the API (each drone's place is from where it stood at the start):
+
+```bash
+curl localhost:3001/api/drones                                    # the drones that answer, and where they are
+curl -X POST localhost:3001/api/target -H 'Content-Type: application/json' -d '{"drone": 2}'   # null: all
+curl -X POST 'localhost:3001/api/autopilot?drone=2' ...           # for one drone, whichever is chosen
+```
+
+The drones do not know of each other: nothing keeps them apart.
+
 ### The control server's interface
 
 By hand, a client connects to `ws://localhost:3001/ws` and sends the held keys and the headset's controllers as the browser has them, at least every 0.5 s: `{"keys": ["KeyW"], "inputSources": [...]}`, with the names and numbers of WebXR (see `control/remote_control.py`). What each does is decided in `control/server.py`. Pages of other addresses than the viewer's are refused (`VIEWER_ORIGINS`).
 
-ZenSim publishes the drone's UDP port at `127.0.0.1:5010` of this computer (`NODE_UDP_PORT`), and the control server sends there (`DRONE`). The packets are described in `app/src/pilot.c`.
+ZenSim publishes the drones' UDP ports at `127.0.0.1:5010` of this computer and those after it (`NODE_UDP_PORTS`), and the control server sends there (`DRONE`: the first). The packets are described in `app/src/pilot.c`.
 
 ## Open-source software used
 
@@ -118,7 +132,7 @@ Only what surrounds the source differs from upstream:
 |---|---|
 | `machine/drone.solidcraft` | The SolidCraft design (airframe, propellers, IMU and flow sensor boards, floor) |
 | `machine/urdf/drone/` | The URDF and STL files exported from it |
-| `machine/phy_model.yaml` | The motors' speed, the propellers' thrust, the earth's magnetic field. The airframe is `type: dynamic` (a freely moving part) |
+| `machine/phy_model.yaml` | How many drones and where, the motors' speed, the propellers' thrust, the earth's magnetic field. The airframe is `type: dynamic` (a freely moving part) |
 | `machine/io_model.yaml` | The sensors and their rates |
 | `machine/panel.js` | The panel in the browser: the buttons and their keys, and the autopilot's plan |
 | `docker-compose.yaml`, `control/` | The control server: `server.py` (what each key, stick and button does, the API), `autopilot.py`, `link.py` (UDP to the drone), `remote_control.py` (reads the browser's keys and controllers) |

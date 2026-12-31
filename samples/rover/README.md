@@ -62,7 +62,7 @@ The left controller's buttons keep their meaning in the viewer. While a hand poi
 
 ### The control server's interface
 
-A client connects to `ws://localhost:3002/ws` and sends the held keys and the headset's controllers as the browser has them (see `control/remote_control.py`). `http://localhost:3002/api/rover` says where the rover is and what it does. ZenSim publishes the rover's UDP port at `127.0.0.1:5010` of this computer (`NODE_UDP_PORT`), and the control server sends there (`ROVER`). The packets are described in `app/src/driver.c`.
+A client connects to `ws://localhost:3002/ws` and sends the held keys and the headset's controllers as the browser has them (see `control/remote_control.py`). `http://localhost:3002/api/rover` says where the rover is and what it does. ZenSim publishes the rover's UDP port at `127.0.0.1:5010` of this computer (`NODE_UDP_PORTS`), and the control server sends there (`ROVER`). The packets are described in `app/src/driver.c`.
 
 ## Open-source software used
 

@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-"""The drone's control: takes what the browsers ask for and sends it to the drone as control commands (link.py).
+"""The drones' control: takes what the browsers ask for and sends it to the drones as control commands (link.py).
 
   WS     /ws             by hand: the keys and the headset's controllers of a browser (remote_control.py). by_hand()
                          says what each does. What several clients ask for adds up, to the full speed at the most
@@ -26,21 +26,26 @@
   GET    /api/sticks     {"mode": 1 | 2}: which way round the headset's sticks are (MODES), for all clients
   POST   /api/sticks     the same, to change it
   GET    /api/drone      where the drone is (link.py Telemetry), or null when it does not answer
+  GET    /api/drones     the numbers and places of the drones that answer: [{"drone": 1, "time", "state", ...}]
+  GET    /api/target     {"drone": 1}: which one is flown, by all clients; null: all of them
+  POST   /api/target     the same, to change it
   GET    /docs           the API, to try
 
-Anything asked for by hand stops the autopilot.
+/api/autopilot and /api/drone take ?drone=<number>. Without it they are for the target (GET: the first of it).
+Anything asked for by hand goes to the target, and stops its autopilot. The other drones hold their places.
 
-Environment: DRONE (host:port, default 127.0.0.1:5010), STICK_MODE (1 or 2, the mode at the start, default 1), and those of
+Environment: DRONE (host:port of the first, default 127.0.0.1:5010; the others are at the ports after it), STICK_MODE (1 or 2, the mode at the start, default 1), and those of
 remote_control.py (CONTROL_PORT: default 3001).
 """
 
 import asyncio
 import contextlib
 import os
-from typing import Literal
+from dataclasses import asdict
+from typing import Annotated, Literal
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from autopilot import Autopilot, Plan
 from link import LAND, NO_ACTION, TAKE_OFF, Command, Link
@@ -56,6 +61,9 @@ FULL = {"forward": 1.0, "left": 1.0, "up": 0.6, "turn_left": 1.0}
 MODES = {1: ("forward", "up"), 2: ("up", "forward")}
 
 PERIOD = 0.05  # s: the commands are repeated
+MOST = 8  # drones: the ports that ZenSim publishes (docker-compose.yaml)
+
+Number = Annotated[int, Field(ge=1, le=MOST)]
 
 
 class Sticks(BaseModel):
@@ -63,9 +71,26 @@ class Sticks(BaseModel):
     mode: Literal[1, 2]
 
 
+class Target(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    drone: Number | None
+
+
+class Drone:
+    def __init__(self):
+        self.autopilot = Autopilot()
+        self.link = Link(self.autopilot.update)
+
+
 sticks = Sticks(mode=int(os.environ.get("STICK_MODE", "1")))
-autopilot = Autopilot()
-link = Link(autopilot.update)
+target = Target(drone=1)
+drones = {n: Drone() for n in range(1, MOST + 1)}
+
+
+def chosen(number=None):
+    """The drones that something is for: the one asked for, or the target"""
+    number = number or target.drone
+    return [drones[number]] if number else list(drones.values())
 
 
 def by_hand(clients):
@@ -90,21 +115,28 @@ def by_hand(clients):
 async def send_commands():
     while True:
         command = by_hand(control.inputs())
-        if command != Command():
-            autopilot.stop("flown by hand")
-        elif autopilot.running and link.telemetry:  # without it: hold the place until it comes again
-            command = autopilot.command
-        link.send(command)
+        flown = chosen()
+        for drone in drones.values():
+            autopilot, own = drone.autopilot, Command()
+            if drone in flown and command != Command():
+                autopilot.stop("flown by hand")
+                own = command
+            elif autopilot.running and drone.link.telemetry:  # without it: hold the place until it comes again
+                own = autopilot.command
+            drone.link.send(own)
         await control.wait(PERIOD)
 
 
 @contextlib.asynccontextmanager
 async def running():
-    await asyncio.get_running_loop().create_datagram_endpoint(lambda: link, remote_addr=(DRONE_HOST, int(DRONE_PORT)))
+    for n, drone in drones.items():
+        await asyncio.get_running_loop().create_datagram_endpoint(
+            lambda link=drone.link: link, remote_addr=(DRONE_HOST, int(DRONE_PORT) + n - 1))
     task = asyncio.create_task(send_commands())
     yield
     task.cancel()
-    link.transport.close()
+    for drone in drones.values():
+        drone.link.transport.close()
 
 
 control = RemoteControl("Drone control", running)
@@ -112,28 +144,48 @@ app = control.app
 
 
 @app.get("/api/drone", summary="Where the drone is; null: it does not answer")
-async def drone():
-    return link.telemetry
+async def where(drone: Number | None = None):
+    return chosen(drone)[0].link.telemetry
+
+
+@app.get("/api/drones", summary="The drones that answer, and where they are")
+async def all_drones():
+    return [{"drone": n, **asdict(d.link.telemetry)} for n, d in drones.items() if d.link.telemetry]
+
+
+@app.get("/api/target", summary="Which drone is flown; null: all")
+async def get_target():
+    return target
+
+
+@app.post("/api/target", summary="Choose the drone that is flown; null: all")
+async def set_target(wanted: Target):
+    target.drone = wanted.drone
+    control.changed.set()
+    return target
 
 
 @app.get("/api/autopilot", summary="What the autopilot does")
-async def get_autopilot():
-    return autopilot.status()
+async def get_autopilot(drone: Number | None = None):
+    return chosen(drone)[0].autopilot.status()
 
 
 @app.post("/api/autopilot", summary="Fly a plan, in place of the one that is flown")
-async def fly(plan: Plan):
-    if not link.telemetry:
+async def fly(plan: Plan, drone: Number | None = None):
+    there = [d for d in chosen(drone) if d.link.telemetry]
+    if not there:
         raise HTTPException(503, "the drone does not answer: is ZenSim running?")
-    autopilot.start(plan)
-    return autopilot.status()
+    for d in there:
+        d.autopilot.start(plan)
+    return there[0].autopilot.status()
 
 
 @app.delete("/api/autopilot", summary="Stop: the drone holds its place")
-async def stop():
-    autopilot.stop("by the API")
+async def stop(drone: Number | None = None):
+    for d in chosen(drone):
+        d.autopilot.stop("by the API")
     control.changed.set()
-    return autopilot.status()
+    return chosen(drone)[0].autopilot.status()
 
 
 @app.get("/api/sticks", summary="The mode of the headset's sticks")

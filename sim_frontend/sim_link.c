@@ -69,6 +69,8 @@ LOG_MODULE_REGISTER(sim_link, CONFIG_ZEN_SIM_FRONTEND_LOG_LEVEL);
 
 #define LINK_NODE DT_COMPAT_GET_ANY_STATUS_OKAY(zen_sim_backend)
 #define MAX_UNITS 8
+/* Between the device ids of a unit and the next, with each-unit (UNIT_STEP of sim_backend/expand_units.py) */
+#define UNIT_STEP 100
 
 #define WS_PATH    "/abstract_device/ws"
 /* Time for the handshake and for the answer to the session message */
@@ -122,12 +124,15 @@ struct link_dev {
 	struct gpio_dt_spec gpio;
 	/* Motion sensor */
 	const struct device *sensor;
-	/* Device id in the backend, for each unit */
+	/* Device id in the backend, for each unit; with each-unit, that of unit 0 */
 	uint32_t ids[MAX_UNITS];
 	uint8_t units;
+	/* With each-unit: not in the other units */
+	bool first_only;
 };
 
 #define TARGET(child) DT_PHANDLE(child, device)
+#define EACH_UNIT     DT_PROP(LINK_NODE, each_unit)
 
 /* On the fake PWM */
 #define IS_PWM(child)                                                                              \
@@ -153,6 +158,11 @@ struct link_dev {
 					      "zen,sim-encoder");                                  \
 	BUILD_ASSERT(DT_PROP_LEN(child, device_ids) <= MAX_UNITS,                                  \
 		     DT_NODE_FULL_NAME(child) ": too many units");                                 \
+	BUILD_ASSERT(!EACH_UNIT || ((DT_PROP_LEN(child, device_ids) == 1) &&                       \
+				    (DT_PROP_BY_IDX(child, device_ids, 0) < UNIT_STEP)),           \
+		     DT_NODE_FULL_NAME(child) ": with each-unit, give one id, below 100");         \
+	BUILD_ASSERT(EACH_UNIT || !DT_PROP(child, first_unit_only),                                \
+		     DT_NODE_FULL_NAME(child) ": first-unit-only is for each-unit");               \
 	BUILD_ASSERT(IS_ENABLED(CONFIG_GPIO_EMUL) ||                                               \
 			     DT_NODE_HAS_COMPAT(TARGET(child), zen_stepper) || IS_PWM(child) ||    \
 			     IS_MOTION(child),                                                     \
@@ -186,6 +196,7 @@ struct link_dev {
 		.name = DT_NODE_FULL_NAME(child),                                                  \
 		.ids = DT_PROP(child, device_ids),                                                 \
 		.units = DT_PROP_LEN(child, device_ids),                                           \
+		.first_only = DT_PROP(child, first_unit_only),                                     \
 		COND_CODE_1(DT_NODE_HAS_COMPAT(TARGET(child), zen_stepper), (LINK_STEPPER_DEV(child)), \
 			    (COND_CODE_1(IS_PWM(child), (LINK_PWM_DEV(child)),                     \
 					 (COND_CODE_1(IS_MOTION(child), (LINK_MOTION_DEV(child)),  \
@@ -201,12 +212,16 @@ static int unit = -1;
 
 static uint32_t device_id(size_t i)
 {
-	return devs[i].ids[unit];
+	return EACH_UNIT ? (devs[i].ids[0] + (unit * UNIT_STEP)) : devs[i].ids[unit];
 }
 
 /* The device has an id for this node's unit */
 static bool in_unit(size_t i)
 {
+	if (EACH_UNIT) {
+		return (unit == 0) || !devs[i].first_only;
+	}
+
 	return unit < devs[i].units;
 }
 
@@ -838,7 +853,7 @@ static int init_unit(void)
 {
 	unit = find_unit();
 
-	if ((unit < 0) || (unit >= MAX_UNITS)) {
+	if ((unit < 0) || (!EACH_UNIT && (unit >= MAX_UNITS))) {
 		LOG_ERR("unit %d: no such unit", unit);
 		return -EINVAL;
 	}

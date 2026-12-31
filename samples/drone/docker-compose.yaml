@@ -18,7 +18,7 @@
 #   docker compose -f samples/drone/docker-compose.yaml up
 # The settings of the repository's .env, when there is one, hold here too: the .env in this folder is a link to it
 # The drone's panel in ZenSim's viewer (machine/panel.js) -> this container (port 3001, API: http://localhost:3001/docs)
-# -> the drone's UDP port, which ZenSim publishes on this computer
+# -> the drones' UDP ports, which ZenSim publishes on this computer
 
 name: zensim-drone-control
 
@@ -34,8 +34,8 @@ services:
       CONTROL_ADDR: ${CONTROL_ADDR:-127.0.0.1${HOST_ADDR_HTTP:+,${HOST_ADDR_HTTP}}}
       # As PORT in machine/panel.js
       CONTROL_PORT: ${CONTROL_PORT:-3001}
-      # As NODE_UDP_PORT of ZenSim
-      DRONE: ${DRONE:-127.0.0.1:${NODE_UDP_PORT:-5010}}
+      # The first drone, as the first of ZenSim's NODE_UDP_PORTS; the others are at the ports after it
+      DRONE: ${DRONE:-127.0.0.1:5010}
       # The mode of the headset's sticks at the start, 1 or 2 (the panel changes it)
       STICK_MODE: ${STICK_MODE:-1}
       # The addresses of the viewer's page, as the browser has them

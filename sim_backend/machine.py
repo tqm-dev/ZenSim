@@ -15,7 +15,7 @@
 # <https://www.gnu.org/licenses/>.
 
 """A machine, as its phy_model.yaml describes it: the URDF (`model.urdf`, relative to the
-file), its repeated units expanded (`model.expand`, expand_units.py, in memory), the
+file), its units made (`model.units` or `model.expand`, expand_units.py, in memory), the
 kinematic model and scene made from it, and the settings of its parts, motors and items
 (physics_config.PhysicsConfig); and, from the io_model.yaml next to it, those that do not bear on the
 physics: the inputs and outputs, the recording, the display (io_config.IoConfig).
@@ -24,7 +24,6 @@ The backend (main.py) and the application's build (for the ranges of its devices
 load a machine this way, so they see the same joints and devices.
 """
 
-import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -38,7 +37,7 @@ class Machine:
     """`path`: the phy_model.yaml. Raises ConfigError on a mistake in it or in the URDF (a
     mismatch of the expanded units: the export was not at all joints 0).
 
-    robot: the URDF's <robot> (expanded); urdf_path, urdf_dir; expand: its settings or None;
+    robot: the URDF's <robot> (expanded); urdf_path, urdf_dir; units (expand_units.Units);
     report: lines on what the expansion did; model (kinematics.Model), scene, static_poses;
     config (PhysicsConfig); io (IoConfig); name: the robot's name."""
 
@@ -46,39 +45,29 @@ class Machine:
         self.path = Path(path).resolve()
         data = read_yaml(self.path)
         m = model_settings(self.path, data)
-        self.urdf_path, self.expand = m["urdf"], m["expand"]
+        self.urdf_path = m["urdf"]
         self.urdf_dir = self.urdf_path.parent
         try:
             self.robot = ET.parse(self.urdf_path).getroot()
         except ET.ParseError as e:
             raise ConfigError(f"{self.urdf_path}: {e}") from None
-        self.report = []
-        if self.expand:
-            try:
-                problems, self.report = expand_units.expand(self.robot, self.expand)
-            except expand_units.ExpandError as e:
-                raise ConfigError(f"{self.path}: model.expand: {e}") from None
-            if problems:
-                raise ConfigError(f"{self.path}: model.expand: the expanded units do not match the export "
-                                  "(export with every joint at 0):\n  " + "\n  ".join(problems))
+        try:
+            self.units = expand_units.Units(m["units"], self.robot)
+        except expand_units.ExpandError as e:
+            raise ConfigError(f"{self.path}: model: {e}") from None
+        if self.units.problems:
+            raise ConfigError(f"{self.path}: model: the expanded units do not match the export "
+                              "(export with every joint at 0):\n  " + "\n  ".join(self.units.problems))
+        self.report = self.units.report
         self.name = self.robot.get("name") or self.urdf_path.stem
-        free_parts(self.path, data, self.robot)
+        free_parts(self.path, data, self.robot, self.units)
         self.model = Model(self.robot, max_linear, max_angular)
         self.scene = self.model.scene()
         self.static_poses = self.model.static_poses()
-        self.config = PhysicsConfig(self.path, self.model, self.scene, data)
+        self.config = PhysicsConfig(self.path, self.model, self.scene, data, self.units)
         self.io = io_config.IoConfig(self.path.with_name(io_config.FILE), self.config, self.model)
 
     def urdf_text(self):
         robot = self.robot
         ET.indent(robot, space="  ")
         return '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(robot, encoding="unicode")
-
-    def group_of(self, name):
-        """The unit a joint or part belongs to (its expand prefix without the trailing _ or
-        -, e.g. u2), or None: a part of the machine as a whole."""
-        if not self.expand:
-            return None
-        head, tail = self.expand["prefix"].split("{i}")
-        m = re.match(re.escape(head) + r"(\d+)" + re.escape(tail), name)
-        return (head + m.group(1) + tail).rstrip("_-") if m else None

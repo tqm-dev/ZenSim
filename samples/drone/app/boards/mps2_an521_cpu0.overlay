@@ -132,6 +132,8 @@
 
 	sim-backend {
 		compatible = "zen,sim-backend";
+		/* The ids are the first drone's */
+		each-unit;
 
 		esc-0 {
 			device = <&esc0>;

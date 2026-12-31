@@ -15,22 +15,23 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 #
-# Runs the nodes of an application in Renode: run_nodes.sh <number of nodes> [<address>:<UDP port> of a node]. The application's own
-# scripts/run_nodes.sh, the entry point of the renode-sim container, calls it.
+# Runs the nodes of an application in Renode: run_nodes.sh <number of nodes> [<UDP port of the nodes>]. The
+# application's own scripts/run_nodes.sh, the entry point of the renode-sim container, calls it. "units" for the
+# number: as many as the machine has units (model.units of its phy_model.yaml), which the backend says.
 # All nodes are in one Renode, on its switch, so they have the same virtual time. That time only goes on
 # when the simulation backend says so: it connects to Renode's external control server on CLOCK_PORT
 # (sim_backend/device_emulation/renode_clock.py). Fails when Renode or the proxy exits. Needs root and
 # its own network namespace.
 #
 # The nodes reach the simulation backend (BACKEND, host:port) at PROXY_ADDR:8000 on the switch,
-# through a proxy on a TAP port of it: nothing else outside. With the address of a node's UDP port, what comes
-# to the container at UDP_PORT is passed on to it, and its answers back (docker-compose.yaml publishes the
-# port on the host).
+# through a proxy on a TAP port of it: nothing else outside. With the nodes' UDP port, what comes
+# to the container at UDP_PORT is passed on to that of node 1 (192.0.2.1), at UDP_PORT + 1 to node 2 and so on, and
+# their answers back (docker-compose.yaml publishes the ports on the host).
 
 set -euo pipefail
 
 NODES=$1
-UDP_TO=${2:-}
+NODE_PORT=${2:-}
 ELF=/zen_zephyr/build-docker/zephyr/zephyr.elf
 HERE=$(dirname "$(readlink -f "$0")")
 # As CONFIG_ZEN_SIM_FRONTEND_BACKEND_ADDR and _PORT
@@ -39,10 +40,31 @@ PROXY_PORT=8000
 BACKEND=${BACKEND:-sim-backend:8000}
 # As the port of the backend's RENODE_CLOCK
 CLOCK_PORT=${CLOCK_PORT:-3456}
-# As the container's port in docker-compose.yaml
+# As the first of the container's ports in docker-compose.yaml
 UDP_PORT=${UDP_PORT:-5010}
 
 [ -f "$ELF" ] || { echo "error: no $ELF: build the application first (--profile build)" >&2; exit 1; }
+
+# The backend's answer to GET /api/units ({"count":2}), or nothing
+units() {
+	local line
+	exec 4<>"/dev/tcp/${BACKEND%:*}/${BACKEND##*:}" || return 0
+	printf 'GET /api/units HTTP/1.0\r\n\r\n' >&4
+	while read -r -t 5 line <&4 || [ -n "$line" ]; do
+		if [[ $line =~ ^\{\"count\":([0-9]+)\} ]]; then
+			echo "${BASH_REMATCH[1]}"
+			break
+		fi
+	done
+}
+if [ "$NODES" = units ]; then
+	echo "waiting for the backend, for the number of units"
+	NODES=
+	while [ -z "$NODES" ]; do
+		NODES=$(units 2>/dev/null) && [ -n "$NODES" ] || sleep 1
+	done
+	echo "$NODES unit(s), a node each"
+fi
 
 # A restarted container has a new network namespace, so there is nothing to clean up first
 ip tuntap add dev tap0 mode tap user "$NODE_UID"
@@ -96,10 +118,12 @@ pids=()
 pids+=($!)
 
 # One process for each sender, for as long as it sends
-if [ -n "$UDP_TO" ]; then
-	(as_node socat -d0 -T10 "UDP4-LISTEN:$UDP_PORT,reuseaddr,fork" "UDP4:$UDP_TO") \
-		> >(exec sed -u "s/^/[udp] /") 2>&1 &
-	pids+=($!)
+if [ -n "$NODE_PORT" ]; then
+	for ((id = 1; id <= NODES; id++)); do
+		(as_node socat -d0 -T10 "UDP4-LISTEN:$((UDP_PORT + id - 1)),reuseaddr,fork" "UDP4:192.0.2.$id:$NODE_PORT") \
+			> >(exec sed -u "s/^/[udp$id] /") 2>&1 &
+		pids+=($!)
+	done
 fi
 
 # Renode's console, where the errors of a script come out, ends Renode at the end of its input: an input
