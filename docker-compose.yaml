@@ -155,15 +155,43 @@ services:
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     environment:
       BACKEND_URL: http://sim-backend:8000
-    # This computer only, and HOST_ADDR when it is set: another address of this computer, such as its one in a VPN
+    # This computer only, and HOST_ADDR_HTTP when it is set: another address of this computer, such as its one in a VPN
     # (without it the second line is the same as the first, and counts once)
     ports:
       - "127.0.0.1:${VIEWER_PORT:-3000}:3000"
-      - "${HOST_ADDR:-127.0.0.1}:${VIEWER_PORT:-3000}:3000"
+      - "${HOST_ADDR_HTTP:-127.0.0.1}:${VIEWER_PORT:-3000}:3000"
     read_only: true
     cap_drop: [ALL]
     depends_on:
       - sim-backend
+
+  # The viewer over https, for the other devices on the Wi-Fi network (a headset without a cable):
+  # https://<HOST_ADDR_HTTPS>:3443/. Only with its profile: docker compose --profile https up
+  sim-https:
+    profiles: [https]
+    build:
+      context: ./sim_viewer
+      args:
+        NODE_VERSION: ${NODE_VERSION:-node}
+    command: [node, https.js]
+    init: true
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    # The host's own network: it reaches the viewer and the samples' control servers at 127.0.0.1, and the
+    # computer's firewall holds for it
+    network_mode: host
+    environment:
+      # This computer's address in the Wi-Fi network (it says which there are when this is wrong)
+      HOST_ADDR_HTTPS: ${HOST_ADDR_HTTPS:-}
+      HTTPS_PORT: ${HTTPS_PORT:-3443}
+      VIEWER_PORT: ${VIEWER_PORT:-3000}
+      CONTROL_PORTS: ${CONTROL_PORTS:-3001 3002}
+    read_only: true
+    cap_drop: [ALL]
+    volumes:
+      # The certificate, kept between starts
+      - ./sim_viewer/certs:/app/certs
+    depends_on:
+      - sim-viewer
 
 networks:
   default:

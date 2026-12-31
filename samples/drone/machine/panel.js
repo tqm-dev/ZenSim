@@ -77,14 +77,14 @@ export default function mount(element, viewer) {
   const say = (el, text) => { if (el.textContent !== text) el.textContent = text; }; // (a change is drawn anew in a headset)
 
   // ---- by hand
-  const {buttons, controllers, connected} = viewer.remoteControl({port: PORT, machine: 'drone', keys: KEYS});
+  const {buttons, controllers, connected, url} = viewer.remoteControl({port: PORT, machine: 'drone', keys: KEYS});
   $('.drone').prepend(controllers);
   element.append(buttons);
 
   // ---- the autopilot
   let refused = null; // why the plan was not taken
   const call = async (method, path, body) => {
-    const res = await fetch(`http://${location.hostname}:${PORT}/api/${path}`,
+    const res = await fetch(url(`api/${path}`),
       {method, ...(body && {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})});
     const answer = await res.json();
     if (res.ok) return answer;

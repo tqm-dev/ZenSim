@@ -120,7 +120,7 @@ export function XrButtons({gl, presenting, onError}) {
   // Browsers have WebXR on https and localhost only: a headset that opens the page by the PC's address
   // would show no button and no reason
   if (!navigator.xr && !window.isSecureContext && /OculusBrowser/.test(navigator.userAgent)) {
-    return <div className="xr note">VR works only at http://localhost, over USB (see the README)</div>;
+    return <div className="xr note">VR works only over https or USB (see the README)</div>;
   }
   if (!gl || !modes.length) return null;
   return (

@@ -105,16 +105,16 @@ $ powerprofilesctl set balanced      # back again
 By default the viewer answers only on this computer (`localhost`). To open it from other devices too, over a VPN such as Tailscale or WireGuard, write this computer's IPv4 address there in `.env`, next to `docker-compose.yaml` (git ignores the file), and start as usual:
 
 ```bash
-HOST_ADDR=<this computer's address in the VPN>
+HOST_ADDR_HTTP=<this computer's address in the VPN>
 ```
 
-The viewer is then at `http://<HOST_ADDR>:3000/`, and still at `localhost`. Without the file, it is at `localhost` only. The address must exist when the containers start: connect the VPN first.
+The viewer is then at `http://<HOST_ADDR_HTTP>:3000/`, and still at `localhost`. Without the file, it is at `localhost` only. The address must exist when the containers start: connect the VPN first.
 
-There is no login: whoever reaches the address can operate the simulation, and Docker's published ports are not subject to `ufw`. Limit the access in the VPN, and do not use an address that is open to the internet. VR/AR does not work this way, as browsers allow it only at `localhost` or over https.
+There is no login: whoever reaches the address can operate the simulation, and Docker's published ports are not subject to `ufw`. Limit the access in the VPN, and do not use an address that is open to the internet. VR/AR does not work this way, as browsers allow it only at `localhost` or over https: see [Connecting by Wi-Fi](#connecting-by-wi-fi).
 
 ## Viewing in VR/AR
 
-The simulation can be viewed in VR/AR (WebXR) in its real size: you can walk around it. Connect the headset by USB, then press **Enter VR** in its browser, or **Enter AR** to see the room behind the model.
+The simulation can be viewed in VR/AR (WebXR) in its real size: you can walk around it. Connect the headset by USB or Wi-Fi, then press **Enter VR** in its browser, or **Enter AR** to see the room behind the model.
 
 Only Meta Quest headsets are supported at present (tested on Quest 2).
 
@@ -130,6 +130,28 @@ The headset needs developer mode, and the PC needs `adb` (Android SDK Platform-T
    ```
 
 3. Connect the headset by USB, and the first time allow USB debugging in the headset. The viewer opens in its browser, again each time it is connected.
+
+### Connecting by Wi-Fi
+
+No cable, `adb` or developer mode is needed. The headset and the PC must be in the same network.
+
+1. Write the PC's IPv4 address in that network in `.env`, next to `docker-compose.yaml` (with a wrong one, the start lists those there are):
+
+   ```bash
+   HOST_ADDR_HTTPS=<this computer's address in the Wi-Fi network>
+   ```
+
+2. Start with the profile `https` (add `--build` the first time). Start a sample's control server after writing `.env` too.
+
+   ```bash
+   $ docker compose --profile https up
+   ```
+
+3. Open `https://<HOST_ADDR_HTTPS>:3443/` in the headset's browser. The certificate is the PC's own, made at the first start, so the browser warns once: go on with **Advanced**. The start prints the certificate's fingerprint, to compare.
+
+If the PC has a firewall, allow TCP port 3443 (`HTTPS_PORT`) from that network. A new address needs a new `HOST_ADDR_HTTPS`, and the browser warns again.
+
+There is no login: anyone in the network can open the viewer and operate the simulation. Use it only in a network that you trust, not in a public one.
 
 ### Controllers
 
