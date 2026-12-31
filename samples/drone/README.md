@@ -32,7 +32,7 @@ docker compose -f samples/drone/docker-compose.yaml up
 - For about 3 seconds after the start, the IMU is calibrated. Take off after that.
 - Add `--build` at the end once after the viewer's source has changed. Stop with Ctrl+C.
 
-- To fly from another device, over a VPN, set [`HOST_ADDR` in `.env`](../../README.md#opening-from-another-device-vpn): the control server reads the same file. If you open the viewer by a name instead of the address, set `VIEWER_ORIGINS` as well (e.g. `http://<name>:3000`, with commas between several).
+- To fly from another device, over a VPN, set [`HOST_ADDR_HTTP` in `.env`](../../README.md#opening-from-another-device-vpn): the control server reads the same file. If you open the viewer by a name instead of the address, set `VIEWER_ORIGINS` as well (e.g. `http://<name>:3000`, with commas between several). For a device on the same Wi-Fi, a headset without a cable included, set [`HOST_ADDR_HTTPS`](../../README.md#connecting-by-wi-fi) there.
 
 ## Flying
 

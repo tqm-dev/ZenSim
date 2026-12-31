@@ -31,7 +31,7 @@ docker compose -f samples/rover/docker-compose.yaml up
 - The first build needs a network connection: it fetches the Python packages that generate the control laws from PyPI into `app/.cyecca-python/`.
 - For about 3 seconds after the start, the IMU is calibrated. Drive after that.
 - Add `--build` at the end once after the viewer's source has changed. Stop with Ctrl+C.
-- To drive from another device, over a VPN, set [`HOST_ADDR` in `.env`](../../README.md#opening-from-another-device-vpn): the control server reads the same file.
+- To drive from another device, over a VPN, set [`HOST_ADDR_HTTP` in `.env`](../../README.md#opening-from-another-device-vpn): the control server reads the same file. For a device on the same Wi-Fi, a headset without a cable included, set [`HOST_ADDR_HTTPS`](../../README.md#connecting-by-wi-fi) there.
 
 ## Driving
 

@@ -48,7 +48,7 @@ ${KEYS.map(({area}, i) => `    html:not(.in-headset) .project .buttons button:nt
 
 export default function mount(element, viewer) {
   element.innerHTML = HTML;
-  const {buttons, controllers, connected} = viewer.remoteControl({port: PORT, machine: 'rover', keys: KEYS});
+  const {buttons, controllers, connected, url} = viewer.remoteControl({port: PORT, machine: 'rover', keys: KEYS});
   element.querySelector('.rover').prepend(controllers);
   element.append(buttons);
 
@@ -60,7 +60,7 @@ export default function mount(element, viewer) {
       return;
     }
     try {
-      const rover = await (await fetch(`http://${location.hostname}:${PORT}/api/rover`)).json();
+      const rover = await (await fetch(url('api/rover'))).json();
       say(`Rover: ${rover ? rover.state.replaceAll('_', ' ') : 'no answer'}`);
     } catch {
       // the connection above says it

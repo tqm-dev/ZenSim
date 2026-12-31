@@ -25,7 +25,7 @@ ARG NVM_VERSION=v0.41.0
 ARG NODE_VERSION=node
 ENV NVM_DIR=/opt/nvm
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl libatomic1 \
+ && apt-get install -y --no-install-recommends ca-certificates curl libatomic1 openssl \
  && rm -rf /var/lib/apt/lists/* \
  && mkdir -p ${NVM_DIR} \
  && curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/${NVM_VERSION}/install.sh | PROFILE=/dev/null bash \
@@ -50,7 +50,7 @@ FROM node AS runner
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
-COPY server.js ./
+COPY server.js https.js ./
 COPY --from=build /src/dist ./dist
 ENV NODE_ENV=production PORT=3000
 EXPOSE 3000

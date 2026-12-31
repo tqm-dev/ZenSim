@@ -20,10 +20,16 @@ const REPEAT = 100;         // ms: the server takes a silent page as gone
 const STICK_PERIOD = 0.03;  // s: between two messages while it has the controllers
 const RETRY = 1000;         // ms
 
+/** Where the control server at `port` of the page's computer has `path`. A page over https gets it through its own
+ *  origin (https.js): browsers do not let it use http. */
+const controlUrl = (port, path) => (location.protocol === 'https:'
+  ? `${location.origin}/control/${port}/${path}`
+  : `http://${location.hostname}:${port}/${path}`);
+
 /**
  * `keys`: [{label, key}], push buttons that stand for their keys (KeyboardEvent.code); `machine`: what the controllers move,
  * as the button that hands them over says it; `holdButtons`, `takeControllers`: panelKit.js.
- * Returns {buttons, controllers: elements, connected(), stop()}.
+ * Returns {buttons, controllers: elements, connected(), url(path): where the server has its own API, stop()}.
  */
 export function remoteControl({port, machine, keys}, {holdButtons, takeControllers}) {
   let ws = null;
@@ -74,7 +80,7 @@ export function remoteControl({port, machine, keys}, {holdButtons, takeControlle
   };
 
   const connect = () => {
-    ws = new WebSocket(`ws://${location.hostname}:${port}/ws`);
+    ws = new WebSocket(controlUrl(port, 'ws').replace(/^http/, 'ws'));
     ws.onopen = show;
     ws.onclose = e => {
       if (e.reason) console.error(`The control server: ${e.reason}`);
@@ -89,6 +95,7 @@ export function remoteControl({port, machine, keys}, {holdButtons, takeControlle
     buttons: buttons.element,
     controllers,
     connected,
+    url: path => controlUrl(port, path),
     stop: () => {
       closed = true;
       clearInterval(timer);
