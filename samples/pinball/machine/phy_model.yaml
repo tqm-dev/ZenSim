@@ -31,7 +31,7 @@ world:
     solref: [0.003, 0.17]
 
 devices:
-  servo:                      # like an SG90
+  sg90:
     type: servo
     params:
       min_pulse_us: 500
@@ -56,7 +56,7 @@ parts:
   flipper_left:
     type: kinematic
     actuator:
-      device: servo
+      device: sg90
       id: 0
       positive: increase
       params:
@@ -64,7 +64,7 @@ parts:
   flipper_right:
     type: kinematic
     actuator:
-      device: servo
+      device: sg90
       id: 1
       positive: decrease
       params:

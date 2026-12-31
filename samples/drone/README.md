@@ -93,7 +93,7 @@ curl localhost:3001/api/drones                 # where the drones are
 
 It goes by the position that the drone sends back, so the distances are right when the simulation runs slower than real time.
 
-**Keeping apart**: each step starts when all the drones are through the one before. On the way they keep 1.2 m between their centres (`APART` in `control/airspace.py`; the propellers touch at 0.75 m) and fly round each other, at any height. A drone on the ground or flown by hand is flown round as well. Where there is no way through, or another drone stands where one is to go, the step fails after a while and the drone holds its place. Drones flown by hand are not kept apart.
+**Keeping apart**: each step starts when all the drones are through the one before. On the way they keep 1.2 m between their centres (`APART` in `control/airspace.py`; the propellers touch at 0.79 m) and fly round each other, at any height. A drone on the ground or flown by hand is flown round as well. Where there is no way through, or another drone stands where one is to go, the step fails after a while and the drone holds its place. Drones flown by hand are not kept apart.
 
 ### Several drones
 
@@ -124,7 +124,9 @@ These are git submodules in `modules/`. **Their source is not modified.**
 | [CogniPilot/synapse_pb](https://github.com/CogniPilot/synapse_pb) | Message types | Apache-2.0 |
 | [zephyrproject-rtos/nanopb](https://github.com/zephyrproject-rtos/nanopb) | Protocol Buffers | zlib |
 
-Only what surrounds the source differs from upstream:
+The airframe's 3D model is from [CogniPilot/rdd2](https://github.com/CogniPilot/rdd2) (`rdd2_description/meshes`, Copyright 2023 CogniPilot Foundation, Apache-2.0: [machine/LICENSE.rdd2](machine/LICENSE.rdd2)), the drone that `app/rdd2` is written for. Its meshes were rebuilt as solids in SolidCraft: finely detailed plastic parts with fewer facets, the propeller blades from sections of the mesh. The battery, the power board, the IMU, the flow sensor and the floor are not from there.
+
+Only what surrounds the submodules' source differs from upstream:
 
 - Build entry: this version of Zephyr cannot read the CMake files of Cerebri and zros as external modules as they are (they need poetry, and `depends` in `module.yml` is empty), so `modules/cerebri_zephyr/` (shared with the rover sample) loads the upstream folders `lib`, `drivers` and `zros`.
 - Not built: recording to an SD card, sending and receiving over Ethernet, the shell's `topic` command (it does not fit this version of Zephyr's shell API), and from `app/rdd2` the splash screen, the LEDs and the log-linear control (`log_linear_*.c`).
@@ -134,7 +136,7 @@ Only what surrounds the source differs from upstream:
 
 | Path | Contents |
 |---|---|
-| `machine/drone.solidcraft` | The SolidCraft design (airframe, propellers, IMU and flow sensor boards, floor) |
+| `machine/drone_rdd2.solidcraft` | The SolidCraft design (the RDD2 airframe and propellers, battery, IMU and flow sensor, floor) |
 | `machine/urdf/drone/` | The URDF and STL files exported from it |
 | `machine/phy_model.yaml` | How many drones and where, the motors' speed, the propellers' thrust, the earth's magnetic field. The airframe is `type: dynamic` (a freely moving part) |
 | `machine/io_model.yaml` | The sensors and their rates |
@@ -152,4 +154,4 @@ Only what surrounds the source differs from upstream:
 - What the keys, sticks and buttons do: `by_hand()` in `control/server.py`. Then `docker compose -f samples/drone/docker-compose.yaml restart`. The buttons on the screen: `machine/panel.js`. Reload the page.
 - How height and position are held, attitude gains: `CONFIG_CEREBRI_RDD2_*` in `app/prj.conf`.
 - Motor power, air drag: `machine/phy_model.yaml`. If you change the airframe's weight or the thrust, also change `THRUST_TRIM`, `THRUST_DELTA` (weight [mN]), `MOTOR_CT` and `MOTOR_CM` in `app/prj.conf`.
-- The airframe's shape: edit `drone.solidcraft` and export the URDF to `machine/urdf/drone/` (after setting the joints back to 0). The motors' positions are the user parameter `arm_len` (also change `MOTOR_L_MM` in `app/prj.conf`).
+- The airframe's shape: edit `drone_rdd2.solidcraft` and export the URDF to `machine/urdf/drone/` (after setting the joints back to 0; with `chord` 1 mm, or the STL files become very large). If you move the motors, also change `MOTOR_L_MM` in `app/prj.conf`.
