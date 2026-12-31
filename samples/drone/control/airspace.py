@@ -27,7 +27,7 @@ Only the horizontal distance counts: none flies above or below another either, w
 
 import math
 
-APART = 1.2  # m, between the centres: the propellers' tips of two drones touch at 0.76
+APART = 1.2  # m, between the centres: the propellers' tips of two drones touch at 0.79
 CLOSING = 0.8  # 1/s
 LEAD = 0.8  # s: a drone flies on for so long at its speed before it follows a turn of its goal
 HEAD_ON = 0.3  # m: so near the centres would pass each other

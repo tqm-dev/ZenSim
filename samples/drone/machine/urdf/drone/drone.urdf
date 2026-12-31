@@ -21,112 +21,116 @@
   </link>
   <link name="drone">
     <inertial>
-      <origin xyz="2.5857945313711024e-4 3.7380320646848597e-19 0.0866917067936535" rpy="0 0 0"/>
-      <mass value="1.7820441431426122"/>
-      <inertia ixx="0.024236299803329947" ixy="2.5011104298755526e-18" ixz="-1.2583661509484542e-5" iyy="0.025575200282002972" iyz="1.2789769243681804e-19" izz="0.047661273968478926"/>
+      <origin xyz="7.986210089285823e-7 -6.091734069798909e-5 0.19671308953331507" rpy="0 0 0"/>
+      <mass value="1.575414681545127"/>
+      <inertia ixx="0.015500118903776087" ixy="-1.1343045622740337e-8" ixz="-2.7424243732368986e-4" iyy="0.015623066017974413" iyz="-1.181324895960692e-6" izz="0.02046337350487944"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry><mesh filename="drone-drone.stl"/></geometry>
-      <material name="drone_color"><color rgba="0.16862745583057404 0.1882352977991104 0.21960784494876862 1"/></material>
+      <material name="drone_color"><color rgba="0.22745098173618317 0.24705882370471954 0.27450981736183167 1"/></material>
     </visual>
     <collision>
-      <origin xyz="0 0 0.09" rpy="0 0 0"/>
-      <geometry><box size="0.17 0.11000000000000011 0.04"/></geometry>
+      <origin xyz="0.1739392852783203 -0.17400000000000002 0.26160611724853516" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.015956695556640626" length="0.017987777709960937"/></geometry>
     </collision>
     <collision>
-      <origin xyz="0 0 0.055" rpy="0 0 0"/>
-      <geometry><box size="0.13 0.05 0.03"/></geometry>
+      <origin xyz="-0.1740607147216797 -0.17400000000000002 0.26160611724853516" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.015956695556640626" length="0.017987777709960937"/></geometry>
     </collision>
     <collision>
-      <origin xyz="0.17677669529663687 -0.17677669529663687 0.115" rpy="0 0 0"/>
-      <geometry><cylinder radius="0.02100000000000003" length="0.026000000000000016"/></geometry>
+      <origin xyz="-0.1740607147216797 0.17400000000000002 0.26160611724853516" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.015956695556640626" length="0.017987777709960937"/></geometry>
     </collision>
     <collision>
-      <origin xyz="0.17677669529663687 -0.17677669529663687 0.03900000000000001" rpy="0 0 0"/>
-      <geometry><cylinder radius="0.006000000000000029" length="0.07800000000000001"/></geometry>
+      <origin xyz="0.1739392852783203 0.17400000000000002 0.26160611724853516" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.015956695556640626" length="0.017987777709960937"/></geometry>
     </collision>
     <collision>
-      <origin xyz="-0.17677669529663687 -0.17677669529663687 0.115" rpy="0 0 0"/>
-      <geometry><cylinder radius="0.02100000000000003" length="0.026000000000000016"/></geometry>
+      <origin xyz="3.0001831056891606e-4 -2.500152588141873e-4 0.22723586041922567" rpy="0 0 0"/>
+      <geometry><box size="0.14799993896489283 0.1479999237796838 0.002024627574194511"/></geometry>
     </collision>
     <collision>
-      <origin xyz="-0.17677669529663687 -0.17677669529663684 0.03900000000000001" rpy="0 0 0"/>
-      <geometry><cylinder radius="0.006000000000000029" length="0.07800000000000001"/></geometry>
+      <origin xyz="-0.06699997520446732 0.13205096994713128 0.010000465832370015" rpy="0 0 0"/>
+      <geometry><box size="0.09000005022272946 0.020000009466621307 0.020000006758187434"/></geometry>
     </collision>
     <collision>
-      <origin xyz="-0.1767766952966369 0.17677669529663687 0.115" rpy="0 0 0"/>
-      <geometry><cylinder radius="0.02100000000000003" length="0.026000000000000016"/></geometry>
+      <origin xyz="-0.06699997520446768 -0.13255098071071497 0.010000467571056201" rpy="0 0 0"/>
+      <geometry><box size="0.09000005006886853 0.020000005216061708 0.02000000705414923"/></geometry>
     </collision>
     <collision>
-      <origin xyz="-0.17677669529663687 0.1767766952966369 0.03900000000000001" rpy="0 0 0"/>
-      <geometry><cylinder radius="0.006000000000000014" length="0.07800000000000001"/></geometry>
+      <origin xyz="0.06759999465942443 0.13205096994575158 0.01000046582886729" rpy="0 0 0"/>
+      <geometry><box size="0.09000000839999525 0.020000010088565133 0.020000006781287837"/></geometry>
     </collision>
     <collision>
-      <origin xyz="0.17677669529663684 0.17677669529663687 0.115" rpy="0 0 0"/>
-      <geometry><cylinder radius="0.02100000000000003" length="0.026000000000000016"/></geometry>
+      <origin xyz="0.06759999465942385 -0.13255098068651988 0.010000467390922273" rpy="0 0 0"/>
+      <geometry><box size="0.09000000762949431 0.020000004923462242 0.020000004923792464"/></geometry>
     </collision>
     <collision>
-      <origin xyz="0.17677669529663684 0.17677669529663684 0.03900000000000001" rpy="0 0 0"/>
-      <geometry><cylinder radius="0.006000000000000014" length="0.07800000000000001"/></geometry>
+      <origin xyz="3.00018310546875e-4 -2.500152587890625e-4 0.2516" rpy="0 0 0"/>
+      <geometry><box size="0.14799993896484376 0.1479999237060547 0.002"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.00875 0 0.163" rpy="0 0 0"/>
+      <geometry><box size="0.145 0.05 0.036000000000000004"/></geometry>
     </collision>
   </link>
   <link name="propeller_fr">
     <inertial>
-      <origin xyz="-2.842170943040401e-17 -2.842170943040401e-17 0.002" rpy="0 0 0"/>
-      <mass value="0.029489399420334187"/>
-      <inertia ixx="1.8260805584376526e-6" ixy="-1.99081529654317e-20" ixz="-3.3107946064745704e-22" iyy="9.385572915925435e-5" iyz="-2.966055562850758e-22" izz="9.517752021673033e-5"/>
+      <origin xyz="1.1720343315041569e-6 3.3612111691428736e-8 -0.017217417438488546" rpy="0 0 0"/>
+      <mass value="0.07611068359645841"/>
+      <inertia ixx="5.2214574714533605e-5" ixy="-1.6536527323845062e-6" ixz="-9.998350025493214e-10" iyy="2.3066188491615104e-5" iyz="-2.5120859479737414e-11" izz="6.706591786851365e-5"/>
     </inertial>
     <visual>
-      <origin xyz="-0.17677669529663687 0.17677669529663687 -0.134" rpy="0 0 0"/>
+      <origin xyz="-0.17400000000000002 0.17400000000000002 -0.2876" rpy="0 0 0"/>
       <geometry><mesh filename="drone-propeller_fr.stl"/></geometry>
       <material name="propeller_fr_color"><color rgba="0.9098039269447327 0.3764705955982208 0.1725490242242813 1"/></material>
     </visual>
   </link>
   <link name="propeller_rr">
     <inertial>
-      <origin xyz="0 2.842170943040401e-17 0.002" rpy="0 0 0"/>
-      <mass value="0.029489256951689444"/>
-      <inertia ixx="1.8260782520431348e-6" ixy="3.465525426618404e-20" ixz="-2.822155457833312e-23" iyy="9.385159263666402e-5" iyz="1.6892487026263046e-22" izz="9.517337603607961e-5"/>
+      <origin xyz="1.1720862662502283e-6 1.0992863970063124e-8 -0.017217418017679675" rpy="0 0 0"/>
+      <mass value="0.07611068233644529"/>
+      <inertia ixx="5.221457367151894e-5" ixy="1.6536645157877462e-6" ixz="-9.99925764689797e-10" iyy="2.306618744904643e-5" iyz="-5.101478514879673e-12" izz="6.706591780711355e-5"/>
     </inertial>
     <visual>
-      <origin xyz="0.17677669529663687 0.17677669529663687 -0.134" rpy="0 0 0"/>
+      <origin xyz="0.17400000000000002 0.17400000000000002 -0.2876" rpy="0 0 0"/>
       <geometry><mesh filename="drone-propeller_rr.stl"/></geometry>
       <material name="propeller_rr_color"><color rgba="0.29019609093666077 0.3333333432674408 0.3764705955982208 1"/></material>
     </visual>
   </link>
   <link name="propeller_rl">
     <inertial>
-      <origin xyz="0 2.842170943040401e-17 0.002" rpy="0 0 0"/>
-      <mass value="0.02948939942033409"/>
-      <inertia ixx="1.8260805584376333e-6" ixy="4.933622062126837e-20" ixz="-4.1945321450211887e-22" iyy="9.385572915925399e-5" iyz="-5.738197182106821e-22" izz="9.517752021672994e-5"/>
+      <origin xyz="1.1610533863172868e-6 4.457670440472129e-8 -0.01721740766233844" rpy="0 0 0"/>
+      <mass value="0.07611091484804176"/>
+      <inertia ixx="5.221458942202458e-5" ixy="-1.65365282157681e-6" ixz="-9.971470791413053e-10" iyy="2.3066203195146763e-5" iyz="-2.7805967523040167e-11" izz="6.706594214447273e-5"/>
     </inertial>
     <visual>
-      <origin xyz="0.17677669529663687 -0.17677669529663687 -0.134" rpy="0 0 0"/>
+      <origin xyz="0.17400000000000002 -0.17400000000000002 -0.2876" rpy="0 0 0"/>
       <geometry><mesh filename="drone-propeller_rl.stl"/></geometry>
       <material name="propeller_rl_color"><color rgba="0.29019609093666077 0.3333333432674408 0.3764705955982208 1"/></material>
     </visual>
   </link>
   <link name="propeller_fl">
     <inertial>
-      <origin xyz="2.842170943040401e-17 0 0.002" rpy="0 0 0"/>
-      <mass value="0.029489256951689455"/>
-      <inertia ixx="1.826078252043149e-6" ixy="-2.6658879510026668e-20" ixz="3.304378314805335e-22" iyy="9.385159263666399e-5" iyz="2.6327676031369393e-22" izz="9.517337603607959e-5"/>
+      <origin xyz="1.1610805210345108e-6 2.192676005214104e-8 -0.01721740822596482" rpy="0 0 0"/>
+      <mass value="0.07611091395960855"/>
+      <inertia ixx="5.221458841663987e-5" ixy="1.6536644113254183e-6" ixz="-9.972273802177017e-10" iyy="2.306620219877431e-5" iyz="-7.779717974968962e-12" izz="6.706594215768448e-5"/>
     </inertial>
     <visual>
-      <origin xyz="-0.17677669529663687 -0.17677669529663687 -0.134" rpy="0 0 0"/>
+      <origin xyz="-0.17400000000000002 -0.17400000000000002 -0.2876" rpy="0 0 0"/>
       <geometry><mesh filename="drone-propeller_fl.stl"/></geometry>
       <material name="propeller_fl_color"><color rgba="0.9098039269447327 0.3764705955982208 0.1725490242242813 1"/></material>
     </visual>
   </link>
   <link name="imu">
     <inertial>
-      <origin xyz="-6.483702463810915e-19 6.483702463810915e-19 0.002" rpy="0 0 0"/>
-      <mass value="0.0012799999999999999"/>
-      <inertia ixx="4.437333333333335e-8" ixy="-1.263187085795734e-24" ixz="-2.6147972675971686e-25" iyy="4.437333333333335e-8" iyz="-2.6147972675971686e-25" izz="8.533333333333334e-8"/>
+      <origin xyz="-2.3684757858670005e-18 -3.2246131370353736e-18 0.0060000000000000565" rpy="0 0 0"/>
+      <mass value="0.035481599999999995"/>
+      <inertia ixx="6.150143999999992e-6" ixy="-9.337478938202002e-23" ixz="-9.094947017737563e-24" iyy="2.1288959999999993e-5" iyz="-4.656612873076977e-23" izz="2.6587545599999995e-5"/>
     </inertial>
     <visual>
-      <origin xyz="0 0 -0.11" rpy="0 0 0"/>
+      <origin xyz="0 0 -0.26189999999999997" rpy="0 0 0"/>
       <geometry><mesh filename="drone-imu.stl"/></geometry>
       <material name="imu_color"><color rgba="0.18039216101169586 0.6196078658103943 0.35686275362968445 1"/></material>
     </visual>
@@ -138,7 +142,7 @@
       <inertia ixx="9.093119999999998e-8" ixy="0" ixz="0" iyy="9.093119999999998e-8" iyz="0" izz="1.7694720000000004e-7"/>
     </inertial>
     <visual>
-      <origin xyz="0 0 -0.036000000000000004" rpy="0 0 0"/>
+      <origin xyz="0 0 -0.14100000000000001" rpy="0 0 0"/>
       <geometry><mesh filename="drone-flow_sensor.stl"/></geometry>
       <material name="flow_sensor_color"><color rgba="0.18039216101169586 0.6196078658103943 0.35686275362968445 1"/></material>
     </visual>
@@ -156,39 +160,39 @@
   <joint name="fr_rotate" type="continuous">
     <parent link="drone"/>
     <child link="propeller_fr"/>
-    <origin xyz="0.17677669529663687 -0.17677669529663687 0.134" rpy="0 0 0"/>
+    <origin xyz="0.17400000000000002 -0.17400000000000002 0.2876" rpy="0 0 0"/>
     <axis xyz="0 0 1"/>
     <limit effort="1000" velocity="10"/>
   </joint>
   <joint name="rr_rotate" type="continuous">
     <parent link="drone"/>
     <child link="propeller_rr"/>
-    <origin xyz="-0.17677669529663687 -0.17677669529663687 0.134" rpy="0 0 0"/>
+    <origin xyz="-0.17400000000000002 -0.17400000000000002 0.2876" rpy="0 0 0"/>
     <axis xyz="0 0 1"/>
     <limit effort="1000" velocity="10"/>
   </joint>
   <joint name="rl_rotate" type="continuous">
     <parent link="drone"/>
     <child link="propeller_rl"/>
-    <origin xyz="-0.17677669529663687 0.17677669529663687 0.134" rpy="0 0 0"/>
+    <origin xyz="-0.17400000000000002 0.17400000000000002 0.2876" rpy="0 0 0"/>
     <axis xyz="0 0 1"/>
     <limit effort="1000" velocity="10"/>
   </joint>
   <joint name="fl_rotate" type="continuous">
     <parent link="drone"/>
     <child link="propeller_fl"/>
-    <origin xyz="0.17677669529663687 0.17677669529663687 0.134" rpy="0 0 0"/>
+    <origin xyz="0.17400000000000002 0.17400000000000002 0.2876" rpy="0 0 0"/>
     <axis xyz="0 0 1"/>
     <limit effort="1000" velocity="10"/>
   </joint>
   <joint name="imu_mount" type="fixed">
     <parent link="drone"/>
     <child link="imu"/>
-    <origin xyz="0 0 0.11" rpy="0 0 0"/>
+    <origin xyz="0 0 0.26189999999999997" rpy="0 0 0"/>
   </joint>
   <joint name="flow_sensor_mount" type="fixed">
     <parent link="drone"/>
     <child link="flow_sensor"/>
-    <origin xyz="0 0 0.036000000000000004" rpy="0 0 0"/>
+    <origin xyz="0 0 0.14100000000000001" rpy="0 0 0"/>
   </joint>
 </robot>

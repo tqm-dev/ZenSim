@@ -36,9 +36,9 @@ world:
 
 # The speed and the propellers' thrust and torque are those of the airframe model of the open-source flight
 # control (rdd2 of CogniPilot Cerebri): thrust coefficient 8.54858e-6 N/(rad/s)^2, torque/thrust 0.016 m,
-# at most 1100 rad/s
+# at most 1100 rad/s. The motors of its 3D model are 5010
 devices:
-  propeller_motor:
+  bldc_5010:
     type: esc
     params:
       min_pulse_us: 1000
@@ -63,28 +63,28 @@ parts:
     propeller:
       rotation: ccw
     actuator:
-      device: propeller_motor
+      device: bldc_5010
       id: 0
       positive: increase
   propeller_rr:
     propeller:
       rotation: cw
     actuator:
-      device: propeller_motor
+      device: bldc_5010
       id: 1
       positive: decrease
   propeller_rl:
     propeller:
       rotation: ccw
     actuator:
-      device: propeller_motor
+      device: bldc_5010
       id: 2
       positive: increase
   propeller_fl:
     propeller:
       rotation: cw
     actuator:
-      device: propeller_motor
+      device: bldc_5010
       id: 3
       positive: decrease
   drone:
