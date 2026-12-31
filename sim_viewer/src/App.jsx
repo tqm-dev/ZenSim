@@ -30,7 +30,7 @@ import {useScene, useStream} from './backend.js';
 export default function App() {
   const {scene, error: sceneError} = useScene();
   const {latest, ground, connected, panelState, powerSaving, send, error: streamError, clearError} = useStream();
-  const [show, setShow] = useState({visual: true, collision: false, frames: false});
+  const [show, setShow] = useState({collision: false, frames: false});
   // while the recording is replayed (Replay.jsx), the view shows `frame` instead of the live state
   const frame = useRef(null);
   const [replayJoints, setReplayJoints] = useState(null);

@@ -193,7 +193,6 @@ const ShowSwitches = memo(function ShowSwitches({show, setShow}) {
   const toggle = key => e => setShow(s => ({...s, [key]: e.target.checked}));
   return (
     <div className="bar">
-      <label className="chk"><input type="checkbox" checked={show.visual} onChange={toggle('visual')} />Visual</label>
       <label className="chk"><input type="checkbox" checked={show.collision} onChange={toggle('collision')} />Collision shapes</label>
       <label className="chk"><input type="checkbox" checked={show.frames} onChange={toggle('frames')} />Joint axes</label>
     </div>
