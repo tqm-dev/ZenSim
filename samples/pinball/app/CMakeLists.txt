@@ -16,8 +16,7 @@
 
 cmake_minimum_required(VERSION 3.28.0)
 
-# The containers have sim_frontend and sim_backend next to the application; the repository has them
-# three folders up
+# The containers have sim_frontend next to the application; the repository has it three folders up
 foreach(root ${CMAKE_CURRENT_LIST_DIR}/.. ${CMAKE_CURRENT_LIST_DIR}/../../..)
   if(EXISTS ${root}/sim_frontend/zephyr/module.yml)
     get_filename_component(SIM_ROOT ${root} ABSOLUTE)
@@ -30,20 +29,6 @@ endif()
 
 # The link to the simulation backend
 list(APPEND ZEPHYR_EXTRA_MODULES ${SIM_ROOT}/sim_frontend)
-
-# servos.h, for the devicetree: the servos' signal, speed and angles, from the machine
-set(SIM_MODEL $ENV{SIM_MODEL})
-if(NOT SIM_MODEL)
-  set(SIM_MODEL ${CMAKE_CURRENT_LIST_DIR}/../machine/phy_model.yaml)
-endif()
-set(gen ${CMAKE_CURRENT_LIST_DIR}/scripts/gen_servos.py)
-find_program(GEN_PYTHON NAMES python3 REQUIRED)
-execute_process(
-  COMMAND ${GEN_PYTHON} -B ${gen} ${SIM_ROOT}/sim_backend ${SIM_MODEL} ${CMAKE_BINARY_DIR}/servos
-  COMMAND_ERROR_IS_FATAL ANY)
-file(STRINGS ${CMAKE_BINARY_DIR}/servos/inputs.txt gen_inputs)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${gen} ${gen_inputs})
-list(APPEND DTS_EXTRA_CPPFLAGS -I${CMAKE_BINARY_DIR}/servos)
 
 # The version: ../VERSION
 include(${SIM_ROOT}/sim_frontend/cmake/project_version.cmake)

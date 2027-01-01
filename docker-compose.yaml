@@ -21,8 +21,7 @@ name: zensim
 
 # The machine to simulate: a folder with its phy_model.yaml (its URDF, the parts' and motors' settings,
 # the items) and its io_model.yaml (the sensors, inputs, outputs, switches)
-# and its panel.js (its panel in the viewer): the project's, or MACHINE_DIR. The firmware's ranges are made from it too
-# (the application's build: SIM_MODEL).
+# and its panel.js (its panel in the viewer): the project's, or MACHINE_DIR
 x-machine: &machine ${MACHINE_DIR:-${PROJECT_DIR:-./samples/pinball}/machine}
 
 # The Zephyr application of that machine: the project's, or APP_DIR. In the containers it is always
@@ -49,8 +48,6 @@ services:
       context: ./sim_frontend/renode-sim-builder
       args: *args
     environment:
-      # The application's build makes the ranges of the steppers and servos from the machine
-      SIM_MODEL: /machine/phy_model.yaml
       # The project's version (when it has the file)
       PROJECT_VERSION_FILE: /project/VERSION
     volumes:
@@ -67,13 +64,6 @@ services:
       - ./sim_frontend:/sim_frontend:ro
       # Zephyr modules of other projects (git submodules), for the applications that use them
       - ./modules:/modules:ro
-      # The backend's code reads the machine (for the ranges)
-      - ./sim_backend:/sim_backend:ro
-      - type: bind
-        source: *machine
-        target: /machine
-        bind: *existing
-        read_only: true
 
   # The application's nodes in one Renode, each a mps2-an521 (Cortex-M33) running its build-docker/zephyr/zephyr.elf
   renode-sim:
@@ -124,7 +114,7 @@ services:
     init: true
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     environment:
-      # The machine: its URDF (expanded at start as model.expand says), how the physics treats
+      # The machine: its URDF (the parts of its nodes made at start as model.nodes says), how the physics treats
       # each part, the devices (abstract_device) that move them, the items
       SIM_MODEL: /machine/phy_model.yaml
       # The convex pieces of the collision meshes (phy_model.yaml concavity), kept between starts

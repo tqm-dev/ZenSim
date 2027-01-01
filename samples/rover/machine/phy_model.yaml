@@ -38,7 +38,7 @@ devices:
       max_rpm: 333
       stall_torque: 0.3
 
-# The devices' ids are the numbers in device-ids of app/boards/mps2_an521_cpu0.overlay
+# The devices' ids are the numbers in device-id of app/boards/mps2_an521_cpu0.overlay
 parts:
   ground:
     type: fixed

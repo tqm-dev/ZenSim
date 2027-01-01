@@ -20,7 +20,7 @@ devices' inputs and the messages back to the frontend.
 A frontend (a node on Renode) connects to the backend's WebSocket and starts a session for
 the devices it declares; the session lasts as long as the connection. While a session holds a
 device, the device moves its part (`drive`, called by the simulation each tick) and the part
-takes no targets. Devices are abstract and only have ids, numbered across the machine (no units):
+takes no targets. Devices are abstract and only have ids, numbered across the machine, whichever node has them:
 a stepper is enabled or not, steps in a direction, with a microstep resolution, by step pulses
 (their running count and their current interval); a servo takes the pulse width and period of
 its PWM signal, and so do an ESC (the speed controller of a brushless motor) and a DC motor's driver;

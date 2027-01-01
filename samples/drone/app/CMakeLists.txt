@@ -16,7 +16,7 @@
 
 cmake_minimum_required(VERSION 3.28.0)
 
-# The containers have sim_frontend, sim_backend and modules next to the application; the repository
+# The containers have sim_frontend and modules next to the application; the repository
 # has them three folders up
 foreach(root ${CMAKE_CURRENT_LIST_DIR}/.. ${CMAKE_CURRENT_LIST_DIR}/../../..)
   if(EXISTS ${root}/sim_frontend/zephyr/module.yml)
@@ -33,20 +33,6 @@ include(${SIM_ROOT}/modules/cerebri_zephyr/cerebri.cmake)
 
 # sim_frontend: the link to the simulation backend
 list(APPEND ZEPHYR_EXTRA_MODULES ${SIM_ROOT}/sim_frontend)
-
-# drone.h, for the devicetree: the ESCs' signal and speed, from the machine
-set(SIM_MODEL $ENV{SIM_MODEL})
-if(NOT SIM_MODEL)
-  set(SIM_MODEL ${CMAKE_CURRENT_LIST_DIR}/../machine/phy_model.yaml)
-endif()
-set(gen ${CMAKE_CURRENT_LIST_DIR}/scripts/gen_drone.py)
-find_program(GEN_PYTHON NAMES python3 REQUIRED)
-execute_process(
-  COMMAND ${GEN_PYTHON} -B ${gen} ${SIM_ROOT}/sim_backend ${SIM_MODEL} ${CMAKE_BINARY_DIR}/drone
-  COMMAND_ERROR_IS_FATAL ANY)
-file(STRINGS ${CMAKE_BINARY_DIR}/drone/inputs.txt gen_inputs)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${gen} ${gen_inputs})
-list(APPEND DTS_EXTRA_CPPFLAGS -I${CMAKE_BINARY_DIR}/drone)
 
 # The version: ../VERSION
 include(${SIM_ROOT}/sim_frontend/cmake/project_version.cmake)

@@ -39,7 +39,7 @@ devices:
       max_angle_deg: 180
       speed_dps: 600
 
-# The devices' ids are the numbers in device-ids of app/boards/mps2_an521_cpu0.overlay.
+# The devices' ids are the numbers in device-id of app/boards/mps2_an521_cpu0.overlay.
 # Joint value 0 is the lowered position, and positive hits upward. The left and right servos are mirrored, so
 # their positive is opposite
 parts:

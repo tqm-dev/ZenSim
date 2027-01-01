@@ -15,7 +15,7 @@
 # <https://www.gnu.org/licenses/>.
 
 """A machine, as its phy_model.yaml describes it: the URDF (`model.urdf`, relative to the
-file), its units made (`model.units` or `model.expand`, expand_units.py, in memory), the
+file), its nodes made (`model.nodes`, expand_nodes.py, in memory), the
 kinematic model and scene made from it, and the settings of its parts, motors and items
 (physics_config.PhysicsConfig); and, from the io_model.yaml next to it, those that do not bear on the
 physics: the inputs and outputs, the recording, the display (io_config.IoConfig).
@@ -27,7 +27,7 @@ load a machine this way, so they see the same joints and devices.
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-import expand_units
+import expand_nodes
 import io_config
 from kinematics import Model
 from physics_config import ConfigError, PhysicsConfig, free_parts, model_settings, read_yaml
@@ -35,9 +35,9 @@ from physics_config import ConfigError, PhysicsConfig, free_parts, model_setting
 
 class Machine:
     """`path`: the phy_model.yaml. Raises ConfigError on a mistake in it or in the URDF (a
-    mismatch of the expanded units: the export was not at all joints 0).
+    mismatch of the expanded nodes: the export was not at all joints 0).
 
-    robot: the URDF's <robot> (expanded); urdf_path, urdf_dir; units (expand_units.Units);
+    robot: the URDF's <robot> (expanded); urdf_path, urdf_dir; nodes (expand_nodes.Nodes);
     report: lines on what the expansion did; model (kinematics.Model), scene, static_poses;
     config (PhysicsConfig); io (IoConfig); name: the robot's name."""
 
@@ -52,19 +52,19 @@ class Machine:
         except ET.ParseError as e:
             raise ConfigError(f"{self.urdf_path}: {e}") from None
         try:
-            self.units = expand_units.Units(m["units"], self.robot)
-        except expand_units.ExpandError as e:
+            self.nodes = expand_nodes.Nodes(m["nodes"], self.robot)
+        except expand_nodes.ExpandError as e:
             raise ConfigError(f"{self.path}: model: {e}") from None
-        if self.units.problems:
-            raise ConfigError(f"{self.path}: model: the expanded units do not match the export "
-                              "(export with every joint at 0):\n  " + "\n  ".join(self.units.problems))
-        self.report = self.units.report
+        if self.nodes.problems:
+            raise ConfigError(f"{self.path}: model: the expanded nodes do not match the export "
+                              "(export with every joint at 0):\n  " + "\n  ".join(self.nodes.problems))
+        self.report = self.nodes.report
         self.name = self.robot.get("name") or self.urdf_path.stem
-        free_parts(self.path, data, self.robot, self.units)
+        free_parts(self.path, data, self.robot, self.nodes)
         self.model = Model(self.robot, max_linear, max_angular)
         self.scene = self.model.scene()
         self.static_poses = self.model.static_poses()
-        self.config = PhysicsConfig(self.path, self.model, self.scene, data, self.units)
+        self.config = PhysicsConfig(self.path, self.model, self.scene, data, self.nodes)
         self.io = io_config.IoConfig(self.path.with_name(io_config.FILE), self.config, self.model)
 
     def urdf_text(self):

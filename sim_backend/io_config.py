@@ -110,7 +110,7 @@ import fnmatch
 import re
 from pathlib import Path
 
-from expand_units import ExpandError
+from expand_nodes import ExpandError
 from physics_config import ConfigError, _number, read_yaml, unfold
 
 FILE = "io_model.yaml"
@@ -147,8 +147,8 @@ class IoConfig:
 
     def __init__(self, path, config, model):
         self.path = Path(path)
-        self.units = config.units
-        data = self._each_unit(read_yaml(self.path, SECTIONS, GONE) if self.path.exists() else {})
+        self.nodes = config.nodes
+        data = self._each_node(read_yaml(self.path, SECTIONS, GONE) if self.path.exists() else {})
         self.parts, self.items, self.actuators = config.parts, config.items, config.actuators
         self.timestep = config.world["mujoco"]["timestep"]
         self.warnings = []
@@ -178,33 +178,33 @@ class IoConfig:
         self.trace = self._trace(data.get("trace") or {}, self.parts)
         self.display = self._display(data.get("display") or {})
 
-    def _each_unit(self, data):
-        """The file's sections, with those by name that are written for the first unit written out for each of the others
-        (model.units): each has GPIO inputs and outputs of its own, and what is wired to them. (_devices() does it for the
+    def _each_node(self, data):
+        """The file's sections, with those by name that are written for the first node written out for each of the others
+        (model.nodes): each has GPIO inputs and outputs of its own, and what is wired to them. (_devices() does it for the
         devices of the parts.) What is written wrong is left as it is, for the checks."""
-        if not self.units.each or self.units.count == 1:
+        if self.nodes.count == 1:
             return data
 
         def section(key):
             return data[key] if isinstance(data.get(key), dict) else {}
 
         out = {**data}
-        for unit in range(1, self.units.count):
+        for node in range(1, self.nodes.count):
             def own(name):
-                return self.units.rename(name, unit) if isinstance(name, str) else name
+                return self.nodes.rename(name, node) if isinstance(name, str) else name
 
             for key in ("gpio_inputs", "gpio_outputs"):
                 if section(key):
                     try:
-                        out[key] = {**out[key], **{own(n): self.units.device_id(f"{self.path}: {key}.{n}", did, unit)
+                        out[key] = {**out[key], **{own(n): self.nodes.device_id(f"{self.path}: {key}.{n}", did, node)
                                                    for n, did in section(key).items()}}
                     except ExpandError as e:
                         raise ConfigError(str(e)) from None
             for key, gpio in (("switches", "gpio_input"), ("lamps", "gpio_output"), ("sensors", "gpio_input")):
                 wired = {n: a for n, a in section(key).items() if isinstance(a, dict) and gpio in a}
                 if key == "sensors":  # of the items; one on a part of the machine as a whole is there once
-                    wired = {n: {**a, "part": self.units.names[unit, a["part"]]} for n, a in wired.items()
-                             if a.get("type") in ITEM_SENSORS and (unit, a.get("part")) in self.units.names}
+                    wired = {n: {**a, "part": self.nodes.names[node, a["part"]]} for n, a in wired.items()
+                             if a.get("type") in ITEM_SENSORS and (node, a.get("part")) in self.nodes.names}
                 if wired:
                     out[key] = {**out[key], **{own(n): {**a, gpio: own(a[gpio])} for n, a in wired.items()}}
         return out
@@ -255,11 +255,11 @@ class IoConfig:
             pattern, ids = a.get("part"), a.get("id")
             if not isinstance(pattern, str):
                 raise ConfigError(f"{where}: part must be the name of a part, or a pattern, not {pattern!r}")
-            if not any(self.units.matches(oid, pattern) for oid in self.parts):
+            if not any(self.nodes.matches(oid, pattern) for oid in self.parts):
                 self.warnings.append(f"{key}.{name}: {pattern} matches no part")
                 continue
             try:
-                fitted = self.units.device_ids(where, self.parts, pattern, ids)
+                fitted = self.nodes.device_ids(where, self.parts, pattern, ids)
             except ExpandError as e:
                 raise ConfigError(str(e)) from None
             for oid, did in fitted:
@@ -284,7 +284,7 @@ class IoConfig:
                     raise ConfigError(f"{where}: is for a part that a joint turns")
                 self._every(where, a, dt)
                 continue
-            a["link"] = self.units.beside(a["link"], a["part"])
+            a["link"] = self.nodes.beside(a["link"], a["part"])
             if a["link"] not in links or model.object_of(a["link"])[0] != a["part"]:
                 raise ConfigError(f"{where}: link must be a link fixed to the part, not {a['link']!r}")
             self._every(where, a, dt)
@@ -405,7 +405,7 @@ class IoConfig:
             out["lift"] = {"notes": "", **lift, "rise": _number(f"{where}.lift", "rise", lift["rise"], positive=True)}
         for t in (out, out["lift"]):
             if t:
-                t["parts"] = self.units.spread(t["parts"], objects)
+                t["parts"] = self.nodes.spread(t["parts"], objects)
         self.warnings += [f"trace: {p} matches no part" for p in out["parts"] + (lift["parts"] if lift else [])
                           if not any(fnmatch.fnmatchcase(oid, p) for oid in objects)]
         return out

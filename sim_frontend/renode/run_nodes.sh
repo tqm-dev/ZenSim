@@ -16,8 +16,8 @@
 # <https://www.gnu.org/licenses/>.
 #
 # Runs the nodes of an application in Renode: run_nodes.sh <number of nodes> [<UDP port of the nodes>]. The
-# application's own scripts/run_nodes.sh, the entry point of the renode-sim container, calls it. "units" for the
-# number: as many as the machine has units (model.units of its phy_model.yaml), which the backend says.
+# application's own scripts/run_nodes.sh, the entry point of the renode-sim container, calls it. "auto" for the
+# number: as many as the machine has (model.nodes of its phy_model.yaml), which the backend says.
 # All nodes are in one Renode, on its switch, so they have the same virtual time. That time only goes on
 # when the simulation backend says so: it connects to Renode's external control server on CLOCK_PORT
 # (sim_backend/device_emulation/renode_clock.py). Fails when Renode or the proxy exits. Needs root and
@@ -45,11 +45,11 @@ UDP_PORT=${UDP_PORT:-5010}
 
 [ -f "$ELF" ] || { echo "error: no $ELF: build the application first (--profile build)" >&2; exit 1; }
 
-# The backend's answer to GET /api/units ({"count":2}), or nothing
-units() {
+# The backend's answer to GET /api/nodes ({"count":2}), or nothing
+node_count() {
 	local line
 	exec 4<>"/dev/tcp/${BACKEND%:*}/${BACKEND##*:}" || return 0
-	printf 'GET /api/units HTTP/1.0\r\n\r\n' >&4
+	printf 'GET /api/nodes HTTP/1.0\r\n\r\n' >&4
 	while read -r -t 5 line <&4 || [ -n "$line" ]; do
 		if [[ $line =~ ^\{\"count\":([0-9]+)\} ]]; then
 			echo "${BASH_REMATCH[1]}"
@@ -57,13 +57,13 @@ units() {
 		fi
 	done
 }
-if [ "$NODES" = units ]; then
-	echo "waiting for the backend, for the number of units"
+if [ "$NODES" = auto ]; then
+	echo "waiting for the backend, for the number of nodes"
 	NODES=
 	while [ -z "$NODES" ]; do
-		NODES=$(units 2>/dev/null) && [ -n "$NODES" ] || sleep 1
+		NODES=$(node_count 2>/dev/null) && [ -n "$NODES" ] || sleep 1
 	done
-	echo "$NODES unit(s), a node each"
+	echo "$NODES node(s)"
 fi
 
 # A restarted container has a new network namespace, so there is nothing to clean up first
@@ -135,7 +135,7 @@ exec 3<> <(:)
 	<&3 > >(exec sed -unE -f "$HERE/log.sed") 2>&1 &
 pids+=($!)
 
-stop_nodes() {
+stop_node_count() {
 	trap - TERM INT
 	kill "${pids[@]}" 2>/dev/null || true
 	wait

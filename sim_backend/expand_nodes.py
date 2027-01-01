@@ -15,48 +15,49 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-"""The units of a machine: several of one unit, made in memory from the only one that is complete in a URDF
-that SolidCraft exported (phy_model.yaml `model.units`, or `model.expand`).
+"""The nodes of a machine, each Zephyr node with a copy of the same part of the machine (a node, below: that part),
+made in memory from the only one that is complete in a URDF that SolidCraft exported (phy_model.yaml `model.nodes`).
 
-A design may have the unit once. Then `places` says where each stands: the template's subtree is cloned
+A design may have the node once. Then `places` says where each stands: the template's subtree is cloned
 for each place after the first, moved by the place.
 
     model:
-      units:
-        template: drone          # the link of the unit: it and all it carries
-        places:                  # m, from where the design has it: one line for each unit
+      nodes:
+        template: drone          # the link of the node: it and all it carries
+        places:                  # m, from where the design has it: one line for each node
           - [0, 0, 0]
           - [0, 1, 0]
-        prefix: u{i}_            # the names of unit i's parts (0 is the first)
+        prefix: u{i}_            # the names of its parts, {i} from 0: node 1 has u0_
+        device_id_offset: 100    # between the device ids of a node and the next
 
-Or a design may place one unit several times as instance copies, with joints only in the first
+Or a design may place one node several times as instance copies, with joints only in the first
 placement (the template): SolidCraft exports the moving parts of the other placements as
 `fixed` links, frozen where they were. This replaces the subtree of every copy with a clone of
-the template's subtree: links, joints, limits, dynamics and mimics, all in the unit's own
+the template's subtree: links, joints, limits, dynamics and mimics, all in the node's own
 frame, so the clone sits where the copy was and moves the same way.
 
     model:
-      units:
-        template: unit_1         # the link whose subtree has the joints
-        copies: unit_{n}         # the links of the template and its copies; {n} a number
+      nodes:
+        template: node_1         # the link whose subtree has the joints
+        copies: node_{n}         # the links of the template and its copies; {n} a number
         prefix: u{i}_            # the names of copy n's parts: i = n - the template's n
+        device_id_offset: 100    # between the device ids of a node and the next
 
 A clone's names have the template's prefix (that of i = 0, u0_) replaced by
 its own (u1_ ...), and names without it get its own in front. A clone's <mimic> of a joint
-of the unit follows the clone's own joint; a mimic of a joint outside the unit keeps its name.
-Units are matched by their link, not by the suffixes of the part names (SolidCraft numbers
+of the node follows the clone's own joint; a mimic of a joint outside the node keeps its name.
+Nodes are matched by their link, not by the suffixes of the part names (SolidCraft numbers
 those in another order).
 
 Every clone is checked against the copy it replaces: the pose of each mesh, with all joints
 at 0, must agree. A mismatch (a joint not at 0 when the model was exported) is an error.
 
-With `model.units` the settings of the machine (phy_model.yaml, io_model.yaml) are written for the first unit,
-and hold for each: a part of another unit has those of its template, and its devices the first unit's ids +
-UNIT_STEP for each unit. `model.expand` is `units` with `copies`, but its settings are written for all the units:
-the patterns match the names as they are, and the ids are lists. Units says which part is whose.
+The settings of the machine (phy_model.yaml, io_model.yaml) are written for the first node, and hold for each: a
+part of another node has those of its template, and its devices the first node's ids + `device_id_offset` for each node.
+Nodes says which part is whose.
 
 Usage (a file of the expanded URDF, for other tools):
-    expand_units.py phy_model.yaml [-o out.urdf] [-d out_dir]
+    expand_nodes.py phy_model.yaml [-o out.urdf] [-d out_dir]
 With -d the URDF is written into that folder (made if missing), with the meshes it refers to
 by relative path copied there, so that the folder stands on its own.
 """
@@ -72,34 +73,34 @@ import sys
 import xml.etree.ElementTree as ET
 
 POSE_TOL = 1e-6  # metres, and the same in rotation-matrix units
-EXPAND_KEYS = {"template", "copies", "prefix"}
-UNIT_KEYS = ({"template", "copies", "prefix"}, {"template", "places", "prefix"})
-UNIT_STEP = 100  # between the device ids of a unit and the next (sim_frontend/sim_link.c has it too)
+NODE_KEYS = ({"template", "copies", "prefix", "device_id_offset"}, {"template", "places", "prefix", "device_id_offset"})
 
 
 class ExpandError(ValueError):
     pass
 
 
-def settings(where, s, each=False):
-    """The `expand` settings, or with `each` those of `units`, checked: {template, prefix, copies (a regex with the
-    number as a group) or places, each}."""
-    if each and (not isinstance(s, dict) or set(s) not in UNIT_KEYS):
-        raise ExpandError(f"{where}: give template, prefix and either places (where each unit stands) or copies "
-                          "(the names of the links, for a design that has all the units)")
-    if not each and (not isinstance(s, dict) or set(s) != EXPAND_KEYS):
-        raise ExpandError(f"{where}: give exactly {', '.join(sorted(EXPAND_KEYS))}")
+def settings(where, s):
+    """The `nodes` settings, checked: {template, prefix, device_id_offset, copies (a regex with the number as a group) or
+    places}."""
+    if not isinstance(s, dict) or set(s) not in NODE_KEYS:
+        raise ExpandError(f"{where}: give template, prefix, device_id_offset and either places (where each node stands) or copies "
+                          "(the names of the links, for a design that has all the nodes)")
     template, prefix = str(s["template"]), str(s["prefix"])
     if prefix.count("{i}") != 1 or prefix.replace("{i}", "") == "":
         raise ExpandError(f"{where}: prefix must hold {{i}} once with a name around it, not {prefix!r}")
+    offset = s["device_id_offset"]
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset <= 0:
+        raise ExpandError(f"{where}: device_id_offset must be a whole number above 0 (between the device ids of a node and "
+                          f"the next), not {offset!r}")
     if "places" in s:
         places = s["places"]
         if not isinstance(places, list) or not places or not all(
                 isinstance(p, list) and len(p) == 3
                 and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in p)
                 for p in places):
-            raise ExpandError(f"{where}: places must be a list of [x, y, z] (m), one for each unit, not {places!r}")
-        return {"template": template, "prefix": prefix, "places": places, "each": True}
+            raise ExpandError(f"{where}: places must be a list of [x, y, z] (m), one for each node, not {places!r}")
+        return {"template": template, "prefix": prefix, "device_id_offset": offset, "places": places}
     copies = str(s["copies"])
     if copies.count("{n}") != 1:
         raise ExpandError(f"{where}: copies must hold {{n}} once (the number of each placement), not {copies!r}")
@@ -107,7 +108,7 @@ def settings(where, s, each=False):
     pattern = re.compile(re.escape(head) + r"(\d+)" + re.escape(tail) + "$")
     if not pattern.match(template):
         raise ExpandError(f"{where}: the template {template!r} does not match copies {copies!r}")
-    return {"template": template, "copies": pattern, "prefix": prefix, "each": each}
+    return {"template": template, "copies": pattern, "prefix": prefix, "device_id_offset": offset}
 
 
 def parse_vec(text, default=(0.0, 0.0, 0.0)):
@@ -184,17 +185,17 @@ def close(a, b):
     return all(abs(a[i][j] - b[i][j]) <= POSE_TOL for i in range(3) for j in range(4))
 
 
-def check_same_poses(before, after, unit):
+def check_same_poses(before, after, node):
     problems = []
     for mesh in sorted(set(before) | set(after)):
         old, new = list(before.get(mesh, [])), list(after.get(mesh, []))
         if len(old) != len(new):
-            problems.append(f"{unit}: {mesh}: {len(old)} copies before, {len(new)} after")
+            problems.append(f"{node}: {mesh}: {len(old)} copies before, {len(new)} after")
             continue
         for m in new:
             match = next((o for o in old if close(o, m)), None)
             if match is None:
-                problems.append(f"{unit}: {mesh}: the clone is not where the copy was")
+                problems.append(f"{node}: {mesh}: the clone is not where the copy was")
                 break
             old.remove(match)
     return problems
@@ -219,15 +220,15 @@ def cloned_link(link, rename):
     return link
 
 
-def cloned_joint(joint, rename, unit_joints, parent):
-    """`parent`: the clone's. A mimic of one of `unit_joints` follows the clone's own; one outside the unit
+def cloned_joint(joint, rename, node_joints, parent):
+    """`parent`: the clone's. A mimic of one of `node_joints` follows the clone's own; one outside the node
     keeps its name."""
     joint = copy.deepcopy(joint)
     joint.set("name", rename(joint.get("name")))
     joint.find("parent").set("link", parent)
     joint.find("child").set("link", rename(joint.find("child").get("link")))
     mimic = joint.find("mimic")
-    if mimic is not None and mimic.get("joint") in unit_joints:
+    if mimic is not None and mimic.get("joint") in node_joints:
         mimic.set("joint", rename(mimic.get("joint")))
     return joint
 
@@ -246,20 +247,20 @@ def move_joint(joint, offset, parent):
 
 
 def place(root, s):
-    """Put a unit at each of the `places` of the checked settings `s`, in the URDF `root` (in place). Returns
-    (members, report): {name of a unit's link or joint: (unit, its name in the template)}, and a line per unit."""
+    """Put a node at each of the `places` of the checked settings `s`, in the URDF `root` (in place). Returns
+    (members, report): {name of a node's link or joint: (node, its name in the template)}, and a line per node."""
     urdf = Urdf(root)
     template, places = s["template"], s["places"]
     if template not in urdf.links:
-        raise ExpandError(f"no link {template!r} (model.units.template)")
+        raise ExpandError(f"no link {template!r} (model.nodes.template)")
     held = urdf.parent_joint.get(template)
     if held is None:
-        raise ExpandError(f"{template!r} is the root of the URDF: a unit must be on the ground link")
+        raise ExpandError(f"{template!r} is the root of the URDF: a node must be on the ground link")
     parent = held.find("parent").get("link")
     above = parent
     while above in urdf.parent_joint:
         if urdf.parent_joint[above].get("type") != "fixed":
-            raise ExpandError(f"{template!r} is on {above!r}, which moves: a unit must be on the ground")
+            raise ExpandError(f"{template!r} is on {above!r}, which moves: a node must be on the ground")
         above = urdf.parent_joint[above].find("parent").get("link")
     joints, links = urdf.subtree(template)
     joints, links = [held, *joints], [template, *links]
@@ -267,11 +268,11 @@ def place(root, s):
     base, taken = urdf.world(parent), set(urdf.links) | {j.get("name") for j in urdf.joints}
 
     members = {n: (0, n) for n in (*links, *names)}
-    clones, report = [], [f"{template}: {len(places)} units" + "".join(f", {p}" for p in places)]
+    clones, report = [], [f"{template}: {len(places)} nodes" + "".join(f", {p}" for p in places)]
     for i in range(1, len(places)):
         rename = renamer(s["prefix"], i)
         if clash := sorted(rename(n) for n in (*links, *names) if rename(n) in taken):
-            raise ExpandError(f"names already in use for unit {i}: {', '.join(clash)}")
+            raise ExpandError(f"names already in use for node {i + 1}: {', '.join(clash)}")
         members.update({rename(n): (i, n) for n in (*links, *names)})
         clones += [cloned_link(urdf.links[n], rename) for n in links]
         for j in joints:
@@ -285,40 +286,40 @@ def place(root, s):
 
 
 def expand(root, s):
-    """Expand the units of the URDF `root` (an <robot>, changed in place) as the checked
+    """Expand the nodes of the URDF `root` (an <robot>, changed in place) as the checked
     settings `s` (settings(), with `copies`) say. Returns (problems, report, members): the clones that do not sit
-    where their copies were (nothing is fine then), a line per unit, and {name of a unit's link or
-    joint: (unit, its name in the template)}. Raises ExpandError when the model does not fit the settings."""
+    where their copies were (nothing is fine then), a line per node, and {name of a node's link or
+    joint: (node, its name in the template)}. Raises ExpandError when the model does not fit the settings."""
     urdf = Urdf(root)
     template, pattern, prefix = s["template"], s["copies"], s["prefix"]
     if template not in urdf.links:
-        raise ExpandError(f"no link {template!r} (model.expand.template)")
+        raise ExpandError(f"no link {template!r} (model.nodes.template)")
     first = int(pattern.match(template).group(1))
     t_joints, t_links = urdf.subtree(template)
     moving = [j.get("name") for j in t_joints if j.get("type") != "fixed"]
-    unit_joints = {j.get("name") for j in t_joints}
+    node_joints = {j.get("name") for j in t_joints}
     if not moving:
         raise ExpandError(f"{template!r} has no moving joints to expand")
 
     copies = sorted((int(m.group(1)), name) for name in urdf.links
                     if (m := pattern.match(name)) and name != template)
     if not copies:
-        raise ExpandError(f"no other links than {template!r} match model.expand.copies")
+        raise ExpandError(f"no other links than {template!r} match model.nodes.copies")
 
     problems, report = [], []
-    members = {n: (0, n) for n in (template, *t_links, *unit_joints)}
-    for number, unit in copies:
+    members = {n: (0, n) for n in (template, *t_links, *node_joints)}
+    for number, node in copies:
         index = number - first
         if index <= 0:
-            raise ExpandError(f"{unit}: its number is not above the template's ({first})")
+            raise ExpandError(f"{node}: its number is not above the template's ({first})")
         rename = renamer(prefix, index)
-        old_joints, old_links = urdf.subtree(unit)
+        old_joints, old_links = urdf.subtree(node)
         if any(j.get("type") != "fixed" for j in old_joints):
-            raise ExpandError(f"{unit!r} already has moving joints: was this model expanded already?")
+            raise ExpandError(f"{node!r} already has moving joints: was this model expanded already?")
         taken = set(urdf.links) - set(old_links)
         clash = [rename(n) for n in t_links if rename(n) in taken]
         if clash:
-            raise ExpandError(f"names already in use for {unit!r}: {', '.join(clash)}")
+            raise ExpandError(f"names already in use for {node!r}: {', '.join(clash)}")
 
         before = mesh_poses(urdf, old_links)
         for j in old_joints:
@@ -329,13 +330,13 @@ def expand(root, s):
         root.extend(cloned_link(urdf.links[name], rename) for name in t_links)
         for j in t_joints:
             parent = j.find("parent").get("link")
-            root.append(cloned_joint(j, rename, unit_joints, unit if parent == template else rename(parent)))
-        members[unit] = (index, template)
-        members.update({rename(n): (index, n) for n in (*t_links, *unit_joints)})
+            root.append(cloned_joint(j, rename, node_joints, node if parent == template else rename(parent)))
+        members[node] = (index, template)
+        members.update({rename(n): (index, n) for n in (*t_links, *node_joints)})
 
         urdf = Urdf(root)
-        problems += check_same_poses(before, mesh_poses(urdf, [rename(n) for n in t_links]), unit)
-        report.append(f"{unit}: {len(old_links)} fixed links -> {', '.join(rename(n) for n in moving)}")
+        problems += check_same_poses(before, mesh_poses(urdf, [rename(n) for n in t_links]), node)
+        report.append(f"{node}: {len(old_links)} fixed links -> {', '.join(rename(n) for n in moving)}")
     return problems, report, members
 
 
@@ -344,49 +345,47 @@ def in_order(name):
     return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", name)]
 
 
-class Units:
-    """The units of a machine: makes them in the URDF `root` (in place) as the checked settings `s` say (None: the
-    machine has no units), and then says which part is whose. Raises ExpandError.
+class Nodes:
+    """The nodes of a machine: makes them in the URDF `root` (in place) as the checked settings `s` say (None: the
+    machine has no nodes), and then says which part is whose. Raises ExpandError.
 
-    count; each: the settings are written for the first unit and hold for each; members: {name of a link or a joint
-    of a unit: (unit, its name in the template)}, the others are of the machine as a whole; report; problems:
-    the clones that do not match the design's copies."""
+    count; members: {name of a link or a joint of a node: (the node, from 0, its name in the template)}, the others are of the
+    machine as a whole; report; problems: the clones that do not match the design's copies."""
 
     def __init__(self, s=None, root=None):
-        self.settings, self.each = s, bool(s and s["each"])
+        self.settings = s
         self.members, self.report, self.problems = {}, [], []
         if s and "places" in s:
             self.members, self.report = place(root, s)
         elif s:
             self.problems, self.report, self.members = expand(root, s)
         self.names = {member: name for name, member in self.members.items()}
-        self.count = 1 + max((unit for unit, _ in self.members.values()), default=0)
+        self.count = 1 + max((node for node, _ in self.members.values()), default=0)
 
-    def rename(self, name, unit):
-        """A name of the first unit, as unit `unit` has it: a part's, or one of the machine's settings."""
-        return self.names.get((unit, name)) or (renamer(self.settings["prefix"], unit)(name) if unit else name)
+    def rename(self, name, node):
+        """A name of the first node, as node `node` has it: a part's, or one of the machine's settings."""
+        return self.names.get((node, name)) or (renamer(self.settings["prefix"], node)(name) if node else name)
 
     def group(self, name):
-        """The unit of a joint or a part, as its prefix without the trailing _ or - (u2), or None: a part of the
+        """The node of a joint or a part, as its prefix without the trailing _ or - (u2), or None: a part of the
         machine as a whole."""
         if self.count == 1 or name not in self.members:
             return None
-        unit, first = self.members[name]
+        node, first = self.members[name]
         if "copies" in self.settings and first == self.settings["template"]:
-            return None  # what the unit stands on
-        return self.settings["prefix"].format(i=unit).rstrip("_-")
+            return None  # what the node stands on
+        return self.settings["prefix"].format(i=node).rstrip("_-")
 
     def beside(self, name, part):
-        """The link `name` of a unit, in the unit of `part`."""
+        """The link `name` of a node, in the node of `part`."""
         if name in self.members and part in self.members:
             return self.names.get((self.members[part][0], self.members[name][1]), name)
         return name
 
     def matches(self, name, pattern):
-        """Whether a setting for `pattern` (fnmatch) is for the part `name`: with `each`, by its name in the template
-        too."""
+        """Whether a setting for `pattern` (fnmatch) is for the part `name`, or for its name in the template."""
         return fnmatch.fnmatchcase(name, pattern) or (
-            self.each and name in self.members and fnmatch.fnmatchcase(self.members[name][1], pattern))
+            name in self.members and fnmatch.fnmatchcase(self.members[name][1], pattern))
 
     def spread(self, patterns, names):
         """`patterns` (a list, or a mapping to settings) for those that match the names as they are: with those of
@@ -404,15 +403,14 @@ class Units:
 
     def assign(self, where, parts, pattern, values, what, other):
         """[(part, its value)] of the `parts` that `pattern` matches, from `values`: one, or a list in the order of
-        their names. With `each` they are given for the first unit (and the machine as a whole), and
-        `other(value, unit)` is that of another unit. what: what the values are ("ids")."""
+        their names. They are given for the first node (and the machine as a whole), and
+        `other(value, node)` is that of another node. what: what the values are ("ids")."""
         matched = sorted((p for p in parts if self.matches(p, pattern)), key=in_order)
         given = {p: p for p in matched}      # the part whose value it takes
-        if self.each:
-            for p in matched:
-                unit, first = self.members.get(p, (0, p))
-                if unit and first in given:
-                    given[p] = first
+        for p in matched:
+            node, first = self.members.get(p, (0, p))
+            if node and first in given:
+                given[p] = first
         own = [p for p in matched if given[p] == p]
         if isinstance(values, list):
             if len(values) != len(own):
@@ -429,17 +427,17 @@ class Units:
 
     def device_ids(self, where, parts, pattern, ids):
         """assign() for device ids."""
-        return self.assign(where, parts, pattern, ids, "ids", lambda did, unit: self.device_id(where, did, unit))
+        return self.assign(where, parts, pattern, ids, "ids", lambda did, node: self.device_id(where, did, node))
 
-    @staticmethod
-    def device_id(where, did, unit):
-        """The id of the first unit's device `did` in another unit."""
+    def device_id(self, where, did, node):
+        """The id of the first node's device `did` in another node."""
         if isinstance(did, bool) or not isinstance(did, int):
             return did  # an error of the first one too
-        if did >= UNIT_STEP:
-            raise ExpandError(f"{where}: device {did}: the ids of a unit's devices must be below {UNIT_STEP} "
-                              f"(the next unit's are {UNIT_STEP} above them)")
-        return did + unit * UNIT_STEP
+        offset = self.settings["device_id_offset"]
+        if did >= offset:
+            raise ExpandError(f"{where}: device {did}: the ids of a node's devices must be below {offset} "
+                              f"(model.nodes.device_id_offset: the next node's are that much above them)")
+        return did + node * offset
 
 
 def copy_meshes(root, src_dir, out_dir):
@@ -469,16 +467,16 @@ def main():
         m = model_settings(args.phy_model, read_yaml(args.phy_model))
     except ConfigError as e:
         sys.exit(f"error: {e}")
-    if m["units"] is None:
-        sys.exit(f"error: {args.phy_model}: no model.units or model.expand: nothing to expand")
+    if m["nodes"] is None:
+        sys.exit(f"error: {args.phy_model}: no model.nodes: nothing to expand")
     tree = ET.parse(m["urdf"])
     try:
-        units = Units(m["units"], tree.getroot())
-        problems, report = units.problems, units.report
+        nodes = Nodes(m["nodes"], tree.getroot())
+        problems, report = nodes.problems, nodes.report
     except ExpandError as e:
         sys.exit(f"error: {e}")
     if problems:
-        print("error: the expanded units would not match the export; nothing written:", file=sys.stderr)
+        print("error: the expanded nodes would not match the export; nothing written:", file=sys.stderr)
         for p in problems:
             print("  " + p, file=sys.stderr)
         print("Export with every joint at 0.", file=sys.stderr)

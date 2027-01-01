@@ -26,18 +26,18 @@ A contact row sums every physics step of its sample period.
 
 Lifts (lifts, on a copy of the recording): for a program or an AI to read, one entry for each
 item the machine lifted: its position and rotation from the start of the lift on, in the
-unit's frame, with what the numbers mean written in it (`trace.lift` in io_model.yaml: the
+node's frame, with what the numbers mean written in it (`trace.lift` in io_model.yaml: the
 parts that lift, and how far up counts).
 
 Analysis (analyse, on a copy of the recording):
   visit   the time an item touches the watched parts (`parts`: name patterns; all when empty)
-          of one unit (model.expand), contacts less than VISIT_GAP apart taken as one
+          of one node (model.nodes), contacts less than VISIT_GAP apart taken as one
   turn    within a visit, a time the item keeps turning the same way about one axis of the
-          unit's frame, by `turn_deg` or more. x, y and z are the axes of that frame, so the
-          same turn has the same name in every unit
+          node's frame, by `turn_deg` or more. x, y and z are the axes of that frame, so the
+          same turn has the same name in every node
   cause   what gave the angular impulse about that axis, in the direction of the turn, while it
           turned: each contact's share of all that drove it, largest first
-The summary counts the turns by cause, the same shape of every unit together.
+The summary counts the turns by cause, the same shape of every node together.
 
 It uses the solver's contact forces (physics_mujoco.py item_states, item_contacts).
 """
@@ -65,22 +65,22 @@ SAMPLE_COLUMNS = ("t", "item", "x", "y", "z", "qx", "qy", "qz", "qw", "vx", "vy"
 CONTACT_COLUMNS = ("t", "item", "geom", "other_item", "jx", "jy", "jz", "lx", "ly", "lz", "x", "y", "z")
 
 
-def watched_parts(units, patterns):
-    return {oid for oid in units if not patterns or any(fnmatch.fnmatchcase(oid, p) for p in patterns)}
+def watched_parts(nodes, patterns):
+    return {oid for oid in nodes if not patterns or any(fnmatch.fnmatchcase(oid, p) for p in patterns)}
 
 
-def unit_frames(objects, static_poses, group_of, srt_matrix):
-    """{object id: (unit or None, its name without the unit's prefix, the unit's frame 4x4)}.
-    A unit's frame is its first ground part's (by name: the same part in every unit)."""
+def node_frames(objects, static_poses, group_of, srt_matrix):
+    """{object id: (node or None, its name without the node's prefix, the node's frame 4x4)}.
+    A node's frame is its first ground part's (by name: the same part in every node)."""
     names = {}
     for o in objects:
-        unit = group_of(o["id"])
-        names[o["id"]] = (unit, o["id"][len(unit):].lstrip("_-") if unit else o["id"])
+        node = group_of(o["id"])
+        names[o["id"]] = (node, o["id"][len(node):].lstrip("_-") if node else o["id"])
     frames = {None: np.eye(4)}
-    for oid, (unit, _) in sorted(names.items(), key=lambda kv: kv[1][1]):
-        if unit not in frames and oid in static_poses:
-            frames[unit] = srt_matrix(static_poses[oid])
-    return {oid: (unit, base, frames.get(unit, np.eye(4))) for oid, (unit, base) in names.items()}
+    for oid, (node, _) in sorted(names.items(), key=lambda kv: kv[1][1]):
+        if node not in frames and oid in static_poses:
+            frames[node] = srt_matrix(static_poses[oid])
+    return {oid: (node, base, frames.get(node, np.eye(4))) for oid, (node, base) in names.items()}
 
 
 class Recorder:
@@ -94,11 +94,11 @@ class Recorder:
     covers one sample period, so between slow rows contacts are left out, not summed. The joints'
     values are kept with every sample, to show the moving parts again (Recording.replay)."""
 
-    def __init__(self, physics, units, settings, kinds=None):
+    def __init__(self, physics, nodes, settings, kinds=None):
         """`settings`: {parts, seconds (None: until stopped), rate, turn_deg, lift}; `kinds`:
         {kind: {label, size}}, for the reports."""
         self.physics = physics
-        self.units = units            # unit_frames
+        self.nodes = nodes            # node_frames
         self.settings = settings
         self.kinds = kinds or {}
         self.on = True
@@ -115,7 +115,7 @@ class Recorder:
         self.joint_names = []
         self._number, self._seen = {}, {}
         self._pending, self._steps = [], 0
-        watched = watched_parts(units, settings["parts"])
+        watched = watched_parts(nodes, settings["parts"])
         self._watched = np.zeros(max(physics.geom_info, default=0) + 1, dtype=bool)
         self._watched[[g for g, i in physics.geom_info.items() if i["object"] in watched]] = True
         self._near = np.zeros(0)      # item number -> when it last touched a watched part
@@ -231,14 +231,14 @@ class Recorder:
         """What was recorded so far: Recording's arguments. Made into one outside the lock (it
         sorts the rows)."""
         return (list(self.items), list(self.samples), list(self.contacts), dict(self.settings),
-                list(self.joints), self.joint_names, self.status(), self.period or 0.0, self.physics.geom_info, self.physics.static_poses, self.units,
+                list(self.joints), self.joint_names, self.status(), self.period or 0.0, self.physics.geom_info, self.physics.static_poses, self.nodes,
                 self.kinds)
 
 
 class Recording:
     """A copy of a recording (Recorder.copy), for `analyse`, `path` and `csv`."""
 
-    def __init__(self, items, samples, contacts, settings, joints, joint_names, status, period, geom_info, static_poses, units,
+    def __init__(self, items, samples, contacts, settings, joints, joint_names, status, period, geom_info, static_poses, nodes,
                  kinds):
         def table(rows, width, key):
             a = np.concatenate(rows) if rows else np.zeros((0, width), dtype=np.float32)
@@ -247,7 +247,7 @@ class Recording:
         self.items, self.settings, self.status, self.period, self.kinds = items, settings, status, period, kinds
         self.samples = table(samples, len(SAMPLE_COLUMNS), 1)      # by item, then time
         self.contacts = table(contacts, len(CONTACT_COLUMNS), 1)
-        self.geom_info, self.static_poses, self.units = geom_info, static_poses, units
+        self.geom_info, self.static_poses, self.nodes = geom_info, static_poses, nodes
         self.joint_names = joint_names
         self.joints = np.concatenate(joints) if joints else np.zeros((0, len(joint_names) + 1), dtype=np.float32)
 
@@ -326,25 +326,25 @@ def runs(rate, t, period):
 
 
 def analyse(rec, turn_deg=None, parts=None):
-    """The report of a recording (see the top): {"trace", "watched", "visits", "units",
-    "causes", "turns", "turns_total"}. Lengths in m, in the unit's frame unless `world`."""
+    """The report of a recording (see the top): {"trace", "watched", "visits", "nodes",
+    "causes", "turns", "turns_total"}. Lengths in m, in the node's frame unless `world`."""
     turn_deg = rec.settings["turn_deg"] if turn_deg is None else turn_deg
     patterns = rec.settings["parts"] if parts is None else parts
-    watched = watched_parts(rec.units, patterns)
-    unit_of_geom = {g: rec.units[i["object"]][0] for g, i in rec.geom_info.items() if i["object"] in watched}
-    frame_of_unit = {unit: frame for unit, _, frame in rec.units.values()}
+    watched = watched_parts(rec.nodes, patterns)
+    node_of_geom = {g: rec.nodes[i["object"]][0] for g, i in rec.geom_info.items() if i["object"] in watched}
+    frame_of_node = {node: frame for node, _, frame in rec.nodes.values()}
     period = rec.period
     visits, turns = [], []
     for n, kind in enumerate(rec.items):
         s, c = rec.of_item(rec.samples, n), rec.of_item(rec.contacts, n)
         if len(s) < 2 or not len(c):
             continue
-        for unit, times in _touches(c, unit_of_geom).items():
+        for node, times in _touches(c, node_of_geom).items():
             for span in np.split(times, np.flatnonzero(np.diff(times) > VISIT_GAP) + 1):
                 if span[-1] - span[0] < VISIT_MIN:
                     continue
-                visit = {"item": n, "kind": kind, "unit": unit, "t0": float(span[0]), "t1": float(span[-1])}
-                found = _turns(rec, visit, s, c, frame_of_unit[unit], np.radians(turn_deg), period)
+                visit = {"item": n, "kind": kind, "node": node, "t0": float(span[0]), "t1": float(span[-1])}
+                found = _turns(rec, visit, s, c, frame_of_node[node], np.radians(turn_deg), period)
                 visit["turned"] = sorted({e["axis"] for e in found})
                 visits.append(visit)
                 turns += found
@@ -357,36 +357,36 @@ def analyse(rec, turn_deg=None, parts=None):
     summary = []
     for (axis, part, shape, piece), es in sorted(causes.items(), key=lambda kv: -len(kv[1])):
         points = [top["point"] for _, top in es if top["point"]]
-        by_unit = {}
+        by_node = {}
         for e, _ in es:
-            by_unit[e["unit"]] = by_unit.get(e["unit"], 0) + 1
+            by_node[e["node"]] = by_node.get(e["node"], 0) + 1
         summary.append({
             "axis": axis, "part": part, "shape": shape, "piece": piece, "bounds": es[0][1]["bounds"],
             "turns": len(es), "items": len({e["item"] for e, _ in es}),
             "angle": float(np.mean([abs(e["angle"]) for e, _ in es])),
             "share": float(np.mean([top["share"] for _, top in es])),
             "point": np.mean(points, axis=0).round(5).tolist() if points else None,
-            "by_unit": [{"unit": u, "turns": k} for u, k in sorted(by_unit.items(), key=lambda kv: str(kv[0]))]})
-    units = []
-    for unit in sorted({v["unit"] for v in visits}, key=str):
-        of = [v for v in visits if v["unit"] == unit]
-        units.append({"unit": unit, "frame": frame_of_unit[unit].T.ravel().round(6).tolist(),  # column by column
+            "by_node": [{"node": u, "turns": k} for u, k in sorted(by_node.items(), key=lambda kv: str(kv[0]))]})
+    nodes = []
+    for node in sorted({v["node"] for v in visits}, key=str):
+        of = [v for v in visits if v["node"] == node]
+        nodes.append({"node": node, "frame": frame_of_node[node].T.ravel().round(6).tolist(),  # column by column
                       "visits": len(of),
                       "turned": {a: sum(a in v["turned"] for v in of) for a in AXES}})
     listed = sorted(turns, key=lambda e: -abs(e["angle"]))[:MAX_TURNS]
     return {"trace": rec.status, "turn_deg": turn_deg, "watched": sorted(watched), "visits": len(visits),
-            "units": units, "causes": summary, "turns_total": len(turns),
+            "nodes": nodes, "causes": summary, "turns_total": len(turns),
             "turns": sorted(listed, key=lambda e: e["t0"])}
 
 
-def _touches(c, unit_of_geom):
-    """{unit: the times of an item's contacts (its rows) with the geoms of `unit_of_geom`}."""
+def _touches(c, node_of_geom):
+    """{node: the times of an item's contacts (its rows) with the geoms of `node_of_geom`}."""
     geoms = c[:, 2].astype(int)
     out = {}
     for g in np.unique(geoms):
-        if g in unit_of_geom:
-            out.setdefault(unit_of_geom[g], []).append(c[geoms == g, 0])
-    return {unit: np.unique(np.concatenate(times)) for unit, times in out.items()}
+        if g in node_of_geom:
+            out.setdefault(node_of_geom[g], []).append(c[geoms == g, 0])
+    return {node: np.unique(np.concatenate(times)) for node, times in out.items()}
 
 
 def _turns(rec, visit, s, c, frame, least, period):
@@ -395,7 +395,7 @@ def _turns(rec, visit, s, c, frame, least, period):
     s = s[(s[:, 0] >= visit["t0"] - margin) & (s[:, 0] <= visit["t1"] + margin)]
     if len(s) < 2:
         return []
-    rate = s[:, 12:15] @ rot          # about the unit's x, y, z
+    rate = s[:, 12:15] @ rot          # about the node's x, y, z
     out = []
     for a, axis in enumerate(AXES):
         for i, k in runs(rate[:, a], s[:, 0], period):
@@ -405,7 +405,7 @@ def _turns(rec, visit, s, c, frame, least, period):
             t0, t1 = float(s[i, 0]), float(s[k, 0])
             # from a sample before: what set it turning came before it turned
             now = c[(c[:, 0] >= t0 - margin) & (c[:, 0] <= t1 + period / 2)]
-            out.append({**{key: visit[key] for key in ("item", "kind", "unit")}, "axis": axis,
+            out.append({**{key: visit[key] for key in ("item", "kind", "node")}, "axis": axis,
                         "t0": round(t0, 4), "t1": round(t1, 4), "angle": round(np.degrees(angle), 2),
                         "position": _local(frame, s[i, 2:5]), "world": s[i, 2:5].round(5).tolist(),
                         "causes": _causes(rec, now, frame, rot[:, a] * np.sign(angle), period)})
@@ -433,7 +433,7 @@ def _causes(rec, rows, frame, axis, period):
         info = rec.geom_info.get(geom)
         if info:
             oid = info["object"]
-            cause.update(part=rec.units[oid][1], object=oid, shape=info["shape"], piece=info["piece"],
+            cause.update(part=rec.nodes[oid][1], object=oid, shape=info["shape"], piece=info["piece"],
                          bounds=_bounds(rec, info, frame))
         if geom != MAGNETS:
             size = np.linalg.norm(r[:, 4:7], axis=1)
@@ -450,7 +450,7 @@ def _causes(rec, rows, frame, axis, period):
 
 
 def _bounds(rec, info, frame):
-    """The box around a ground part's collision shape, in the unit's frame ([lo, hi]); None
+    """The box around a ground part's collision shape, in the node's frame ([lo, hi]); None
     for a moving part."""
     from physics.geometry import srt_matrix
 
@@ -478,19 +478,19 @@ def _matrices(q):
 LIFT_ABOUT = {
     "what": "The motion (position and rotation) of each rigid item that the machine lifted, from the start of the "
             "lift until it left the watched parts or the recording ended. Simulated (MuJoCo), not measured.",
-    "frame": "x, y, z are the fixed axes of the unit the item is in (every unit has the same parts at the same "
-             "coordinates, so the lifts of all units compare directly). z is up. Units: mm, degrees, s (from the "
+    "frame": "x, y, z are the fixed axes of the node the item is in (a part of the machine that one controller runs; every node has the same parts at the same "
+             "coordinates, so the lifts of all nodes compare directly). z is up. Units: mm, degrees, s (from the "
              "start of the recording).",
     "path": "Rows of path_columns. A row is written when the item has moved 5 mm or turned 5 degrees since the row "
             "before, or after 2 s: rows are not evenly spaced in time.",
     "t": "s since the start of the recording",
     "x, y, z": "the item's origin",
-    "qx, qy, qz, qw": "the item's rotation (quaternion, item to unit frame)",
-    "rx, ry, rz": "how far it has turned about the unit's x, y and z since the lift began: the sum of its small "
+    "qx, qy, qz, qw": "the item's rotation (quaternion, item to node frame)",
+    "rx, ry, rz": "how far it has turned about the node's x, y and z since the lift began: the sum of its small "
                   "turns, which goes on past 180 (right-handed)",
     "up": "the item's own axis that points most upward (+X, -X, ...): which face is on top",
     "tilt": "the angle between that axis and the vertical (0: flat)",
-    "heading": "the direction of the item's longest side seen from above, from the unit's x towards y, 0 to 180 "
+    "heading": "the direction of the item's longest side seen from above, from the node's x towards y, 0 to 180 "
                "(90: along y); null while that side stands within 30 degrees of the vertical",
     "turns": "the times it kept turning one way about one axis by turn_deg or more; `by`: what gave the angular "
              "impulse for it, with its share (part, collision shape-piece; bounds in `shapes`)",
@@ -506,24 +506,24 @@ def lifts(rec):
     lift = rec.settings["lift"]
     if not lift:
         raise ValueError("io_model.yaml has no trace.lift: which parts lift the items")
-    unit_of = {oid: unit for oid, (unit, _, _) in rec.units.items()}
-    watched, lifting = watched_parts(rec.units, rec.settings["parts"]), watched_parts(rec.units, lift["parts"])
-    watched_geoms = {g: unit_of[i["object"]] for g, i in rec.geom_info.items() if i["object"] in watched | lifting}
-    lifting_geoms = {g: unit for g, unit in watched_geoms.items() if rec.geom_info[g]["object"] in lifting}
-    frames = {unit: frame for unit, _, frame in rec.units.values()}
+    node_of = {oid: node for oid, (node, _, _) in rec.nodes.items()}
+    watched, lifting = watched_parts(rec.nodes, rec.settings["parts"]), watched_parts(rec.nodes, lift["parts"])
+    watched_geoms = {g: node_of[i["object"]] for g, i in rec.geom_info.items() if i["object"] in watched | lifting}
+    lifting_geoms = {g: node for g, node in watched_geoms.items() if rec.geom_info[g]["object"] in lifting}
+    frames = {node: frame for node, _, frame in rec.nodes.values()}
     out, touched = [], 0
     for n, kind in enumerate(rec.items):
         s, c = rec.of_item(rec.samples, n), rec.of_item(rec.contacts, n)
         if len(s) < 2 or not len(c):
             continue
         by_lifting = _touches(c, lifting_geoms)
-        for unit, times in _touches(c, watched_geoms).items():
+        for node, times in _touches(c, watched_geoms).items():
             for span in np.split(times, np.flatnonzero(np.diff(times) > LIFT_GAP) + 1):
-                mine = by_lifting.get(unit, np.zeros(0))
+                mine = by_lifting.get(node, np.zeros(0))
                 if not ((mine >= span[0]) & (mine <= span[-1])).any():
                     continue
                 touched += 1
-                one = _lift(rec, n, kind, unit, frames[unit], s, c, span, lift["rise"])
+                one = _lift(rec, n, kind, node, frames[node], s, c, span, lift["rise"])
                 if one:
                     out.append(one)
     out.sort(key=lambda e: e["t0"])
@@ -544,14 +544,14 @@ def _shapes(rec, parts, found):
     named = {b["what"] for e in found for t in e["turns"] for b in t["by"]}
     out = {}
     for info in rec.geom_info.values():
-        _, base, frame = rec.units[info["object"]]
+        _, base, frame = rec.nodes[info["object"]]
         name = f"{base} {info['shape']}-{info['piece']}"
         if name in named and name not in out and (b := _bounds(rec, info, frame)):
             out[name] = {a: [round(b[0][k] * 1000, 1), round(b[1][k] * 1000, 1)] for k, a in enumerate(AXES)}
     return dict(sorted(out.items()))
 
 
-def _lift(rec, n, kind, unit, frame, s, c, span, rise):
+def _lift(rec, n, kind, node, frame, s, c, span, rise):
     """One item's lift, or None when it did not go up by `rise` in the time `span` covers."""
     s = s[(s[:, 0] >= span[0] - 1e-3) & (s[:, 0] <= span[-1] + 1e-3)].astype(float)
     if len(s) < 2:
@@ -565,7 +565,7 @@ def _lift(rec, n, kind, unit, frame, s, c, span, rise):
     # it began when it was last at the bottom (within 2 mm) before it was up
     first = int(np.flatnonzero(p[:up[0] + 1, 2] <= low[up[0]] + 0.002)[-1])
     s, p, lifted = s[first:], p[first:], int(up[0]) - first
-    # rotations in the unit's frame
+    # rotations in the node's frame
     m = rot.T @ _matrices(s[:, 5:9])
     q = s[:, 5:9]
     q = q / np.linalg.norm(q, axis=1)[:, None]
@@ -604,7 +604,7 @@ def _lift(rec, n, kind, unit, frame, s, c, span, rise):
         if s[b, 0] - s[a, 0] >= STOP_TIME:
             stops.append({"t0": round(s[a, 0], 2), "t1": round(s[b, 0], 2), "at": (p[a] * 1000).round(1).tolist(),
                           "heading": _heading(heading[a], lies[a])})
-    visit = {"item": n, "kind": kind, "unit": unit, "t0": s[0, 0], "t1": s[-1, 0]}
+    visit = {"item": n, "kind": kind, "node": node, "t0": s[0, 0], "t1": s[-1, 0]}
     turns = [{"axis": e["axis"], "t0": round(e["t0"], 2), "t1": round(e["t1"], 2), "angle": round(e["angle"]),
               "at": [round(v * 1000, 1) for v in e["position"]],
               "by": [{"what": (f"{b['part']} {b['shape']}-{b['piece']}" if b["object"] else
@@ -615,7 +615,7 @@ def _lift(rec, n, kind, unit, frame, s, c, span, rise):
              for e in _turns(rec, visit, s, c, frame, np.radians(rec.settings["turn_deg"]), rec.period)]
     end = ("fell" if p[-1, 2] - p[0, 2] < rise / 2 else
            "recording" if s[-1, 0] >= rec.status["seconds"] - LIFT_GAP else "left")
-    return {"item": n, "kind": kind, "unit": unit, "t0": round(s[0, 0], 2), "lifted_at": round(s[lifted, 0], 2),
+    return {"item": n, "kind": kind, "node": node, "t0": round(s[0, 0], 2), "lifted_at": round(s[lifted, 0], 2),
             "t1": round(s[-1, 0], 2), "end": end, "from": (p[0] * 1000).round(1).tolist(),
             "to": (p[-1] * 1000).round(1).tolist(), "turned": turned[-1].round(0).astype(int).tolist(),
             "up": [face[0], face[-1]],

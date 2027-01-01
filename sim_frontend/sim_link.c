@@ -20,12 +20,11 @@
  * Link to the simulation backend (sim_backend/device_emulation/sim_frontend_api.yaml, /abstract_device/ws).
  *
  * One WebSocket to the backend: the node declares its devices by their ids in a session message
- * and the session lasts as long as the connection. The backend has no units: the node runs one
- * unit of the machine, and the zen,sim-backend node of the devicetree gives, for each device of a
- * unit, its device id in the backend for every unit; the unit of this node comes from the last
- * octet of its IPv4 address (the node id) or from CONFIG_ZEN_SIM_FRONTEND_UNIT. A
- * device with no id for this unit is not this node's (one of the machine as a whole belongs to
- * one node only): it is left out.
+ * and the session lasts as long as the connection. All nodes run one build: the zen,sim-backend
+ * node of the devicetree gives the device ids of the first node, and each node after it has them
+ * + device-id-offset more. Which node this is comes from the last octet of its IPv4 address (the node id) or
+ * from CONFIG_ZEN_SIM_FRONTEND_NODE_INDEX. The devices marked first-node-only (those of the machine
+ * as a whole) are left out on the others.
  *
  * - Stepper motors: what the fake drivers were told, as the backend's abstract stepper (enabled,
  *   direction, micro-step, the count of pulses on the step line and the time between them). Sent
@@ -68,9 +67,8 @@
 LOG_MODULE_REGISTER(sim_link, CONFIG_ZEN_SIM_FRONTEND_LOG_LEVEL);
 
 #define LINK_NODE DT_COMPAT_GET_ANY_STATUS_OKAY(zen_sim_backend)
-#define MAX_UNITS 8
-/* Between the device ids of a unit and the next, with each-unit (UNIT_STEP of sim_backend/expand_units.py) */
-#define UNIT_STEP 100
+/* Between the device ids of a node and the next; 0: not given, for the only node */
+#define DEVICE_ID_OFFSET DT_PROP_OR(LINK_NODE, device_id_offset, 0)
 
 #define WS_PATH    "/abstract_device/ws"
 /* Time for the handshake and for the answer to the session message */
@@ -80,7 +78,7 @@ LOG_MODULE_REGISTER(sim_link, CONFIG_ZEN_SIM_FRONTEND_LOG_LEVEL);
 /* Before trying again after the backend could not be reached */
 #define RETRY_MS   1000
 
-/* Devices of the unit */
+/* Devices of the node */
 
 enum link_type {
 	LINK_STEPPER,
@@ -126,15 +124,13 @@ struct link_dev {
 	struct gpio_dt_spec gpio;
 	/* Motion sensor */
 	const struct device *sensor;
-	/* Device id in the backend, for each unit; with each-unit, that of unit 0 */
-	uint32_t ids[MAX_UNITS];
-	uint8_t units;
-	/* With each-unit: not in the other units */
+	/* Device id in the backend, on the first node */
+	uint32_t first_id;
+	/* Not on the other nodes */
 	bool first_only;
 };
 
 #define TARGET(child) DT_PHANDLE(child, device)
-#define EACH_UNIT     DT_PROP(LINK_NODE, each_unit)
 
 /* On the fake PWM */
 #define IS_PWM(child)                                                                              \
@@ -160,13 +156,10 @@ struct link_dev {
 					      "zen,sim-optical-flow, zen,sim-magnetometer, "       \
 					      "zen,sim-position or "                               \
 					      "zen,sim-encoder");                                  \
-	BUILD_ASSERT(DT_PROP_LEN(child, device_ids) <= MAX_UNITS,                                  \
-		     DT_NODE_FULL_NAME(child) ": too many units");                                 \
-	BUILD_ASSERT(!EACH_UNIT || ((DT_PROP_LEN(child, device_ids) == 1) &&                       \
-				    (DT_PROP_BY_IDX(child, device_ids, 0) < UNIT_STEP)),           \
-		     DT_NODE_FULL_NAME(child) ": with each-unit, give one id, below 100");         \
-	BUILD_ASSERT(EACH_UNIT || !DT_PROP(child, first_unit_only),                                \
-		     DT_NODE_FULL_NAME(child) ": first-unit-only is for each-unit");               \
+	BUILD_ASSERT((DT_PROP(child, device_id) >= 0) &&                                           \
+			     ((DEVICE_ID_OFFSET == 0) ||                                           \
+			      (DT_PROP(child, device_id) < DEVICE_ID_OFFSET)),                     \
+		     DT_NODE_FULL_NAME(child) ": device-id must be from 0, below the offset");     \
 	BUILD_ASSERT(IS_ENABLED(CONFIG_GPIO_EMUL) ||                                               \
 			     DT_NODE_HAS_COMPAT(TARGET(child), zen_stepper) || IS_PWM(child) ||    \
 			     IS_MOTION(child),                                                     \
@@ -202,35 +195,31 @@ struct link_dev {
 #define LINK_DEV(child)                                                                            \
 	{                                                                                          \
 		.name = DT_NODE_FULL_NAME(child),                                                  \
-		.ids = DT_PROP(child, device_ids),                                                 \
-		.units = DT_PROP_LEN(child, device_ids),                                           \
-		.first_only = DT_PROP(child, first_unit_only),                                     \
+		.first_id = DT_PROP(child, device_id),                                             \
+		.first_only = DT_PROP(child, first_node_only),                                     \
 		COND_CODE_1(DT_NODE_HAS_COMPAT(TARGET(child), zen_stepper), (LINK_STEPPER_DEV(child)), \
 			    (COND_CODE_1(IS_PWM(child), (LINK_PWM_DEV(child)),                     \
 					 (COND_CODE_1(IS_MOTION(child), (LINK_MOTION_DEV(child)),  \
 						      (LINK_GPIO_DEV(child)))))))                  \
 	},
 
+BUILD_ASSERT(DEVICE_ID_OFFSET >= 0, "device-id-offset must be above 0");
 DT_FOREACH_CHILD_STATUS_OKAY(LINK_NODE, LINK_CHECK)
 
 static const struct link_dev devs[] = {DT_FOREACH_CHILD_STATUS_OKAY(LINK_NODE, LINK_DEV)};
 
-/* Index of this node's unit in the ids of the devices */
-static int unit = -1;
+/* Which node this is, from 0 */
+static int node_index = -1;
 
 static uint32_t device_id(size_t i)
 {
-	return EACH_UNIT ? (devs[i].ids[0] + (unit * UNIT_STEP)) : devs[i].ids[unit];
+	return devs[i].first_id + ((uint32_t)node_index * DEVICE_ID_OFFSET);
 }
 
-/* The device has an id for this node's unit */
-static bool in_unit(size_t i)
+/* The device is one of this node's */
+static bool is_mine(size_t i)
 {
-	if (EACH_UNIT) {
-		return (unit == 0) || !devs[i].first_only;
-	}
-
-	return unit < devs[i].units;
+	return (node_index == 0) || !devs[i].first_only;
 }
 
 /* The connection: the WebSocket while a session is current, else -1. Its lock also keeps the
@@ -442,7 +431,7 @@ out:
 static bool is_output(size_t i)
 {
 	return ((devs[i].type == LINK_STEPPER) || is_pwm(i) || (devs[i].type == LINK_GPIO_OUT)) &&
-	       in_unit(i);
+	       is_mine(i);
 }
 
 static void queue_outputs(bool force)
@@ -462,7 +451,7 @@ static void on_change(const struct device *dev, void *user_data)
 	ARG_UNUSED(user_data);
 
 	ARRAY_FOR_EACH(devs, i) {
-		if (!in_unit(i)) {
+		if (!is_mine(i)) {
 			continue;
 		}
 		if (((devs[i].type == LINK_STEPPER) &&
@@ -482,7 +471,7 @@ static void outputs_changed(struct k_work *work)
 	ARG_UNUSED(work);
 
 	ARRAY_FOR_EACH(devs, i) {
-		if ((devs[i].type == LINK_GPIO_OUT) && in_unit(i)) {
+		if ((devs[i].type == LINK_GPIO_OUT) && is_mine(i)) {
 			queue_snapshot(i, false);
 		}
 	}
@@ -511,7 +500,7 @@ static int format_session(char *buf, size_t size)
 	size_t n = snprintk(buf, size, "{\"type\":\"session\",\"devices\":[");
 
 	ARRAY_FOR_EACH(devs, i) {
-		if (!in_unit(i)) {
+		if (!is_mine(i)) {
 			continue;
 		}
 		n += snprintk(buf + n, size - MIN(n, size), "%s{\"device_id\":%u,\"type\":\"%s\"}",
@@ -747,7 +736,7 @@ static void on_input(enum link_type type, const struct be_msg *m, int64_t fields
 	}
 
 	ARRAY_FOR_EACH(devs, i) {
-		if ((devs[i].type != type) || !in_unit(i) ||
+		if ((devs[i].type != type) || !is_mine(i) ||
 		    (device_id(i) != (uint32_t)m->device_id)) {
 			continue;
 		}
@@ -766,7 +755,7 @@ static void on_input(enum link_type type, const struct be_msg *m, int64_t fields
 		return;
 	}
 
-	LOG_WRN("%s message for device %d, which is not a %s of this unit", type_names[type],
+	LOG_WRN("%s message for device %d, which is not a %s of this node", type_names[type],
 		m->device_id, type_names[type]);
 }
 
@@ -798,7 +787,7 @@ static void on_sample(enum link_type type, const struct be_msg *m, int64_t field
 	}
 
 	ARRAY_FOR_EACH(devs, i) {
-		if ((devs[i].type != type) || !in_unit(i) ||
+		if ((devs[i].type != type) || !is_mine(i) ||
 		    (device_id(i) != (uint32_t)m->device_id)) {
 			continue;
 		}
@@ -816,16 +805,16 @@ static void on_sample(enum link_type type, const struct be_msg *m, int64_t field
 		return;
 	}
 
-	LOG_WRN("%s message for device %d, which is not one of this unit", type_names[type],
+	LOG_WRN("%s message for device %d, which is not one of this node", type_names[type],
 		m->device_id);
 }
 
-/* The unit of this node */
+/* Which node this is, from 0 */
 
-static int find_unit(void)
+static int find_node_index(void)
 {
-	if (CONFIG_ZEN_SIM_FRONTEND_UNIT >= 0) {
-		return CONFIG_ZEN_SIM_FRONTEND_UNIT;
+	if (CONFIG_ZEN_SIM_FRONTEND_NODE_INDEX >= 0) {
+		return CONFIG_ZEN_SIM_FRONTEND_NODE_INDEX;
 	}
 
 	for (;;) {
@@ -866,20 +855,24 @@ static int input_init(const struct gpio_dt_spec *gpio)
 	return err;
 }
 
-static int init_unit(void)
+static int init_devices(void)
 {
-	unit = find_unit();
+	node_index = find_node_index();
 
-	if ((unit < 0) || (!EACH_UNIT && (unit >= MAX_UNITS))) {
-		LOG_ERR("unit %d: no such unit", unit);
+	if (node_index < 0) {
+		LOG_ERR("the node id is below the lowest (CONFIG_ZEN_SIM_FRONTEND_FIRST_NODE_ID)");
+		return -EINVAL;
+	}
+	if ((node_index > 0) && (DEVICE_ID_OFFSET == 0)) {
+		LOG_ERR("several nodes: give device-id-offset in the zen,sim-backend node");
 		return -EINVAL;
 	}
 
 	ARRAY_FOR_EACH(devs, i) {
 		int err = 0;
 
-		if (!in_unit(i)) {
-			LOG_INF("unit %d: %s is not in this unit", unit, devs[i].name);
+		if (!is_mine(i)) {
+			LOG_INF("node index %d: %s is not on this node", node_index, devs[i].name);
 			continue;
 		}
 		if ((devs[i].type == LINK_HALL) || (devs[i].type == LINK_GPIO_IN)) {
@@ -893,7 +886,7 @@ static int init_unit(void)
 			LOG_ERR("%s: cannot set up its pin: %d", devs[i].name, err);
 			return err;
 		}
-		LOG_INF("unit %d: %s is device %u", unit, devs[i].name, device_id(i));
+		LOG_INF("node index %d: %s is device %u", node_index, devs[i].name, device_id(i));
 	}
 
 	return 0;
@@ -1074,7 +1067,7 @@ static void link_thread(void *p1, void *p2, void *p3)
 
 	unsigned int failures = 0U;
 
-	if (init_unit() != 0) {
+	if (init_devices() != 0) {
 		LOG_ERR("no link to the backend");
 		return;
 	}
@@ -1120,7 +1113,7 @@ static void link_thread(void *p1, void *p2, void *p3)
 
 		if (strcmp(reason, "replaced") == 0) {
 			/* Another frontend took these devices: leave them to it */
-			LOG_ERR("another frontend took the devices of unit %d: link stopped", unit);
+			LOG_ERR("another frontend took the devices of this node: link stopped");
 			return;
 		}
 		k_sleep(K_MSEC(RETRY_MS));

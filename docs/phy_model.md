@@ -15,7 +15,7 @@ What does not bear on the physics (sensors, GPIO, buttons, recording, display) g
 
 | Section | Required | Contents |
 |---|---|---|
-| [`model`](#model) | Yes | The machine's URDF, and how many units there are of it |
+| [`model`](#model) | Yes | The machine's URDF, and its nodes |
 | [`world`](#world) | | Physics settings |
 | [`devices`](#devices) | | Motor specifications, by name |
 | [`parts`](#parts) | | Settings for each part and the motor that moves it. The defaults for all parts are in `parts.defaults` |
@@ -55,36 +55,39 @@ parts:
 | Key | Default | Description |
 |---|---|---|
 | `urdf` | Required | The machine's URDF. The meshes are referenced from the URDF |
-| `units` | None | Several of the same unit, each run by a Zephyr node of its own ([below](#modelunits)) |
-| `expand` | None | The same as `units` with `copies` (write `template`, `copies` and `prefix`), but the other settings are written for all the units: the patterns match the parts' names as they are, and `id` is a list with one for each unit |
+| `nodes` | None | For several Zephyr nodes, each with a copy of the same part of the machine ([below](#modelnodes)) |
 
-### model.units
+### model.nodes
 
-The settings in this file and in `io_model.yaml` are written **for the first unit only**, and hold for each. Write `template`, `prefix` and either `places` or `copies`.
+Several Zephyr nodes can run a copy of the same part of the machine each (one drone of four, one side of a table). Below, a node is that part of the machine with the Zephyr node that runs it.
+
+The settings in this file and in `io_model.yaml` are written **for node 1 only**, and hold for each. Write `template`, `prefix`, `device_id_offset` and either `places` or `copies`.
 
 | Key | Description |
 |---|---|
-| `template` | The link name of the unit. For `copies`, of the one that has the joints |
-| `places` | For a design that has the unit once: where each unit stands [m], `[x, y, z]` from where the design has it, one for each unit. The headings are the same. The unit must be on the ground (`template` and all it carries is copied) |
-| `copies` | For a design that has all the units, with the joints in the first only: the form of their link names, with `{n}` as the number (e.g. `"unit_{n}"`). Their number, places and headings come from the URDF |
-| `prefix` | The prefix of the names of the units' parts (e.g. `"u{i}_"`), `{i}` from 0. The first unit's parts keep their names. The viewer groups the joints by it |
+| `template` | The link name of node 1. For `copies`, of the one that has the joints |
+| `places` | For a design that has the node once: where each node stands [m], `[x, y, z]` from where the design has it, one for each node. The headings are the same. The node must be on the ground (`template` and all it carries is copied) |
+| `copies` | For a design that has all the nodes, with the joints in the first only: the form of their link names, with `{n}` as the number (e.g. `"node_{n}"`). Their number, places and headings come from the URDF |
+| `prefix` | The prefix of the names of the nodes' parts (e.g. `"u{i}_"`), `{i}` from 0 (node 2 has `u1_`). The parts of node 1 keep their names. The viewer groups the joints by it |
+| `device_id_offset` | Between the device ids of a node and the next (a whole number). The same as `device-id-offset` in the devicetree |
 
 ```yaml
 model:
   urdf: urdf/drone/drone.urdf
-  units:
+  nodes:
     template: drone
     places:
       - [0, 0, 0]
       - [0, 1, 0]
     prefix: "u{i}_"
+    device_id_offset: 100
 ```
 
-- **Parts**: a pattern in `parts` that matches a part of the first unit is for that of each unit. To change one of another unit only, add its own name (`u1_propeller_fr`).
-- **Device ids**: write the first unit's, below 100. The next unit has them + 100, the one after it + 200 and so on. In the devicetree write the same ids, with `each-unit` in the `zen,sim-backend` node (`first-unit-only` for a device of the machine as a whole, which the first node has).
-- **Sensors, GPIO, switches, lamps** (`io_model.yaml`): each unit has its own. The names of the others have the prefix (`u1_start`).
-- **Nodes**: `run_nodes.sh units` in the application's `scripts/run_nodes.sh` starts as many as there are units. All run the same build: a change of the number needs no build, only a restart of `sim-backend` and `renode-sim`. Set `CONFIG_ZEN_SIM_FRONTEND_IPV4_FROM_MAC=y`, for each node to find its unit.
-- **UDP**: when the nodes have a UDP port (`run_nodes.sh units <port>`), node 1 is at `127.0.0.1:5010` of this computer, node 2 at 5011 and so on, up to eight (`NODE_UDP_PORTS`, default `5010-5017`).
+- **Parts**: a pattern in `parts` that matches a part of node 1 is for that of each node. To change that of another node only, add its own name (`u1_propeller_fr`).
+- **Device ids**: write those of node 1, below `device_id_offset`. Node `n` has them + `device_id_offset` × (`n` − 1). The Zephyr nodes number theirs in the same way (`sim_frontend_api.yaml`, "Device ids of several nodes"). A device of the machine as a whole, on a part outside the nodes, is there once, with the id as written: it belongs to node 1 (`first-node-only` in the devicetree).
+- **Sensors, GPIO, switches, lamps** (`io_model.yaml`): each node has its own. The names of the others have the prefix (`u1_start`).
+- **Nodes**: `run_nodes.sh auto` in the application's `scripts/run_nodes.sh` starts as many as `model.nodes` has. All run the same build: a change of the number needs no build, only a restart of `sim-backend` and `renode-sim`. Set `CONFIG_ZEN_SIM_FRONTEND_IPV4_FROM_MAC=y`, for each node to find its device ids.
+- **UDP**: when the nodes have a UDP port (`run_nodes.sh auto <port>`), node 1 is at `127.0.0.1:5010` of this computer, node 2 at 5011 and so on, up to eight (`NODE_UDP_PORTS`, default `5010-5017`).
 
 ## world
 
@@ -253,10 +256,12 @@ The forces act on the `dynamic` part that carries the propeller (for a `jointed`
 
 The device that moves a `kinematic` or `jointed` part. A part can have only one.
 
+The Zephyr application does not read this file: its devicetree has the motor's values (pulse widths, angles, ranges in steps) of its own. When you change a motor, its fitting or a joint's range, change them there too.
+
 | Key | Description |
 |---|---|
 | `device` | A name in `devices`. Its type decides what `params` takes |
-| `id` | `device_id` (an integer from 0, unique in this file and `io_model.yaml` together). Use the same number as in `device-ids` of the Sim Frontend's devicetree. When the pattern matches several parts, a list in the order of the part names |
+| `id` | `device_id` (an integer from 0, unique in this file and `io_model.yaml` together). Use the same number as in `device-id` of the Sim Frontend's devicetree. When the pattern matches several parts, a list in the order of the part names |
 | `positive` | `increase` or `decrease`: whether a step in the positive direction (for a servo a larger angle, for an ESC or DC motor its rotation) increases or decreases the joint's value. Left out for a servo with `angle_at_lower_deg` and `angle_at_upper_deg` |
 | `params` | What only that type of device takes (table below). None for an ESC and a DC motor |
 

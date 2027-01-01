@@ -48,10 +48,10 @@ config ZEN_SIM_FRONTEND_LINK
 	select JSON_LIBRARY
 	help
 	  Drive the backend's devices (sim_backend/device_emulation/sim_frontend_api.yaml) of
-	  this node's unit with the steppers and the GPIO outputs, and set the
+	  this node with the steppers and the GPIO outputs, and set the
 	  GPIO inputs of the hall sensors from the backend's messages, over
 	  one WebSocket. The zen,sim-backend node of the devicetree gives the
-	  device ids of each unit.
+	  device ids.
 
 config ZEN_SIM_FRONTEND_IPV4_FROM_MAC
 	bool "IPv4 address from the MAC address"
@@ -60,7 +60,7 @@ config ZEN_SIM_FRONTEND_IPV4_FROM_MAC
 	  At start, give the default interface the address 192.0.2.x/24, x the
 	  last byte of its MAC address. The nodes run one image and Renode
 	  gives each its MAC address (renode/run_nodes.sh), so each has an
-	  address of its own, and from it its unit.
+	  address of its own, and from it its device ids.
 
 if ZEN_SIM_FRONTEND_LINK
 
@@ -76,21 +76,22 @@ config ZEN_SIM_FRONTEND_BACKEND_PORT
 	default 8000
 	range 1 65535
 
-config ZEN_SIM_FRONTEND_UNIT
-	int "Unit of this node"
+config ZEN_SIM_FRONTEND_NODE_INDEX
+	int "Which node this is, from 0"
 	default -1
 	range -1 252
 	help
-	  Index in the device ids of the zen,sim-backend node. -1: the node
-	  id (the last octet of the IPv4 address) minus the lowest node id.
+	  The devices of a node have the ids of the zen,sim-backend node of the
+	  devicetree + its device-id-offset times this. -1: the node id (the last octet of the
+	  IPv4 address) minus the lowest node id.
 
 config ZEN_SIM_FRONTEND_FIRST_NODE_ID
 	int "Lowest node id"
 	default 1
 	range 1 254
 	help
-	  The last octet of the IPv4 address of the node that runs unit 0.
-	  Not used when ZEN_SIM_FRONTEND_UNIT gives the unit.
+	  The last octet of the IPv4 address of the first node, whose device ids
+	  the devicetree has. Not used when ZEN_SIM_FRONTEND_NODE_INDEX is given.
 
 config ZEN_SIM_FRONTEND_QUEUE_SIZE
 	int "Updates of the steppers and the outputs waiting to be sent"

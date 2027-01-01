@@ -189,7 +189,7 @@ function Items({kind, item, latest, show, onError}) {
 
 /** What the trace panel shows (Trace.jsx): `points` where something turned an item, `path` where
     one item went, `boxes` around the collision shape that did it ({lo, hi, frame}: the bounds in
-    a unit's frame, a column-major 4x4). Drawn over everything, so the parts do not hide them. */
+    a node's frame, a column-major 4x4). Drawn over everything, so the parts do not hide them. */
 function Marks({marks}) {
   const line = useMemo(() => {
     if (!marks.path?.length) return null;

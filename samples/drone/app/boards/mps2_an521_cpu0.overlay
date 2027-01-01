@@ -21,11 +21,12 @@
 
 #include <renode_mps2_an521.dtsi>
 #include <zephyr/dt-bindings/pwm/pwm.h>
-/* Generated from the machine (scripts/gen_drone.py) */
-#include <drone.h>
 
-/* The ESCs take a pulse every 2.5 ms */
-#define ESC_PERIOD PWM_USEC(2500)
+/* The ESCs take a pulse every 2.5 ms: from 1 ms (standstill) to 2 ms, the motor's full speed (rad/s) */
+#define ESC_PERIOD       PWM_USEC(2500)
+#define ESC_MIN_PULSE_NS 1000000
+#define ESC_MAX_PULSE_NS 2000000
+#define ESC_MAX_SPEED    1100
 
 /* Cerebri's output n (its order: front right, rear left, front left, rear right) on an ESC: the motor's speed
  * (rad/s) as a pulse width (ns). Armed, the propellers turn at a twentieth of the full speed at the least
@@ -35,13 +36,12 @@
 	input-type = "velocity";                                                                   \
 	input-index = <n>;                                                                         \
 	use-nano-seconds;                                                                          \
-	disarmed = <ESC_##esc##_MIN_PULSE_NS>;                                                     \
-	center = <ESC_##esc##_MIN_PULSE_NS>;                                                       \
-	scale = <(ESC_##esc##_MAX_PULSE_NS - ESC_##esc##_MIN_PULSE_NS)>;                           \
-	scale-div = <ESC_##esc##_MAX_SPEED>;                                                       \
-	min = <(ESC_##esc##_MIN_PULSE_NS +                                                         \
-		(ESC_##esc##_MAX_PULSE_NS - ESC_##esc##_MIN_PULSE_NS) / 20)>;                      \
-	max = <ESC_##esc##_MAX_PULSE_NS>
+	disarmed = <ESC_MIN_PULSE_NS>;                                                             \
+	center = <ESC_MIN_PULSE_NS>;                                                               \
+	scale = <(ESC_MAX_PULSE_NS - ESC_MIN_PULSE_NS)>;                                           \
+	scale-div = <ESC_MAX_SPEED>;                                                               \
+	min = <(ESC_MIN_PULSE_NS + (ESC_MAX_PULSE_NS - ESC_MIN_PULSE_NS) / 20)>;                   \
+	max = <ESC_MAX_PULSE_NS>
 
 / {
 	/* Cerebri finds its devices by these */
@@ -137,47 +137,47 @@
 
 	sim-backend {
 		compatible = "zen,sim-backend";
-		/* The ids are the first drone's */
-		each-unit;
+		/* The ids are those of node 1. Node n (each flies one drone) has them + 100 x (n - 1) */
+		device-id-offset = <100>;
 
 		esc-0 {
 			device = <&esc0>;
-			device-ids = <0>;
+			device-id = <0>;
 		};
 
 		esc-1 {
 			device = <&esc1>;
-			device-ids = <1>;
+			device-id = <1>;
 		};
 
 		esc-2 {
 			device = <&esc2>;
-			device-ids = <2>;
+			device-id = <2>;
 		};
 
 		esc-3 {
 			device = <&esc3>;
-			device-ids = <3>;
+			device-id = <3>;
 		};
 
 		imu {
 			device = <&imu>;
-			device-ids = <4>;
+			device-id = <4>;
 		};
 
 		optical-flow {
 			device = <&flow>;
-			device-ids = <5>;
+			device-id = <5>;
 		};
 
 		magnetometer {
 			device = <&mag>;
-			device-ids = <6>;
+			device-id = <6>;
 		};
 
 		position {
 			device = <&place>;
-			device-ids = <7>;
+			device-id = <7>;
 		};
 	};
 };

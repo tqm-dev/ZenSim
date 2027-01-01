@@ -6,7 +6,7 @@ The settings of a machine that do not bear on the physics: the inputs and output
 - It is read by the Backend at startup. After a change, run `docker compose restart sim-backend`.
 - Unknown keys, out-of-range values and duplicate keys are errors at startup.
 - Units are SI unless the key's name has another (`_ms`, `_deg`).
-- `device_id` is an integer from 0, unique in this file and `phy_model.yaml` together. Use the same number as in `device-ids` of the Sim Frontend's devicetree.
+- `device_id` is an integer from 0, unique in this file and `phy_model.yaml` together. Use the same number as in `device-id` of the Sim Frontend's devicetree.
 - The checks and the defaults are implemented in [`sim_backend/io_config.py`](../sim_backend/io_config.py).
 
 ## Overview
