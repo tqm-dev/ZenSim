@@ -66,7 +66,7 @@ Each device of the machine (motor, sensor, ...) has an id, numbered across the w
 
    device id = id in the devicetree + offset × (`n` − 1)
 
-   The offset is `device-id-offset` in the devicetree (100 in the samples), the same as `device_id_offset` in `phy_model.yaml`. It is only the distance between the ids of two nodes: a node may have any number of devices up to that. A device marked `first-node-only`, such as one that the whole machine shares, is on node 1 only.
+   The offset is `device-id-offset` in the devicetree (100 in the samples), the same as `device_id_offset` in `phy_model.yaml`. It is only the distance between the ids of two nodes: a node may have any number of devices up to that. A device marked `master-node-only`, such as one that the whole machine shares, is on node 1 only.
 
 2. **The node declares them.** Every node opens one WebSocket to the same address of the Backend (`/abstract_device/ws`). Its first message, `session`, lists the ids and types of its devices.
 3. **The Backend binds them to the connection.** It checks the ids and types against `phy_model.yaml` and `io_model.yaml`. From then on, a sensor's values go only to the connection that has the sensor. When the connection ends, its devices are free again.

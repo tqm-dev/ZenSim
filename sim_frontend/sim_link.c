@@ -23,7 +23,7 @@
  * and the session lasts as long as the connection. All nodes run one build: the zen,sim-backend
  * node of the devicetree gives the device ids of the first node, and each node after it has them
  * + device-id-offset more. Which node this is comes from the last octet of its IPv4 address (the node id) or
- * from CONFIG_ZEN_SIM_FRONTEND_NODE_INDEX. The devices marked first-node-only (those of the machine
+ * from CONFIG_ZEN_SIM_FRONTEND_NODE_INDEX. The devices marked master-node-only (those of the machine
  * as a whole) are left out on the others.
  *
  * - Stepper motors: what the fake drivers were told, as the backend's abstract stepper (enabled,
@@ -127,7 +127,7 @@ struct link_dev {
 	/* Device id in the backend, on the first node */
 	uint32_t first_id;
 	/* Not on the other nodes */
-	bool first_only;
+	bool master_only;
 };
 
 #define TARGET(child) DT_PHANDLE(child, device)
@@ -196,7 +196,7 @@ struct link_dev {
 	{                                                                                          \
 		.name = DT_NODE_FULL_NAME(child),                                                  \
 		.first_id = DT_PROP(child, device_id),                                             \
-		.first_only = DT_PROP(child, first_node_only),                                     \
+		.master_only = DT_PROP(child, master_node_only),                                   \
 		COND_CODE_1(DT_NODE_HAS_COMPAT(TARGET(child), zen_stepper), (LINK_STEPPER_DEV(child)), \
 			    (COND_CODE_1(IS_PWM(child), (LINK_PWM_DEV(child)),                     \
 					 (COND_CODE_1(IS_MOTION(child), (LINK_MOTION_DEV(child)),  \
@@ -219,7 +219,7 @@ static uint32_t device_id(size_t i)
 /* The device is one of this node's */
 static bool is_mine(size_t i)
 {
-	return (node_index == 0) || !devs[i].first_only;
+	return (node_index == 0) || !devs[i].master_only;
 }
 
 /* The connection: the WebSocket while a session is current, else -1. Its lock also keeps the
