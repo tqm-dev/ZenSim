@@ -68,7 +68,7 @@
     </collision>
     <collision>
       <origin xyz="3.00018310546875e-4 -2.500152587890625e-4 0.2516" rpy="0 0 0"/>
-      <geometry><box size="0.14799993896484376 0.1479999237060547 0.002"/></geometry>
+      <geometry><box size="0.14799993896484376 0.1479999237060547 0.002000000000000057"/></geometry>
     </collision>
     <collision>
       <origin xyz="-0.00875 0 0.163" rpy="0 0 0"/>
