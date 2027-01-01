@@ -84,6 +84,7 @@ The application and the Backend share no code or settings, only this interface (
 | `sim_viewer/` | The viewer (Node.js + React Three Fiber) |
 | `modules/` | External Zephyr modules used by the samples (git submodules), and the code that loads them |
 | `docs/` | The diagrams and how to write [`phy_model.yaml`](docs/phy_model.md), [`io_model.yaml`](docs/io_model.md) and [`panel.js`](docs/panel.md) |
+| `scripts/export_urdf.py` | Exports a project's SolidCraft designs to URDF and STL, with the settings in its `machine/urdf_export.toml` |
 | `samples/` | The sample projects. Each has `machine/` (the machine folder: `phy_model.yaml` (physics), `io_model.yaml` (sensors, buttons, lamps, display), `panel.js` (the project's own panel in the viewer), the SolidCraft design and the URDF), `app/` (the Zephyr application) and `VERSION` (the version of the whole project: the 3D models and settings as well as the application). They are listed under "Sample projects" above |
 
 Nothing specific to one device goes into the Backend, the viewer or `sim_frontend`: it belongs in the project's machine folder (`machine/`) and Zephyr application (`app/`).
@@ -107,6 +108,9 @@ $ docker compose run --rm renode-sim-builder
 
 # Apply changes to the code, phy_model.yaml, io_model.yaml or the URDF
 $ docker compose restart sim-backend
+
+# Export the URDF and STL files from the saved SolidCraft design (on the host, needs solidcraft-cli)
+$ scripts/export_urdf.py samples/<project-name>
 
 # Choose a project by the path of its folder (the default is samples/pinball). Use the same PROJECT_DIR with the other commands too
 $ PROJECT_DIR=samples/<project-name> docker compose --profile build up

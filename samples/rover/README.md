@@ -105,4 +105,4 @@ Only what surrounds the source differs from upstream:
 - Limits of the speed and the steering angle, size and speed of the course: `driver` in `app/boards/mps2_an521_cpu0.overlay`. Rebuild. If you change the course's size, change the line on the floor too (user parameter `course_r`).
 - How strongly it follows the line: `CONFIG_CEREBRI_B3RB_GAIN_*` in `app/prj.conf`.
 - Motor power, friction with the floor: `machine/phy_model.yaml`.
-- The vehicle's shape: edit `rover.solidcraft` and export the URDF to `machine/urdf/rover/` (with `mimic` enabled, after setting the joints back to 0). If you change the wheel radius `wheel_r` or the wheelbase `wheel_base`, change `app/prj.conf` too.
+- The vehicle's shape: edit `rover.solidcraft`, set the joints back to 0, save, and run `scripts/export_urdf.py samples/rover`. If you change the wheel radius `wheel_r` or the wheelbase `wheel_base`, change `app/prj.conf` too.
