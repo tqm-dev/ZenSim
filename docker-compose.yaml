@@ -25,8 +25,9 @@ name: zensim
 x-machine: &machine ${MACHINE_DIR:-${PROJECT_DIR:-./samples/pinball}/machine}
 
 # The Zephyr application of that machine: the project's, or APP_DIR. In the containers it is always
-# /zen_zephyr, whatever its name. It must build with west into build-docker (the builder's command) and have
-# scripts/run_nodes.sh, which starts its nodes (how many is the application's)
+# /zen_zephyr, whatever its name. It must build with west (sim_frontend/renode/build_apps.sh) and have
+# scripts/run_nodes.sh, which starts its nodes (how many is the application's). Or it holds several
+# applications, a folder each, for nodes that run different ones
 x-app: &app ${APP_DIR:-${PROJECT_DIR:-./samples/pinball}/app}
 # The folder above it, the project's, for its VERSION
 x-app-project: &app-project ${APP_DIR:-${PROJECT_DIR:-./samples/pinball}/app}/..
@@ -47,6 +48,7 @@ services:
     build:
       context: ./sim_frontend/renode-sim-builder
       args: *args
+    command: [/sim_frontend/renode/build_apps.sh]
     environment:
       # The project's version (when it has the file)
       PROJECT_VERSION_FILE: /project/VERSION

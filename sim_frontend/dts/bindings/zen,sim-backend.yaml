@@ -51,7 +51,8 @@ child-binding:
       required: true
       description: |
         Device id in the backend, on the first node: from 0, and below device-id-offset.
-    first-node-only:
+    master-node-only:
       type: boolean
       description: |
-        A device that only the first node has, such as one of the machine as a whole.
+        A device that only the master node (node 1, the first) has, such as one of the machine as a
+        whole.

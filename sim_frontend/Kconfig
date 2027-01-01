@@ -58,9 +58,9 @@ config ZEN_SIM_FRONTEND_IPV4_FROM_MAC
 	depends on NET_IPV4
 	help
 	  At start, give the default interface the address 192.0.2.x/24, x the
-	  last byte of its MAC address. The nodes run one image and Renode
-	  gives each its MAC address (renode/run_nodes.sh), so each has an
-	  address of its own, and from it its device ids.
+	  last byte of its MAC address. Renode gives each node its MAC address
+	  (renode/run_nodes.sh), so each has an address of its own, and, when
+	  the nodes run one image, from it its device ids.
 
 if ZEN_SIM_FRONTEND_LINK
 
@@ -83,7 +83,8 @@ config ZEN_SIM_FRONTEND_NODE_INDEX
 	help
 	  The devices of a node have the ids of the zen,sim-backend node of the
 	  devicetree + its device-id-offset times this. -1: the node id (the last octet of the
-	  IPv4 address) minus the lowest node id.
+	  IPv4 address) minus the lowest node id. 0 for an application that only
+	  one node runs: the ids are as the devicetree has them.
 
 config ZEN_SIM_FRONTEND_FIRST_NODE_ID
 	int "Lowest node id"
