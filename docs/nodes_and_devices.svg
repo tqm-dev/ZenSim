@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- How the nodes get their devices. To change it, edit this file directly -->
-<svg xmlns="http://www.w3.org/2000/svg" width="780" height="460" viewBox="0 0 780 460" role="img" aria-labelledby="t d"><title id="t">Nodes and their devices</title><desc id="d">Each node finds its unit from the last number of its IP address, and from it the ids of its devices. It declares them in the session message of its own WebSocket. The Backend keeps the list of devices of each session.</desc>
+<!-- How devices are bound to nodes. To change it, edit this file directly -->
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="450" viewBox="0 20 780 450" role="img" aria-labelledby="t d"><title id="t">Binding devices to nodes</title><desc id="d">Each node reads the ids of its devices from the devicetree and declares them in the session message of its own WebSocket. The Backend binds the devices to that session.</desc>
 <style>
 :root {
   --bg: #fbfaf7;
@@ -45,49 +45,46 @@ svg text { fill: var(--fg); }
 .c-coral > .ts { fill: var(--coral-ts); }
 </style>
 <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="var(--muted)" stroke-width="1.5"/></marker></defs>
-<rect width="780" height="460" fill="var(--bg)"/>
-<rect class="c-gray" x="10" y="30" width="330" height="385" rx="12"/>
-<text class="th" x="175" y="54" text-anchor="middle">Zephyr on Renode ×N (one build)</text>
-<rect class="c-coral" x="530" y="30" width="240" height="385" rx="12"/>
+<rect y="20" width="780" height="450" fill="var(--bg)"/>
+<rect class="c-gray" x="10" y="30" width="330" height="395" rx="12"/>
+<text class="th" x="175" y="54" text-anchor="middle">Zephyr on Renode ×N</text>
+<rect class="c-coral" x="530" y="30" width="240" height="395" rx="12"/>
 <text class="th" x="650" y="54" text-anchor="middle">Backend (sim_backend)</text>
 <rect class="c-teal" x="25" y="70" width="300" height="90" rx="8"/>
-<text class="th" x="40" y="93" text-anchor="start">Node 1</text>
-<text class="ts" x="310" y="93" text-anchor="end">IP address 192.0.2.1</text>
-<text class="ts" x="40" y="117" text-anchor="start">① unit = last number − 1 = 0</text>
-<text class="ts" x="40" y="139" text-anchor="start">② device ids = id + 0</text>
-<path class="arr" d="M 325 115 L 543 115" marker-end="url(#a)" marker-start="url(#a)"/>
-<text class="ts" x="434" y="106" text-anchor="middle">③ session</text>
+<text class="th" x="40" y="97" text-anchor="start">Node 1</text>
+<text class="ts" x="310" y="97" text-anchor="end">IP address 192.0.2.1</text>
+<text class="ts" x="40" y="121" text-anchor="start">① device ids in the devicetree</text>
+<text class="ts" x="57" y="143" text-anchor="start">0, 1, 2</text>
+<path class="arr" d="M 327 115 L 543 115" marker-end="url(#a)" marker-start="url(#a)"/>
+<text class="ts" x="434" y="106" text-anchor="middle">② session</text>
 <text class="ts" x="434" y="133" text-anchor="middle">devices 0, 1, 2</text>
 <rect class="c-gray" x="545" y="70" width="210" height="90" rx="8"/>
-<text class="th" x="560" y="93" text-anchor="start">Session of node 1</text>
-<text class="ts" x="560" y="117" text-anchor="start">④ Devices 0, 1, 2</text>
-<text class="ts" x="560" y="139" text-anchor="start">→ the parts of unit 0</text>
+<text class="th" x="560" y="108" text-anchor="start">Session of node 1</text>
+<text class="ts" x="560" y="132" text-anchor="start">③ bound: devices 0, 1, 2</text>
 <rect class="c-teal" x="25" y="185" width="300" height="90" rx="8"/>
-<text class="th" x="40" y="208" text-anchor="start">Node 2</text>
-<text class="ts" x="310" y="208" text-anchor="end">IP address 192.0.2.2</text>
-<text class="ts" x="40" y="232" text-anchor="start">① unit = last number − 1 = 1</text>
-<text class="ts" x="40" y="254" text-anchor="start">② device ids = id + 100</text>
-<path class="arr" d="M 325 230 L 543 230" marker-end="url(#a)" marker-start="url(#a)"/>
-<text class="ts" x="434" y="221" text-anchor="middle">③ session</text>
-<text class="ts" x="434" y="248" text-anchor="middle">devices 100, 101, 102</text>
+<text class="th" x="40" y="212" text-anchor="start">Node 2</text>
+<text class="ts" x="310" y="212" text-anchor="end">IP address 192.0.2.2</text>
+<text class="ts" x="40" y="236" text-anchor="start">① device ids in the devicetree</text>
+<text class="ts" x="57" y="258" text-anchor="start">3, 4, 5</text>
+<path class="arr" d="M 327 230 L 543 230" marker-end="url(#a)" marker-start="url(#a)"/>
+<text class="ts" x="434" y="221" text-anchor="middle">② session</text>
+<text class="ts" x="434" y="248" text-anchor="middle">devices 3, 4, 5</text>
 <rect class="c-gray" x="545" y="185" width="210" height="90" rx="8"/>
-<text class="th" x="560" y="208" text-anchor="start">Session of node 2</text>
-<text class="ts" x="560" y="232" text-anchor="start">④ Devices 100, 101, 102</text>
-<text class="ts" x="560" y="254" text-anchor="start">→ the parts of unit 1</text>
+<text class="th" x="560" y="223" text-anchor="start">Session of node 2</text>
+<text class="ts" x="560" y="247" text-anchor="start">③ bound: devices 3, 4, 5</text>
 <rect class="c-teal" x="25" y="320" width="300" height="90" rx="8"/>
-<text class="th" x="40" y="343" text-anchor="start">Node N</text>
-<text class="ts" x="310" y="343" text-anchor="end">IP address 192.0.2.N</text>
-<text class="ts" x="40" y="367" text-anchor="start">① unit = last number − 1 = N − 1</text>
-<text class="ts" x="40" y="389" text-anchor="start">② device ids = id + 100 × (N − 1)</text>
-<path class="arr" d="M 325 365 L 543 365" marker-end="url(#a)" marker-start="url(#a)"/>
-<text class="ts" x="434" y="356" text-anchor="middle">③ session</text>
+<text class="th" x="40" y="347" text-anchor="start">Node N</text>
+<text class="ts" x="310" y="347" text-anchor="end">IP address 192.0.2.N</text>
+<text class="ts" x="40" y="371" text-anchor="start">① device ids in the devicetree</text>
+<text class="ts" x="57" y="393" text-anchor="start">…</text>
+<path class="arr" d="M 327 365 L 543 365" marker-end="url(#a)" marker-start="url(#a)"/>
+<text class="ts" x="434" y="356" text-anchor="middle">② session</text>
 <text class="ts" x="434" y="383" text-anchor="middle">devices …</text>
 <rect class="c-gray" x="545" y="320" width="210" height="90" rx="8"/>
-<text class="th" x="560" y="343" text-anchor="start">Session of node N</text>
-<text class="ts" x="560" y="367" text-anchor="start">④ Devices …</text>
-<text class="ts" x="560" y="389" text-anchor="start">→ the parts of unit N − 1</text>
-<text class="th" x="175" y="304" text-anchor="middle">⋮</text>
-<text class="th" x="650" y="304" text-anchor="middle">⋮</text>
-<text class="ts" x="434" y="304" text-anchor="middle">one WebSocket for each node</text>
-<text class="ts" x="390" y="440" text-anchor="middle">All nodes connect to the same address. The device ids of unit 0 are in the devicetree, and in phy_model.yaml and io_model.yaml.</text>
+<text class="th" x="560" y="358" text-anchor="start">Session of node N</text>
+<text class="ts" x="560" y="382" text-anchor="start">③ bound: devices …</text>
+<text class="th" x="175" y="302" text-anchor="middle">⋮</text>
+<text class="th" x="650" y="302" text-anchor="middle">⋮</text>
+<text class="ts" x="434" y="302" text-anchor="middle">one WebSocket for each node</text>
+<text class="ts" x="390" y="450" text-anchor="middle">All nodes connect to the same address. The device ids are those of phy_model.yaml and io_model.yaml.</text>
 </svg>
