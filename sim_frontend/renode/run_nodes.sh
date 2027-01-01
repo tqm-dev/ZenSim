@@ -18,6 +18,9 @@
 # Runs the nodes of an application in Renode: run_nodes.sh <number of nodes> [<UDP port of the nodes>]. The
 # application's own scripts/run_nodes.sh, the entry point of the renode-sim container, calls it. "auto" for the
 # number: as many as the machine has (model.nodes of its phy_model.yaml), which the backend says.
+# The nodes all run the application in /zen_zephyr. For nodes with an application of their own each, give its folders
+# in /zen_zephyr in place of the number, with commas: with "motors,sensors", node 1 (whose MAC address ends in 01)
+# runs /zen_zephyr/motors and node 2 /zen_zephyr/sensors. A folder may come several times.
 # All nodes are in one Renode, on its switch, so they have the same virtual time. That time only goes on
 # when the simulation backend says so: it connects to Renode's external control server on CLOCK_PORT
 # (sim_backend/device_emulation/renode_clock.py). Fails when Renode or the proxy exits. Needs root and
@@ -32,7 +35,6 @@ set -euo pipefail
 
 NODES=$1
 NODE_PORT=${2:-}
-ELF=/zen_zephyr/build-docker/zephyr/zephyr.elf
 HERE=$(dirname "$(readlink -f "$0")")
 # As CONFIG_ZEN_SIM_FRONTEND_BACKEND_ADDR and _PORT
 PROXY_ADDR=192.0.2.254
@@ -43,7 +45,20 @@ CLOCK_PORT=${CLOCK_PORT:-3456}
 # As the first of the container's ports in docker-compose.yaml
 UDP_PORT=${UDP_PORT:-5010}
 
-[ -f "$ELF" ] || { echo "error: no $ELF: build the application first (--profile build)" >&2; exit 1; }
+# The build that each node runs, from node 1: one for all of them, or one each
+elfs=()
+if [[ $NODES =~ ^([0-9]+|auto)$ ]]; then
+	elfs=(/zen_zephyr/build-docker/zephyr/zephyr.elf)
+else
+	IFS=, read -r -a apps <<< "$NODES"
+	NODES=${#apps[@]}
+	for app in "${apps[@]}"; do
+		elfs+=("/zen_zephyr/$app/build-docker/zephyr/zephyr.elf")
+	done
+fi
+for elf in "${elfs[@]}"; do
+	[ -f "$elf" ] || { echo "error: no $elf: build the application first (--profile build)" >&2; exit 1; }
+done
 
 # The backend's answer to GET /api/nodes ({"count":2}), or nothing
 node_count() {
@@ -88,11 +103,11 @@ RUN=$(as_node mktemp -d)
 		emulation CreateSwitch "switch"
 		emulation CreateHostTap "tap0" "tap"
 		connector Connect host.tap switch
-		\$global.elf=@$ELF
 	EOF
 	for ((id = 1; id <= NODES; id++)); do
 		cat <<-EOF
 			\$global.name="node$id"
+			\$global.elf=@${elfs[id - 1]:-${elfs[0]}}
 			\$global.mac="$(printf '02:00:5e:00:53:%02x' "$id")"
 			include @$HERE/node.resc
 		EOF

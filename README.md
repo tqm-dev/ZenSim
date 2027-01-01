@@ -58,6 +58,19 @@ The application layer (App) and the common API layer (API) are the same code on 
 
 Each device of the machine (motor, sensor, ...) has an id, numbered across the whole machine. A node declares the ids of the devices it runs, and the Backend binds them to the node's connection.
 
+The Backend does not need to know the node's address: the connection stands for the node. A device is bound to one connection at a time; when a second one declares it, the first is closed.
+
+The application and the Backend share no code or settings, only this interface ([`sim_frontend_api.yaml`](sim_backend/device_emulation/sim_frontend_api.yaml)): the build reads no file of the machine.
+
+Where a node gets its ids from depends on the applications:
+
+| | Same application on all nodes | An application for each node |
+|---|---|---|
+| For | Copies of the same part of a machine (the `drone` sample) | Nodes that do different work |
+| Device ids | The devicetree has those of node 1. A node adds `device-id-offset` × (`n` − 1) | Each application's devicetree has its own |
+
+#### The same application on all nodes (`device-id-offset`)
+
 <p align="center">
   <img src="docs/nodes_and_devices.svg" alt="Binding devices to nodes: node n has the IP address 192.0.2.n, and its device ids are those in the devicetree + offset × (n − 1): with an offset of 100, 0, 1, 2 for node 1 and 100, 101, 102 for node 2. It declares them in the session message of its own WebSocket. The Backend binds the devices to that session">
 </p>
@@ -71,15 +84,41 @@ Each device of the machine (motor, sensor, ...) has an id, numbered across the w
 2. **The node declares them.** Every node opens one WebSocket to the same address of the Backend (`/abstract_device/ws`). Its first message, `session`, lists the ids and types of its devices.
 3. **The Backend binds them to the connection.** It checks the ids and types against `phy_model.yaml` and `io_model.yaml`. From then on, a sensor's values go only to the connection that has the sensor. When the connection ends, its devices are free again.
 
-The Backend does not need to know the node's address: the connection stands for the node. A device is bound to one connection at a time; when a second one declares it, the first is closed.
+How to write the machine for this is in [`docs/phy_model.md`](docs/phy_model.md#modelnodes).
 
-The application and the Backend share no code or settings, only this interface ([`sim_frontend_api.yaml`](sim_backend/device_emulation/sim_frontend_api.yaml)): the build reads no file of the machine. How to write a machine for several nodes is in [`docs/phy_model.md`](docs/phy_model.md#modelnodes).
+#### An application for each node
+
+For nodes that do different work, such as one for the motors and one for the sensors. Every node has a MAC address of its own, which tells the nodes apart, and runs its own build.
+
+<p align="center">
+  <img src="docs/nodes_and_devices_by_app.svg" alt="Binding devices to nodes with an application each: node 1 runs App 1, whose devicetree has the device ids 0, 1, 2, and node 2 runs App 2, whose devicetree has 3, 4. The nodes have different MAC addresses. Each declares its ids in the session message of its own WebSocket, and the Backend binds the devices to that session">
+</p>
+
+1. **The devicetree has the node's own device ids.** `device-id` is the id in the Backend as it is, without an offset. Give each device to one application only, and leave out `device-id-offset`. In each application's configuration:
+
+   ```
+   # The IP address from the MAC address: 192.0.2.<last byte>
+   CONFIG_ZEN_SIM_FRONTEND_IPV4_FROM_MAC=y
+   # The device ids as the devicetree has them
+   CONFIG_ZEN_SIM_FRONTEND_NODE_INDEX=0
+   ```
+
+2. **The node declares them**, and 3. **the Backend binds them to the connection**, as above.
+
+In `phy_model.yaml` and `io_model.yaml`, write the id of every device, without `model.nodes`.
+
+The applications are folders in the project's `app/`, without a `CMakeLists.txt` above them. `--profile build` builds each one. `app/scripts/run_nodes.sh` says which node runs which:
+
+```bash
+# Node 1 (MAC address 02:00:5e:00:53:01) runs app/motors, node 2 (...:02) app/sensors
+exec /sim_frontend/renode/run_nodes.sh motors,sensors
+```
 
 | Path | Contents |
 |---|---|
 | `sim_frontend/` | The Sim Frontend library (a Zephyr module): hooks into the fake drivers, and the WebSocket to the Backend |
 | `sim_frontend/renode-sim-builder/`, `renode-sim/` | The container that builds the Zephyr application, and the one that runs it on Renode |
-| `sim_frontend/renode/` | The Renode board definition and the scripts that start the nodes |
+| `sim_frontend/renode/` | The Renode board definition and the scripts that build the applications and start the nodes |
 | `sim_backend/` | The Backend (FastAPI, physics): `physics/` (physics), `device_emulation/` (device emulation, with the interface specification `sim_frontend_api.yaml`), and at the top level what both of them use |
 | `sim_viewer/` | The viewer (Node.js + React Three Fiber) |
 | `modules/` | External Zephyr modules used by the samples (git submodules), and the code that loads them |

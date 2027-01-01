@@ -86,7 +86,7 @@ model:
 - **Parts**: a pattern in `parts` that matches a part of node 1 is for that of each node. To change that of another node only, add its own name (`u1_propeller_fr`).
 - **Device ids**: write those of node 1, below `device_id_offset`. Node `n` has them + `device_id_offset` × (`n` − 1). The Zephyr nodes number theirs in the same way (`sim_frontend_api.yaml`, "Device ids of several nodes"). A device of the machine as a whole, on a part outside the nodes, is there once, with the id as written: it belongs to node 1 (`master-node-only` in the devicetree).
 - **Sensors, GPIO, switches, lamps** (`io_model.yaml`): each node has its own. The names of the others have the prefix (`u1_start`).
-- **Nodes**: `run_nodes.sh auto` in the application's `scripts/run_nodes.sh` starts as many as `model.nodes` has. All run the same build: a change of the number needs no build, only a restart of `sim-backend` and `renode-sim`. Set `CONFIG_ZEN_SIM_FRONTEND_IPV4_FROM_MAC=y`, for each node to find its device ids.
+- **Nodes**: `run_nodes.sh auto` in the application's `scripts/run_nodes.sh` starts as many as `model.nodes` has. All run the same build (for nodes with an application of their own each, see the [README](../README.md#an-application-for-each-node)): a change of the number needs no build, only a restart of `sim-backend` and `renode-sim`. Set `CONFIG_ZEN_SIM_FRONTEND_IPV4_FROM_MAC=y`, for each node to find its device ids.
 - **UDP**: when the nodes have a UDP port (`run_nodes.sh auto <port>`), node 1 is at `127.0.0.1:5010` of this computer, node 2 at 5011 and so on, up to eight (`NODE_UDP_PORTS`, default `5010-5017`).
 
 ## world
