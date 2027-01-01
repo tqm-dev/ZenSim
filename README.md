@@ -47,27 +47,28 @@ The 3D models are created with 3D CAD software such as [SolidCraft](https://soli
 The application layer (App) and the common API layer (API) are the same code on the real device and in the simulator. The two differ from the device drivers down.
 
 <p align="center">
-  <img src="docs/zensim_architecture_overview.svg" alt="Architecture overview: below the shared App and API, the real device is on the left and the simulator on the right. The real device is Zephyr on MCU ×N (device drivers) and the parts. The simulator has three blocks side by side: Zephyr on Renode ×N (Cortex-M33, with sim_frontend and the fake drivers), the Backend (sim_backend, MuJoCo physics, URDF+STL 3D model) and the Frontend (Node.js). sim_frontend (WS client) and sim_backend (FastAPI) are connected by a WebSocket, and the Backend's simulation time advances Renode's virtual time (Clock). sim_backend and the browser are connected by HTTP / WebSocket, and the 3D model is exported from Solid Craft. The same 3D model is 3D-printed to build the real machine">
+  <img src="docs/zensim_architecture_overview.svg" alt="Architecture overview: below the shared App and API, the real device is on the left and the simulator on the right. The real device is Zephyr on MCU ×N (device drivers) and the parts. The simulator has three blocks side by side: Zephyr on Renode ×N (Cortex-M33, with sim_frontend and the fake drivers), the Backend (sim_backend, MuJoCo physics, URDF+STL 3D model) and the Viewer (Node.js). sim_frontend (WS client) and sim_backend (FastAPI) are connected by a WebSocket, and the Backend's simulation time advances Renode's virtual time (Clock). sim_backend and the browser are connected by HTTP / WebSocket, and the 3D model is exported from Solid Craft. The same 3D model is 3D-printed to build the real machine">
 </p>
 
 - Real device: device drivers (step-dir, PWM, sensors, ...) operate the real parts (motors, servos, sensors). The project decides the type and number of boards.
 - Simulator: Zephyr runs on Renode's Cortex-M33 (mps2-an521); the project decides the number of nodes. Fake drivers sit below the API, and `sim_frontend` sends their values to the Backend (`sim_backend`, FastAPI) over a WebSocket. The Backend moves the parts with a physics engine (MuJoCo) and the 3D model (URDF+STL). Zephyr's time follows the Backend's simulation time: for each physics step, Renode's External Control API advances the virtual time by the same amount. The 3D models are exported from SolidCraft.
-- The browser (WebGL) gets the viewer from the Frontend (Node.js) and talks to the Backend over HTTP / WebSocket.
+- The browser (WebGL) gets its page from the Viewer (Node.js) and talks to the Backend over HTTP / WebSocket.
 
-### Several nodes and their devices
+### Binding devices to nodes
 
-A machine can have several of the same unit, each run by a node of its own. All nodes run the same build; which devices are whose follows from the node's IP address.
+Each device of the machine (motor, sensor, ...) has an id, numbered across the whole machine. A node declares the ids of the devices it runs, and the Backend binds them to the node's connection.
 
 <p align="center">
-  <img src="docs/nodes_and_devices.svg" alt="Nodes and their devices: each node finds its unit from the last number of its IP address (192.0.2.1 is unit 0, 192.0.2.2 unit 1) and adds 100 × the unit to the device ids of unit 0. It declares these ids in the session message of its own WebSocket. The Backend keeps the list of devices of each session and connects it to the parts of that unit">
+  <img src="docs/nodes_and_devices.svg" alt="Binding devices to nodes: each node reads the ids of its devices from the devicetree, for example 0, 1, 2 for node 1 and 3, 4, 5 for node 2, and declares them in the session message of its own WebSocket. The Backend binds the devices to that session">
 </p>
 
-1. **The nodes start.** `run_nodes.sh` asks the Backend how many units there are (`GET /api/units`) and starts a node for each, with a MAC address of its own. The node takes its IP address `192.0.2.<n>` from it, and its unit is `n − 1`.
-2. **The node finds its devices.** The devicetree has the device ids of unit 0 only (`each-unit`). The node adds 100 × its unit to them.
-3. **The node declares them.** Every node opens one WebSocket to the same address of the Backend (`/abstract_device/ws`). Its first message, `session`, lists the ids and types of its devices.
-4. **The Backend keeps the list for each connection.** It checks the ids and types against `phy_model.yaml` and `io_model.yaml`. From then on, a sensor's values go only to the connection that has the sensor. When the connection ends, its devices are free again.
+1. **The node reads its device ids.** They are in the devicetree (`device-ids` in the `zen,sim-backend` node). All nodes run the same build, so with more than one node the devicetree has the ids for each, and a node picks its own by the last number of its IP address (`192.0.2.<n>`).
+2. **The node declares them.** Every node opens one WebSocket to the same address of the Backend (`/abstract_device/ws`). Its first message, `session`, lists the ids and types of its devices.
+3. **The Backend binds them to the connection.** It checks the ids and types against `phy_model.yaml` and `io_model.yaml`. From then on, a sensor's values go only to the connection that has the sensor. When the connection ends, its devices are free again.
 
-The Backend has all devices of the machine in one numbering, and does not need to know the node's address: the connection stands for the node. A device belongs to one connection at a time; when a second one declares it, the first is closed. How to write the units is in [`docs/phy_model.md`](docs/phy_model.md#modelunits). (With `model.expand`, the devicetree has the ids of all units as a list, and the node takes the one of its unit.)
+The Backend does not need to know the node's address: the connection stands for the node. A device is bound to one connection at a time; when a second one declares it, the first is closed.
+
+A machine made of identical copies, such as the four drones, can have the ids of the other copies numbered automatically: see [`docs/phy_model.md`](docs/phy_model.md#modelunits).
 
 | Path | Contents |
 |---|---|
