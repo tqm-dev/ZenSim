@@ -163,17 +163,17 @@ the parts' actuators refer to; a type, and in params the settings of that type (
                signal: as at standstill
 
 The model (the `model` section, required): the machine's URDF, as SolidCraft exports it, and
-the placements of a repeated unit to expand (expand_units.py):
+the nodes that run a copy of the same part of it each (expand_nodes.py):
 
     model:
       urdf: urdf/machine.urdf    # relative to this file; its meshes next to it
-      units:                     # optional: several of one unit, a node each. The other settings are those of the first
-        template: drone          # the link of the unit
+      nodes:                     # optional: nodes with the same part of the machine each. The other settings are those of node 1
+        template: drone          # the link of a node's part
         places: [[0, 0, 0], [0, 1, 0]]   # m: where each stands, from where the design has it
                                  # or, for a design that has them all, with joints in the first only,
-                                 # copies: unit_{n}: the links of the units; {n} a number
-        prefix: u{i}_            # the names of unit i's parts (the first, 0, keeps its own)
-      expand:                    # the same with copies (template, copies, prefix), with settings written for all
+                                 # copies: node_{n}: the links of the nodes; {n} a number
+        prefix: u{i}_            # the names of its parts, {i} from 0 (node 1 keeps its own)
+        device_id_offset: 100    # between the device ids of a node and the next
 
 Items (the `items` section, optional): what the machine handles (workpieces: coins,
 balls, blocks), dynamic bodies that gravity and contacts move, by kind. Each kind is a model of its
@@ -226,7 +226,7 @@ from pathlib import Path
 
 import yaml
 
-import expand_units
+import expand_nodes
 
 
 class _UniqueKeyLoader(yaml.SafeLoader):
@@ -292,7 +292,7 @@ RENAMED = {k: f"{k}_deg" for k in ("max_angle", "angle_at_zero", "angle_at_lower
 PROPELLER = ("thrust", "torque", "rpm", "rotation")  # a part's propeller: what it needs
 PART_DEFAULT_KEYS = {"collision", "simplify", "friction", "concavity"}  # parts.defaults
 SECTIONS = ("model", "world", "devices", "parts", "items", "magnets")
-MODEL_KEYS = {"urdf", "units", "expand"}
+MODEL_KEYS = {"urdf", "nodes"}
 ITEM_KEYS = {"urdf", "max", "magnet", "collision", "round_radius", "remove_below", "friction",
              "linear_damping", "angular_damping", "links", "drop"}
 # items.defaults: what is not a kind's own (its model, how many, where it drops, its magnet)
@@ -470,9 +470,9 @@ def read_yaml(path, sections=SECTIONS, gone=None):
     return data
 
 
-def free_parts(path, data, robot, units):
+def free_parts(path, data, robot, nodes):
     """Make the parts that phy_model.yaml calls `type: dynamic` free in the URDF `robot` (in place):
-    the fixed joint that holds each to the ground becomes a floating one. `units`: expand_units.Units."""
+    the fixed joint that holds each to the ground becomes a floating one. `nodes`: expand_nodes.Nodes."""
     parts = data.get("parts")
     patterns = [str(p) for p, s in (parts.items() if isinstance(parts, dict) else ())
                 if isinstance(s, dict) and s.get("type") == "dynamic"]
@@ -489,7 +489,7 @@ def free_parts(path, data, robot, units):
         return None
 
     free = [link.get("name") for link in robot.findall("link")
-            if any(units.matches(link.get("name"), p) for p in patterns)]
+            if any(nodes.matches(link.get("name"), p) for p in patterns)]
     for link in free:
         where = f"{path}: part {link} (type dynamic)"
         if link not in joints:
@@ -503,40 +503,36 @@ def free_parts(path, data, robot, units):
 
 
 def model_settings(path, data):
-    """The `model` section of a phy_model.yaml (read_yaml), checked: {urdf (its path), units
-    (expand_units.settings, or None)}."""
+    """The `model` section of a phy_model.yaml (read_yaml), checked: {urdf (its path), nodes
+    (expand_nodes.settings, or None)}."""
     path = Path(path)
     where = f"{path}: model"
     m = data.get("model")
     if isinstance(m, dict) and "display_tolerance" in m:
         raise ConfigError(f"{where}: display_tolerance goes in io_model.yaml, as display.tolerance")
     if not isinstance(m, dict) or "urdf" not in m or set(m) - MODEL_KEYS:
-        raise ConfigError(f"{where}: give urdf (the machine's URDF, relative to this file) and, for a unit "
-                          "there is several times, units")
+        raise ConfigError(f"{where}: give urdf (the machine's URDF, relative to this file) and, for "
+                          "several nodes with the same part of it each, nodes")
     urdf = (path.parent / str(m["urdf"])).resolve()
     if not urdf.is_file():
         raise ConfigError(f"{where}: urdf {m['urdf']} not found ({urdf})")
-    if m.get("units") is not None and m.get("expand") is not None:
-        raise ConfigError(f"{where}: give units or expand, not both")
-    units = None
+    nodes = None
     try:
-        if m.get("units") is not None:
-            units = expand_units.settings(f"{where}.units", m["units"], each=True)
-        elif m.get("expand") is not None:
-            units = expand_units.settings(f"{where}.expand", m["expand"])
-    except expand_units.ExpandError as e:
+        if m.get("nodes") is not None:
+            nodes = expand_nodes.settings(f"{where}.nodes", m["nodes"])
+    except expand_nodes.ExpandError as e:
         raise ConfigError(str(e)) from None
-    return {"urdf": urdf, "units": units}
+    return {"urdf": urdf, "nodes": nodes}
 
 
 class PhysicsConfig:
     """phy_model.yaml resolved against a model: `parts` {object id: settings}, `world`,
     the actuators, `items`, `magnets` and `warnings`. `data`: the file's
-    sections (read_yaml) when they are read already. `units`: the machine's expand_units.Units."""
+    sections (read_yaml) when they are read already. `nodes`: the machine's expand_nodes.Nodes."""
 
-    def __init__(self, path, model, scene, data=None, units=None):
+    def __init__(self, path, model, scene, data=None, nodes=None):
         self.path = Path(path)
-        self.units = units or expand_units.Units()
+        self.nodes = nodes or expand_nodes.Nodes()
         if data is None:
             data = read_yaml(self.path)
 
@@ -551,13 +547,13 @@ class PhysicsConfig:
 
         objects = {o["id"]: o for o in scene["objects"]}
         self.warnings = [f"parts.{p}: matches no part" for p in rules
-                         if not any(self.units.matches(oid, p) for oid in objects)]
+                         if not any(self.nodes.matches(oid, p) for oid in objects)]
         self.parts, wrong = {}, []
         for oid, obj in objects.items():
             s = dict(defaults)
             types = {}      # {type: the first pattern that gives it}
             for pattern, settings in rules.items():
-                if self.units.matches(oid, pattern):
+                if self.nodes.matches(oid, pattern):
                     propeller = {**s.get("propeller", {}), **settings.get("propeller", {})}
                     s.update(settings)
                     if propeller:
@@ -687,8 +683,8 @@ class PhysicsConfig:
         machine = m["machine"] or {}
         if not isinstance(machine, dict):
             raise ConfigError(f"{where}.machine: map link name patterns to the magnets' settings")
-        out["machine"] = self.units.spread(
-            {str(p): _magnet(f"{where}.machine.{p}", ms, MAGNET_SETTINGS) for p, ms in machine.items()}, self.units.members)
+        out["machine"] = self.nodes.spread(
+            {str(p): _magnet(f"{where}.machine.{p}", ms, MAGNET_SETTINGS) for p, ms in machine.items()}, self.nodes.members)
         return out
 
     def _item(self, kind, t):
@@ -774,7 +770,7 @@ class PhysicsConfig:
         each refers to a device of `devices` by name (device) and gives how it is fitted."""
         out, owner = {}, {}
         for pattern, a in rules.items():
-            if not any(self.units.matches(oid, pattern) for oid in self.parts):
+            if not any(self.nodes.matches(oid, pattern) for oid in self.parts):
                 continue  # warned about already
             where = f"{self.path}: parts.{pattern}.actuator"
             name = a.get("device")
@@ -785,8 +781,8 @@ class PhysicsConfig:
             a = unfold(where, a, MOUNT_KEYS, MOUNT_PARAMS[d["type"]], f"an actuator with a device of type {d['type']}",
                        f"; what the device is goes in devices.{name}")
             try:
-                fitted = self.units.device_ids(where, self.parts, pattern, a.get("id"))
-            except expand_units.ExpandError as e:
+                fitted = self.nodes.device_ids(where, self.parts, pattern, a.get("id"))
+            except expand_nodes.ExpandError as e:
                 raise ConfigError(str(e)) from None
             for oid, did in fitted:
                 s = self.parts[oid]
@@ -873,10 +869,10 @@ class PhysicsConfig:
         for pattern, a in rules.items():
             where = f"{self.path}: parts.{pattern} (type {a['type']})"
             radius = a["radius"]
-            try:  # (a joint of the machine as a whole is the same one for each unit)
-                turned = self.units.assign(where, self.parts, pattern, a["joint"], "joints",
-                                           lambda name, unit: self.units.names.get((unit, name), name))
-            except expand_units.ExpandError as e:
+            try:  # (a joint of the machine as a whole is the same one for each node)
+                turned = self.nodes.assign(where, self.parts, pattern, a["joint"], "joints",
+                                           lambda name, node: self.nodes.names.get((node, name), name))
+            except expand_nodes.ExpandError as e:
                 raise ConfigError(str(e)) from None
             for oid, name in turned:
                 s = self.parts[oid]

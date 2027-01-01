@@ -15,7 +15,7 @@
 # <https://www.gnu.org/licenses/>.
 
 # The drone's sensors. How the physics treats the parts is in phy_model.yaml.
-# The keys are described in docs/io_model.md. The device ids are the numbers in device-ids of
+# The keys are described in docs/io_model.md. The device ids are the numbers in device-id of
 # app/boards/mps2_an521_cpu0.overlay, one numbering with phy_model.yaml.
 
 sensors:

@@ -107,22 +107,22 @@
 
 		steering {
 			device = <&steering>;
-			device-ids = <0>;
+			device-id = <0>;
 		};
 
 		motor {
 			device = <&motor>;
-			device-ids = <1>;
+			device-id = <1>;
 		};
 
 		imu {
 			device = <&imu>;
-			device-ids = <2>;
+			device-id = <2>;
 		};
 
 		encoder {
 			device = <&encoder>;
-			device-ids = <3>;
+			device-id = <3>;
 		};
 	};
 };

@@ -22,8 +22,12 @@
 #include <renode_mps2_an521.dtsi>
 #include <zephyr/dt-bindings/gpio/gpio.h>
 #include <zephyr/dt-bindings/pwm/pwm.h>
-/* Generated from the machine (scripts/gen_servos.py) */
-#include <servos.h>
+
+/* The servos (SG90): the pulse widths of 0 degrees and of the highest angle */
+#define SERVO_SIGNAL                                                                               \
+	min-pulse-ns = <500000>;                                                                   \
+	max-pulse-ns = <2500000>;                                                                  \
+	max-angle = <180>
 
 / {
 	fake_pwm: fake-pwm {
@@ -76,33 +80,30 @@
 	servo0: servo-0 {
 		compatible = "zen,servo";
 		pwms = <&fake_pwm 0 PWM_MSEC(20)>;
-		min-pulse-ns = <SERVO_0_MIN_PULSE_NS>;
-		max-pulse-ns = <SERVO_0_MAX_PULSE_NS>;
-		max-angle = <SERVO_0_MAX_ANGLE>;
+		SERVO_SIGNAL;
 	};
 
 	servo1: servo-1 {
 		compatible = "zen,servo";
 		pwms = <&fake_pwm 1 PWM_MSEC(20)>;
-		min-pulse-ns = <SERVO_1_MIN_PULSE_NS>;
-		max-pulse-ns = <SERVO_1_MAX_PULSE_NS>;
-		max-angle = <SERVO_1_MAX_ANGLE>;
+		SERVO_SIGNAL;
 	};
 
 	flipper-left {
 		compatible = "zen,flipper";
 		servo = <&servo0>;
 		button = <&button_left>;
-		rest-decidegrees = <SERVO_0_LOWER>;
-		strike-decidegrees = <SERVO_0_UPPER>;
+		/* The servo's angles at the two ends of the flipper's stroke */
+		rest-decidegrees = <600>;
+		strike-decidegrees = <1150>;
 	};
 
 	flipper-right {
 		compatible = "zen,flipper";
 		servo = <&servo1>;
 		button = <&button_right>;
-		rest-decidegrees = <SERVO_1_LOWER>;
-		strike-decidegrees = <SERVO_1_UPPER>;
+		rest-decidegrees = <1200>;
+		strike-decidegrees = <650>;
 	};
 
 	bumper-top {
@@ -134,42 +135,42 @@
 
 		servo-left {
 			device = <&servo0>;
-			device-ids = <0>;
+			device-id = <0>;
 		};
 
 		servo-right {
 			device = <&servo1>;
-			device-ids = <1>;
+			device-id = <1>;
 		};
 
 		button-left {
 			device = <&button_left>;
-			device-ids = <2>;
+			device-id = <2>;
 		};
 
 		button-right {
 			device = <&button_right>;
-			device-ids = <3>;
+			device-id = <3>;
 		};
 
 		bumper-top {
 			device = <&bumper_sensor_top>;
-			device-ids = <4>;
+			device-id = <4>;
 		};
 
 		bumper-left {
 			device = <&bumper_sensor_left>;
-			device-ids = <5>;
+			device-id = <5>;
 		};
 
 		bumper-right {
 			device = <&bumper_sensor_right>;
-			device-ids = <6>;
+			device-id = <6>;
 		};
 
 		lamp-score {
 			device = <&lamp_score>;
-			device-ids = <7>;
+			device-id = <7>;
 		};
 	};
 };

@@ -44,7 +44,6 @@ The **Score** lamp above the buttons lights each time you score. The score itsel
 | `machine/panel.js` | The panel in the browser: the flippers' buttons (labels, keys) and the score lamp |
 | `app/src/main.c` | Moves the servos on the buttons' interrupts and counts the score on the bumper sensors' interrupts, and lights the score lamp. Uses only the GPIO and PWM driver APIs |
 | `app/boards/mps2_an521_cpu0.overlay` | The pins of the buttons, sensors and lamp, the bumpers' points, how long the lamp stays lit, the servos, the Backend's device IDs |
-| `app/scripts/gen_servos.py` | Generates the servos' signal and angle ranges from `phy_model.yaml` and the URDF at build time |
 | `app/scripts/run_nodes.sh` | Starts the node (Renode) |
 
 ## Changing it

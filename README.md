@@ -59,16 +59,21 @@ The application layer (App) and the common API layer (API) are the same code on 
 Each device of the machine (motor, sensor, ...) has an id, numbered across the whole machine. A node declares the ids of the devices it runs, and the Backend binds them to the node's connection.
 
 <p align="center">
-  <img src="docs/nodes_and_devices.svg" alt="Binding devices to nodes: each node reads the ids of its devices from the devicetree, for example 0, 1, 2 for node 1 and 3, 4, 5 for node 2, and declares them in the session message of its own WebSocket. The Backend binds the devices to that session">
+  <img src="docs/nodes_and_devices.svg" alt="Binding devices to nodes: node n has the IP address 192.0.2.n, and its device ids are those in the devicetree + offset × (n − 1): with an offset of 100, 0, 1, 2 for node 1 and 100, 101, 102 for node 2. It declares them in the session message of its own WebSocket. The Backend binds the devices to that session">
 </p>
 
-1. **The node reads its device ids.** They are in the devicetree (`device-ids` in the `zen,sim-backend` node). All nodes run the same build, so with more than one node the devicetree has the ids for each, and a node picks its own by the last number of its IP address (`192.0.2.<n>`).
+1. **The node works out its device ids.** All nodes run the same build, and its devicetree has the device ids of node 1 (`device-id` in the `zen,sim-backend` node). A node gets its number `n` from the end of its IP address (`192.0.2.<n>`), and from it its own ids:
+
+   device id = id in the devicetree + offset × (`n` − 1)
+
+   The offset is `device-id-offset` in the devicetree (100 in the samples), the same as `device_id_offset` in `phy_model.yaml`. It is only the distance between the ids of two nodes: a node may have any number of devices up to that. A device marked `first-node-only`, such as one that the whole machine shares, is on node 1 only.
+
 2. **The node declares them.** Every node opens one WebSocket to the same address of the Backend (`/abstract_device/ws`). Its first message, `session`, lists the ids and types of its devices.
 3. **The Backend binds them to the connection.** It checks the ids and types against `phy_model.yaml` and `io_model.yaml`. From then on, a sensor's values go only to the connection that has the sensor. When the connection ends, its devices are free again.
 
 The Backend does not need to know the node's address: the connection stands for the node. A device is bound to one connection at a time; when a second one declares it, the first is closed.
 
-A machine made of identical copies, such as the four drones, can have the ids of the other copies numbered automatically: see [`docs/phy_model.md`](docs/phy_model.md#modelunits).
+The application and the Backend share no code or settings, only this interface ([`sim_frontend_api.yaml`](sim_backend/device_emulation/sim_frontend_api.yaml)): the build reads no file of the machine. How to write a machine for several nodes is in [`docs/phy_model.md`](docs/phy_model.md#modelnodes).
 
 | Path | Contents |
 |---|---|

@@ -146,7 +146,6 @@ Only what surrounds the submodules' source differs from upstream:
 | `app/src/pilot.c` | Piloting: receives the control commands by UDP, turns them into the receiver's channel values and answers with the drone's position. The climb to the take-off height, the limits of height and speed, holding the place without commands and the stop after landing are here too |
 | `app/src/position_sensors.c` | Passes the magnetic field and the position to Cerebri. Cerebri is made to receive its position over Ethernet from cameras in the room: the simulated position sensor stands for them, the same frame for all the drones. The height is from the distance sensor |
 | `app/boards/mps2_an521_cpu0.overlay` | The ESCs and sensors with the Backend's device IDs, the take-off height and the highest speeds |
-| `app/scripts/gen_drone.py` | Generates the ESCs' pulse widths and maximum speed from `phy_model.yaml` at build time |
 
 ## Changing it
 

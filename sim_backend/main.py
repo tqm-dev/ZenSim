@@ -17,8 +17,8 @@
 """ZenSim simulator backend (FastAPI): serves the scene and streams the motion of its moving parts.
 
 A machine is a folder with its phy_model.yaml (SIM_MODEL): `model.urdf` names the URDF as
-SolidCraft exports it and, for several of one unit, `model.units` (or `model.expand`) how to make
-them all (expand_units.py), in memory at start: the expanded model is
+SolidCraft exports it and, for several nodes, `model.nodes` how to make
+the part of each (expand_nodes.py), in memory at start: the expanded model is
 what it serves and moves (machine.py). Viewers do not read the URDF. It turns the URDF into
 a scene of objects: one per moving link (with the fixed links below it) and one per ground
 link (a link no moving joint carries). A viewer (sim_viewer/, served by its own container)
@@ -58,7 +58,7 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
                                 "physics_hz", "max_substeps"}       (the state's "physics")
                              items: each kind's shapes, in the item's frame (the stream places
                              each item)
-                             group: the unit of a joint (model.units, model.expand), else null
+                             group: the node of a joint (model.nodes), else null
                              mimic: {joint, multiplier, offset} of a joint that follows another
                              (URDF <mimic>: value = joint's × multiplier + offset), else null;
                              it takes no target
@@ -70,8 +70,8 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
   GET  /mesh/items/<kind>/<file>  a mesh (STL) of a kind of items
   GET  /mesh/display/<file>  one of them simplified for drawing: what the scene's visuals name (display_meshes.py)
   GET  /urdf/<file>          the expanded URDF (and its meshes), for other tools
-  GET  /api/units            {"count"}: how many units the machine has (model.units, model.expand; 1 without them),
-                             a node each (sim_frontend/renode/run_nodes.sh asks)
+  GET  /api/nodes            {"count"}: how many nodes the machine has (model.nodes; 1 without)
+                             (sim_frontend/renode/run_nodes.sh asks)
   GET  /api/panel.js         the project's own panel in the viewer: panel.js of the machine's folder (docs/panel.md)
   GET  /api/state            one state message
   WS   /api/ws               WebSocket. On connecting, the server sends the model
@@ -226,7 +226,7 @@ for w in CONFIG.warnings:
 for w in IO.warnings:
     print(f"warning: {IO.path.name}: {w}", flush=True)
 for j in SCENE["joints"]:
-    j["group"] = MACHINE.units.group(j["name"])
+    j["group"] = MACHINE.nodes.group(j["name"])
 ITEMS = {}  # kind -> items.ItemModel
 for _kind, _its in CONFIG.items.items():
     try:
@@ -326,7 +326,7 @@ def versioned_meshes(node):
     return out
 
 
-TRACE_UNITS = item_trace.unit_frames(SCENE["objects"], STATIC_POSES, MACHINE.units.group, srt_matrix)
+TRACE_NODES = item_trace.node_frames(SCENE["objects"], STATIC_POSES, MACHINE.nodes.group, srt_matrix)
 try:
     DISPLAY = DisplayMeshes(SCENE, mesh_path, IO.display["tolerance"], os.environ.get("MESH_CACHE"))
 except ModuleNotFoundError as e:
@@ -342,7 +342,7 @@ async def lifespan(app):
     stop = threading.Event()
     thread = threading.Thread(target=sim.run, args=(1 / PHYSICS_HZ, stop), daemon=True)
     thread.start()
-    print(f"serving {MACHINE.name} ({URDF_PATH}{', units expanded' if MACHINE.units.count > 1 else ''}): "
+    print(f"serving {MACHINE.name} ({URDF_PATH}{', nodes expanded' if MACHINE.nodes.count > 1 else ''}): "
           f"{len(model.moving)} moving joints", flush=True)
     yield
     devices.close_all("shutdown")
@@ -357,9 +357,9 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "P
                    allow_headers=["Content-Type"])
 
 
-@app.get("/api/units", summary="How many units the machine has, a node each")
-def get_units():
-    return {"count": MACHINE.units.count}
+@app.get("/api/nodes", summary="How many nodes the machine has")
+def get_nodes():
+    return {"count": MACHINE.nodes.count}
 
 
 def json_response(text):
@@ -401,7 +401,7 @@ def item_mesh(kind: str, name: str):
     return FileResponse(file_in(ITEMS[kind].dir, name, {".stl"}), media_type="model/stl")
 
 
-@app.get("/urdf/{name}", summary="The URDF the backend uses (units expanded) and its meshes, for other tools")
+@app.get("/urdf/{name}", summary="The URDF the backend uses (nodes expanded) and its meshes, for other tools")
 def urdf(name: str):
     if name == URDF_PATH.name:
         return Response(URDF_TEXT, media_type="application/xml")
@@ -528,7 +528,7 @@ def trace_copy():
 def trace_start(req: TraceStart | None = None):
     settings = {"seconds": None, **IO.trace, **(req.model_dump(exclude_none=True) if req else {})}
     try:
-        recorder = item_trace.Recorder(physics, TRACE_UNITS, settings,
+        recorder = item_trace.Recorder(physics, TRACE_NODES, settings,
                                        {k: {"label": IO.display["labels"][k], "size": list(m.size)}
                                         for k, m in ITEMS.items()})
     except ValueError as e:

@@ -19,7 +19,7 @@
 
 model:
   urdf: urdf/drone/drone.urdf
-  units:
+  nodes:
     template: drone
     places:                   # m: a drone for each line, eight at the most
       - [-1.5, -1.5, 0]
@@ -27,6 +27,7 @@ model:
       - [1.5, 1.5, 0]
       - [1.5, -1.5, 0]
     prefix: "u{i}_"
+    device_id_offset: 100
 
 world:
   mujoco:                     # timestep is MuJoCo's default, 0.002 s (the IMU's 500 Hz is once per step)
@@ -46,7 +47,7 @@ devices:
       max_rpm: 10504
       time_constant_ms: 12.5
 
-# The devices' ids are the numbers in device-ids of app/boards/mps2_an521_cpu0.overlay.
+# The devices' ids are the numbers in device-id of app/boards/mps2_an521_cpu0.overlay.
 # Seen from above, the front right and rear left propellers turn counterclockwise, the front left and
 # rear right ones clockwise
 parts:

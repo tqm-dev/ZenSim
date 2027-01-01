@@ -71,7 +71,7 @@ const JointGauge = memo(function JointGauge({joint, at, end, text, range}) {
   );
 });
 
-/** The joints of a unit. Closed, it has no rows to keep up to date. */
+/** The joints of a node. Closed, it has no rows to keep up to date. */
 function JointGroup({name, joints, values, initial}) {
   const [open, setOpen] = useState(initial);
   return (
@@ -199,7 +199,7 @@ const ShowSwitches = memo(function ShowSwitches({show, setShow}) {
   );
 });
 
-/** The joints by unit (the scene's `group`: phy_model.yaml model.expand), the machine's own
+/** The joints by node (the scene's `group`: phy_model.yaml model.nodes), the machine's own
     ones (no group) first. */
 function groupJoints(joints) {
   const groups = new Map();

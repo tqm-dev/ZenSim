@@ -17,7 +17,7 @@
 openapi: 3.1.0
 info:
   title: ZenSim Sim Frontend interface (abstract_device)
-  version: 1.5.0
+  version: 1.6.0
   description: |
     The interface between the Sim Frontend (each Zephyr node, on Renode's Cortex-M33) and the Sim Backend (FastAPI).
     The Sim Frontend is the client and connects to the one WebSocket endpoint of the Sim Backend.
@@ -28,8 +28,13 @@ info:
       The interface has only the abstract quantities of each type of device (stepper, servo, ESC, DC motor, Hall sensor, pressure sensor, IMU, optical flow, magnetometer, encoder, GPIO input and output).
       Converting between the pins of a real board (such as MS1 to MS3 of an A4988) and these quantities is up to the FE (the Zephyr drivers).
       The quantities of a stepper follow Zephyr's stepper API (enable, microstep resolution, direction, steps).
-    - **The BE has no notion of units.** A device is identified only by its number in the whole machine (`device_id`). The FE
+    - **The BE does not ask which node a connection is.** A device is identified only by its number in the whole machine (`device_id`). The FE
       decides which node is responsible for which numbers (in Zephyr, `zen,sim-backend` in the devicetree).
+    - **Device ids of several nodes.** When nodes run one build, each on a copy of the same part of the machine, node `n`
+      (from 1) has the ids of node 1 + offset × (`n` − 1). The ids of node 1 are below the offset: a node may have any number of
+      devices up to that, and ids may be left out. Both sides number their devices by this rule, each from its own
+      configuration, where the offset is the same (BE: `model.nodes.device_id_offset` in `phy_model.yaml`; FE: `device-id-offset` of
+      `zen,sim-backend`). When they differ, the BE refuses a session with ids that it does not have.
     - Values a real machine cannot know (such as actual positions) are not returned from the BE to the FE. BE→FE carries only
       what the real machine's sensors and outputs can detect.
     - The completion of a move (`STEPPER_CTRL_EVENT_STEPS_COMPLETED`) is produced inside the FE, as on the real machine. The BE does not return it.
