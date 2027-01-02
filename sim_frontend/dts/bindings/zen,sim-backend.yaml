@@ -16,41 +16,49 @@
 
 description: |
   Devices of the simulation backend (sim_backend/device_emulation/sim_frontend_api.yaml) that the
-  node's devices stand for. All nodes run one build, and device-id is that of the first node: each
-  node after it has its own devices, with ids device-id-offset higher than those of the node before it.
+  node's devices stand for. The backend has the peripherals of each node apart, so the device ids count within the
+  node: nodes that run one build have the same, and so may those of different applications.
 
-  The devices are the application's nodes, recognised by their compatible (the application's
-  bindings define them): zen,stepper (stepper-driver and stepper-ctrl: the fake stepper driver
-  and controller), zen,servo, zen,esc and zen,motor (pwms: the fake PWM, whose controller has a frequency),
-  and zen,hall-sensor, zen,gpio-input and zen,gpio-output (gpios: a gpio-emul pin). The motion
-  sensors are drivers of this library: zen,sim-imu, zen,sim-optical-flow,
-  zen,sim-magnetometer, zen,sim-position and zen,sim-encoder.
+  Each child gives a peripheral of the node a device id: a controller (PWM, GPIO or stepper) or a
+  motion sensor.
+
+    pwm {
+            device = <&fake_pwm>;
+            device-id = <0>;
+    };
+
+    gpio {
+            device = <&sim_gpio>;
+            device-id = <1>;
+    };
+
+  What the application has on a controller is on a channel of that device, and is found by itself: the
+  nodes whose pwms, gpios or stepper-ctrl name the controller. They are recognised by their compatible
+  (the application's bindings define them):
+
+    zen,servo, zen,esc, zen,motor                      pwms: the channel is the PWM channel
+    zen,hall-sensor, zen,gpio-input, zen,gpio-output   gpios: the channel is the pin
+    zen,stepper                                        stepper-driver and stepper-ctrl (the fake ones): the
+                                                       channel is the place of its stepper-ctrl in the
+                                                       zen,sim-stepper-controller, from 0
 
 compatible: "zen,sim-backend"
 
-properties:
-  device-id-offset:
-    type: int
-    description: |
-      Between the device ids of a node and the next: node n (from 1) has the ids below
-      + device-id-offset x (n - 1). The same as model.nodes.device_id_offset of the machine's phy_model.yaml.
-      Needed when there is more than one node.
-
 child-binding:
-  description: A device of the node
+  description: A peripheral of the node, as a device of the backend
   properties:
     device:
       type: phandle
       required: true
       description: |
-        zen,stepper, zen,servo, zen,esc, zen,motor, zen,hall-sensor, zen,gpio-input,
-        zen,gpio-output, zen,sim-imu, zen,sim-optical-flow, zen,sim-magnetometer, zen,sim-position or
-        zen,sim-encoder node
+        The peripheral: a zephyr,fake-pwm (with a frequency), zephyr,gpio-emul or
+        zen,sim-stepper-controller node, or a sensor of this library: zen,sim-imu,
+        zen,sim-optical-flow, zen,sim-magnetometer, zen,sim-position or zen,sim-encoder
     device-id:
       type: int
       required: true
       description: |
-        Device id in the backend, on the first node: from 0, and below device-id-offset.
+        Device id in the backend, within the node, from 0: address in the machine's io_model.yaml.
     master-node-only:
       type: boolean
       description: |

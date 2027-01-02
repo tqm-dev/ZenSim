@@ -1,20 +1,23 @@
 # Writing io_model.yaml
 
-The settings of a machine that do not bear on the physics: the inputs and outputs of the Sim Frontend besides the motors, what turns the inputs on and off and what the outputs light, the recording of the items' motion, and the display. How the physics treats the parts, and the motors, are in [`phy_model.yaml`](phy_model.md).
+The devices of a machine: what its actuators (motors) are, what each Zephyr node has on its controllers, and what the sensors, switches and lamps are wired to. Also the recording of the items' motion, and the display. How the physics treats the parts, and which actuator moves which part and how, are in [`phy_model.yaml`](phy_model.md).
 
-- It goes next to `phy_model.yaml` in the machine folder (`samples/<name>/machine/io_model.yaml`). It is optional: without it the machine has no sensors, buttons and so on.
+- It goes next to `phy_model.yaml` in the machine folder (`samples/<name>/machine/io_model.yaml`). It is optional: without it the machine has no actuators, sensors, buttons and so on.
 - It is read by the Backend at startup. After a change, run `docker compose restart sim-backend`.
 - Unknown keys, out-of-range values and duplicate keys are errors at startup.
 - Units are SI unless the key's name has another (`_ms`, `_deg`).
-- `device_id` is an integer from 0, unique in this file and `phy_model.yaml` together. Use the same number as in `device-id` of the Sim Frontend's devicetree.
+- **Each Zephyr node has peripherals of its own.** Whatever is on a device therefore says which node's it is, `node`, and then which one: by the name it has in [`nodes`](#nodes), or by its `address`.
+- `node` is the number of the Zephyr node, from 1: the last number of its IP address (`192.0.2.<node>`).
+- `address` is a peripheral of the node (a PWM, stepper or GPIO controller, or a sensor), an integer from 0. It counts within the node, so two nodes may have the same addresses. It is the `device_id` of [the interface](../sim_backend/device_emulation/sim_frontend_api.yaml): use the same number as in `device-id` of the Sim Frontend's devicetree.
+- `port` is which one on that controller: the PWM channel, the motor of the stepper controller, or the GPIO pin (the `channel` of the interface). It counts within the controller, so two controllers may have the same ports.
 - The checks and the defaults are implemented in [`sim_backend/io_config.py`](../sim_backend/io_config.py).
 
 ## Overview
 
 | Section | Contents |
 |---|---|
-| [`gpio_inputs`](#gpio_inputs) | The GPIO inputs that a switch or a sensor can turn on and off |
-| [`gpio_outputs`](#gpio_outputs) | The GPIO outputs that a lamp can show |
+| [`devices`](#devices) | Actuator specifications, by name |
+| [`nodes`](#nodes) | What each Zephyr node has on its controllers: [`actuators`](#actuators), [`gpio_inputs`](#gpio_inputs) and [`gpio_outputs`](#gpio_outputs) |
 | [`sensors`](#sensors) | Sensors: of items touching or near a part, and of the parts' motion |
 | [`outputs`](#outputs) | GPIO outputs that act on the parts |
 | [`switches`](#switches) | Switches operated from the browser |
@@ -25,41 +28,123 @@ The settings of a machine that do not bear on the physics: the inputs and output
 An example:
 
 ```yaml
-gpio_inputs:
-  button_start: 10
-  stopper_sensor: 11
-gpio_outputs:
-  lamp_ready: 12
+devices:
+  sg90:
+    type: servo
+    params:
+      min_pulse_us: 500
+      max_pulse_us: 2500
+      max_angle_deg: 180
+      speed_dps: 600
+
+nodes:
+  1:
+    actuators:
+      arm_servo: {device: sg90, address: 0, port: 0}
+    gpio_inputs:
+      button_start: {address: 1, port: 0}
+      stopper_sensor: {address: 1, port: 1}
+    gpio_outputs:
+      lamp_ready: {address: 1, port: 2}
 
 sensors:
   stopper:
     part: stopper_sensor
+    node: 1
     gpio_input: stopper_sensor
     type: contact
     params:
       min_force: 0.2
   imu:
     part: body
-    id: 2
+    node: 1
+    address: 2
     type: imu
     params:
       link: imu
       rate_hz: 500
 
 switches:
-  start: {gpio_input: button_start}
+  start: {node: 1, gpio_input: button_start}
 
 lamps:
-  ready: {gpio_output: lamp_ready}
+  ready: {node: 1, gpio_output: lamp_ready}
 ```
 
-## gpio_inputs
+## devices
 
-The application's GPIO inputs: `device_id`s by name (letters, digits, `_`, `-`). Use the names of the nodes in the devicetree, so that the two are easy to compare. The inputs exist whatever is connected to them. A switch or a sensor refers to one by its name in `gpio_input`; a name that is not here is an error, and an input with nothing connected gives a warning in the startup log.
+The specifications of the actuators themselves, by name. Several [`actuators`](#actuators) can be of one device. Which part an actuator moves, and how, goes in [`actuator`](phy_model.md#actuator) in `phy_model.yaml`. Every key is required for a device that a part uses.
 
-## gpio_outputs
+| Key | Description |
+|---|---|
+| `type` | `stepper`, `servo`, `esc` or `motor` |
+| `params` | The settings of that type (tables below) |
 
-The application's GPIO outputs: `device_id`s by name, likewise. A [lamp](#lamps) refers to one by its name in `gpio_output`. An output that acts on a part goes in [`outputs`](#outputs).
+`type: stepper` (stepper motor). Never loses steps by stalling, and keeps its position even when not energized
+
+| `params` | Description |
+|---|---|
+| `steps_per_rev` | Full steps per revolution (200 for 1.8°) |
+
+`type: servo` (PWM servo). Moves at a constant speed whatever the load, and keeps its position without a signal
+
+| `params` | Description |
+|---|---|
+| `min_pulse_us`, `max_pulse_us` | Pulse widths for 0° and `max_angle_deg` [µs]. Outside this range the angle is that of the nearer end |
+| `max_angle_deg` | Maximum angle [°] |
+| `speed_dps` | Rotation speed [°/s] |
+
+`type: esc` (brushless motor and ESC; the PWM sets the speed). Turns at the speed of the signal whatever the load, and stops without a signal
+
+| `params` | Description |
+|---|---|
+| `min_pulse_us`, `max_pulse_us` | Pulse widths for stop and full speed [µs]. The speed is proportional in between; outside this range it is that of the nearer end |
+| `max_rpm` | Maximum speed [rpm] |
+| `time_constant_ms` | Time constant of the first-order lag with which the speed follows the signal [ms] |
+
+`type: motor` (geared DC motor and driver; the PWM turns it in both directions). No signal is the same as the stop signal
+
+| `params` | Description |
+|---|---|
+| `min_pulse_us`, `max_pulse_us` | Pulse widths for full speed in the reverse and the positive direction [µs]. It stops at the center. Proportional in between; outside this range the value is that of the nearer end |
+| `max_rpm` | Maximum speed without load [rpm] |
+| `stall_torque` | Torque at standstill with a full-speed signal [N·m]. The torque falls as the speed approaches the one the signal asks for, and is 0 there |
+
+## nodes
+
+What the applications have on their controllers, by the number of the Zephyr node. Each node has the sections below, all optional. The names count within the node, so two nodes may have the same ones.
+
+For nodes that do different work, write each:
+
+```yaml
+nodes:
+  1:
+    actuators:
+      arm_servo: {device: sg90, address: 0, port: 0}
+  2:
+    actuators:
+      belt_servo: {device: sg90, address: 0, port: 0}
+```
+
+With [`model.nodes`](phy_model.md#modelnodes) in `phy_model.yaml`, write node 1 only: the others have the same. A node that has only sensors needs no section: write it as `2: {}`.
+
+### actuators
+
+The node's actuators by name (letters, digits, `_`, `-`). Use the names of the nodes in the devicetree, so that the two are easy to compare. An [`actuator`](phy_model.md#actuator) in `phy_model.yaml` refers to one by `node` and `name`; a name that is not here is an error, and an actuator that no part has gives a warning in the startup log.
+
+| Key | Description |
+|---|---|
+| `device` | A name in [`devices`](#devices): what the actuator is |
+| `address` | The controller that the actuator is on: a PWM controller (servo, ESC, DC motor) or a stepper controller |
+| `port` | The PWM channel, or the place of the motor in the stepper controller, from 0 |
+
+### gpio_inputs
+
+The node's GPIO inputs by name (letters, digits, `_`, `-`): `address` is the GPIO controller and `port` the pin. Use the names of the nodes in the devicetree, so that the two are easy to compare. The inputs exist whatever is connected to them. A switch or a sensor refers to one by `node` and its name in `gpio_input`; a name that is not here is an error, and an input with nothing connected gives a warning in the startup log.
+
+### gpio_outputs
+
+The node's GPIO outputs by name, likewise, on the same controller as inputs or on another. A [lamp](#lamps) refers to one by `node` and its name in `gpio_output`. An output that acts on a part goes in [`outputs`](#outputs).
 
 ## sensors
 
@@ -70,8 +155,10 @@ The keys are the names of the sensors (letters, digits, `_`, `-`). The type deci
 | `part` | Name of the part the sensor is on |
 | `type` | The type of the sensor (tables below) |
 | `params` | The settings that only this type takes. Left out for a type that has none |
-| `gpio_input` | `contact` and `proximity`: the connected input, one of [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or sensor |
-| `id` | The other types: `device_id`; the sensor is a device itself. When `part` is a pattern (`*` and `?`) that matches several parts, a list in the order of the part names. A `part` that matches no part gives a warning in the startup log |
+| `node` | The Zephyr node that has the sensor, or the input it is connected to |
+| `gpio_input` | `contact` and `proximity`: the connected input, one of the node's [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or sensor |
+| `address` | The other types: the sensor, or for `hall` and `gpio_input` the GPIO controller. When `part` is a pattern (`*` and `?`) that matches several parts, a list in the order of the part names. A `part` that matches no part gives a warning in the startup log |
+| `port` | `hall` and `gpio_input`: the pin. A list as for `address`; then `address` may be one for all |
 
 `contact` and `proximity` detect items with the surface of the part, which needs a collision shape. They turn the GPIO input on and off, decided by the threshold alone. `part` is the name of one part.
 
@@ -91,7 +178,7 @@ The other types:
 | `magnetometer` | `link`, `rate_hz` | Measures the magnetic field at the part (`magnetic` in `world.mujoco` of `phy_model.yaml`) |
 | `position` | `link`, `rate_hz` | Measures where the part is in the world, as cameras round the room would |
 | `encoder` | `rate_hz`, `counts_per_rev`, `positive` | Measures the angle of the joint that turns the part, in counts. It starts from 0 when the Sim Frontend connects |
-| `hall`, `gpio_input` | None | A dummy: ignores the part's position and takes the value set by the test API `POST /api/dummy_sensors/{device_id}` |
+| `hall`, `gpio_input` | None | A dummy: ignores the part's position and takes the value set by the test API `POST /api/dummy_sensors/{node}/{device_id}/{channel}` (the node, the address and the port) |
 
 | `params` | Description |
 |---|---|
@@ -103,13 +190,15 @@ The other types:
 
 ## outputs
 
-Outputs that act on a part, by name, with `part`, `type` and `id` as for [sensors](#sensors). The only `type` is `gpio_output`, which records the value and does not move the part.
+Outputs that act on a part, by name, with `part`, `type`, `node`, `address` and `port` as for [sensors](#sensors). The only `type` is `gpio_output`, which records the value and does not move the part.
 
 ```yaml
 outputs:
   valve:
     part: valve
-    id: 24
+    node: 1
+    address: 1
+    port: 3
     type: gpio_output
 ```
 
@@ -119,7 +208,8 @@ Push buttons operated in the browser, on only while pressed. The keys are the na
 
 | Key | Default | Description |
 |---|---|---|
-| `gpio_input` | Required | The connected input, one of [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or sensor |
+| `node` | Required | The Zephyr node that has the connected input |
+| `gpio_input` | Required | The connected input, one of the node's [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or sensor |
 
 Their labels and keys are in the project's panel: see [Writing panel.js](panel.md).
 
@@ -129,7 +219,8 @@ Lamps shown in the browser, lit while the GPIO output is active. The keys are th
 
 | Key | Default | Description |
 |---|---|---|
-| `gpio_output` | Required | The connected output, one of [`gpio_outputs`](#gpio_outputs) |
+| `node` | Required | The Zephyr node that has the connected output |
+| `gpio_output` | Required | The connected output, one of the node's [`gpio_outputs`](#gpio_outputs) |
 
 Their labels are in the project's panel: see [Writing panel.js](panel.md).
 

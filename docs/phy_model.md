@@ -1,12 +1,12 @@
 # Writing phy_model.yaml
 
-The physics settings of a machine, kept in its machine folder (`samples/<name>/machine/`). They say what the URDF cannot: how the physics engine treats the parts, which motor moves which part, and what items the machine handles.
+The physics settings of a machine, kept in its machine folder (`samples/<name>/machine/`). They say what the URDF cannot: how the physics engine treats the parts, which actuator moves which part, and what items the machine handles.
 
 What does not bear on the physics (sensors, GPIO, buttons, recording, display) goes in `io_model.yaml` next to it: see [Writing io_model.yaml](io_model.md).
 
 - It is read by the Backend (at startup) and by the build of the Zephyr application (which generates ranges of motion and servo values). After a change, run `docker compose restart sim-backend`. If you changed a device's values or how it is mounted, rebuild the application too.
 - **Do not repeat what is in the URDF**: the joints' ranges, speeds and mimic ratios, masses, shapes and dimensions. The exception is the parts' `type`, which is written and checked against the URDF.
-- What a thing has whatever its type is written directly; **the settings that only its `type` takes go in `params`** (`devices`, `actuator` and `parts`).
+- What a thing has whatever its type is written directly; **the settings that only its `type` takes go in `params`** (`actuator` and `parts`).
 - Unknown keys, out-of-range values and duplicate keys are errors at startup.
 - Paths are relative to this file. Units are SI (m, kg, s, N, N·m) unless the key's name has another (`_deg`, `_mm`, `_us`, `_ms`, `_dps`, `rpm`). `world.mujoco` uses MuJoCo's.
 - The checks and the defaults are implemented in [`sim_backend/physics_config.py`](../sim_backend/physics_config.py).
@@ -17,8 +17,7 @@ What does not bear on the physics (sensors, GPIO, buttons, recording, display) g
 |---|---|---|
 | [`model`](#model) | Yes | The machine's URDF, and its nodes |
 | [`world`](#world) | | Physics settings |
-| [`devices`](#devices) | | Motor specifications, by name |
-| [`parts`](#parts) | | Settings for each part and the motor that moves it. The defaults for all parts are in `parts.defaults` |
+| [`parts`](#parts) | | Settings for each part and the actuator that moves it. The defaults for all parts are in `parts.defaults` |
 | [`items`](#items) | | Items (objects moved by gravity and contact). The defaults for all kinds are in `items.defaults` |
 | [`magnets`](#magnets) | Depends | The machine's magnets and the settings of the magnet calculation (required when an item has a magnet; not allowed otherwise) |
 
@@ -28,23 +27,13 @@ A minimal example:
 model:
   urdf: urdf/machine.urdf
 
-devices:
-  servo:
-    type: servo
-    params:
-      min_pulse_us: 500
-      max_pulse_us: 2500
-      max_angle_deg: 180
-      speed_dps: 600
-
 parts:
   base:
     type: fixed
   arm:
     type: kinematic
     actuator:
-      device: servo
-      id: 0
+      name: arm_servo
       positive: increase
       params:
         angle_at_zero_deg: 90
@@ -61,7 +50,7 @@ parts:
 
 Several Zephyr nodes can run a copy of the same part of the machine each (one drone of four, one side of a table). Below, a node is that part of the machine with the Zephyr node that runs it.
 
-The settings in this file and in `io_model.yaml` are written **for node 1 only**, and hold for each. Write `template`, `prefix`, `device_id_offset` and either `places` or `copies`.
+The settings in this file and in `io_model.yaml` are written **for node 1 only**, and hold for each. Write `template`, `prefix` and either `places` or `copies`.
 
 | Key | Description |
 |---|---|
@@ -69,7 +58,6 @@ The settings in this file and in `io_model.yaml` are written **for node 1 only**
 | `places` | For a design that has the node once: where each node stands [m], `[x, y, z]` from where the design has it, one for each node. The headings are the same. The node must be on the ground (`template` and all it carries is copied) |
 | `copies` | For a design that has all the nodes, with the joints in the first only: the form of their link names, with `{n}` as the number (e.g. `"node_{n}"`). Their number, places and headings come from the URDF |
 | `prefix` | The prefix of the names of the nodes' parts (e.g. `"u{i}_"`), `{i}` from 0 (node 2 has `u1_`). The parts of node 1 keep their names. The viewer groups the joints by it |
-| `device_id_offset` | Between the device ids of a node and the next (a whole number). The same as `device-id-offset` in the devicetree |
 
 ```yaml
 model:
@@ -80,13 +68,14 @@ model:
       - [0, 0, 0]
       - [0, 1, 0]
     prefix: "u{i}_"
-    device_id_offset: 100
 ```
 
 - **Parts**: a pattern in `parts` that matches a part of node 1 is for that of each node. To change that of another node only, add its own name (`u1_propeller_fr`).
-- **Device ids**: write those of node 1, below `device_id_offset`. Node `n` has them + `device_id_offset` × (`n` − 1). The Zephyr nodes number theirs in the same way (`sim_frontend_api.yaml`, "Device ids of several nodes"). A device of the machine as a whole, on a part outside the nodes, is there once, with the id as written: it belongs to node 1 (`master-node-only` in the devicetree).
-- **Sensors, GPIO, switches, lamps** (`io_model.yaml`): each node has its own. The names of the others have the prefix (`u1_start`).
-- **Nodes**: `run_nodes.sh auto` in the application's `scripts/run_nodes.sh` starts as many as `model.nodes` has. All run the same build (for nodes with an application of their own each, see the [README](../README.md#an-application-for-each-node)): a change of the number needs no build, only a restart of `sim-backend` and `renode-sim`. Set `CONFIG_ZEN_SIM_FRONTEND_IPV4_FROM_MAC=y`, for each node to find its device ids.
+- **Devices** (`io_model.yaml`): each Zephyr node has peripherals of its own, and as all run the same build they have the same addresses. Write [node 1](io_model.md#nodes) only.
+- **Actuators**: write `node: 1`. The part of node `n` is moved by the actuator of the same name of Zephyr node `n`.
+- **Sensors, switches, lamps** (`io_model.yaml`): write `node: 1`. Each node has its own; the names of the others have the prefix (`u1_start`).
+- **The machine as a whole**: what is on a part outside the nodes is there once, on the node written. When node 1 alone has the device, mark it `master-node-only` in the devicetree.
+- **Nodes**: `run_nodes.sh auto` in the application's `scripts/run_nodes.sh` starts as many as `model.nodes` has. All run the same build (for nodes with an application of their own each, see the [README](../README.md#an-application-for-each-node)): a change of the number needs no build, only a restart of `sim-backend` and `renode-sim`. Set `CONFIG_ZEN_SIM_FRONTEND_IPV4_FROM_MAC=y`, for each node to know its number.
 - **UDP**: when the nodes have a UDP port (`run_nodes.sh auto <port>`), node 1 is at `127.0.0.1:5010` of this computer, node 2 at 5011 and so on, up to eight (`NODE_UDP_PORTS`, default `5010-5017`).
 
 ## world
@@ -114,45 +103,6 @@ The names, meanings and defaults are the same as MuJoCo's (`threads` is the size
 | `ls_iterations` | 50 | Maximum line-search iterations |
 | `noslip_iterations` | 0 | Iterations of the no-slip post-processing. 0 turns it off |
 | `magnetic` | `[0, -0.5, 0]` | Magnetic field [G], measured by the magnetometer (`magnetometer`) |
-
-## devices
-
-The specifications of the motors themselves, by name. Which part a motor moves, and how, goes in [`actuator` under `parts`](#actuator). Every key is required for a device that a part uses.
-
-| Key | Description |
-|---|---|
-| `type` | `stepper`, `servo`, `esc` or `motor` |
-| `params` | The settings of that type (tables below) |
-
-`type: stepper` (stepper motor). Never loses steps by stalling, and keeps its position even when not energized
-
-| `params` | Description |
-|---|---|
-| `steps_per_rev` | Full steps per revolution (200 for 1.8°) |
-
-`type: servo` (PWM servo). Moves at a constant speed whatever the load, and keeps its position without a signal
-
-| `params` | Description |
-|---|---|
-| `min_pulse_us`, `max_pulse_us` | Pulse widths for 0° and `max_angle_deg` [µs]. Outside this range the angle is that of the nearer end |
-| `max_angle_deg` | Maximum angle [°] |
-| `speed_dps` | Rotation speed [°/s] |
-
-`type: esc` (brushless motor and ESC; the PWM sets the speed). Turns at the speed of the signal whatever the load, and stops without a signal
-
-| `params` | Description |
-|---|---|
-| `min_pulse_us`, `max_pulse_us` | Pulse widths for stop and full speed [µs]. The speed is proportional in between; outside this range it is that of the nearer end |
-| `max_rpm` | Maximum speed [rpm] |
-| `time_constant_ms` | Time constant of the first-order lag with which the speed follows the signal [ms] |
-
-`type: motor` (geared DC motor and driver; the PWM turns it in both directions). No signal is the same as the stop signal
-
-| `params` | Description |
-|---|---|
-| `min_pulse_us`, `max_pulse_us` | Pulse widths for full speed in the reverse and the positive direction [µs]. It stops at the center. Proportional in between; outside this range the value is that of the nearer end |
-| `max_rpm` | Maximum speed without load [rpm] |
-| `stall_torque` | Torque at standstill with a full-speed signal [N·m]. The torque falls as the speed approaches the one the signal asks for, and is 0 there |
 
 ## parts
 
@@ -254,14 +204,16 @@ The forces act on the `dynamic` part that carries the propeller (for a `jointed`
 
 ### actuator
 
-The device that moves a `kinematic` or `jointed` part. A part can have only one.
+What moves a `kinematic` or `jointed` part. A part can have only one.
+
+Only how the actuator moves the joint is written here. What the actuator is (its type, speed and so on) and where it is on its Zephyr node (the `address` and the `port`) are in `io_model.yaml`; `node` and `name` say which one it is.
 
 The Zephyr application does not read this file: its devicetree has the motor's values (pulse widths, angles, ranges in steps) of its own. When you change a motor, its fitting or a joint's range, change them there too.
 
 | Key | Description |
 |---|---|
-| `device` | A name in `devices`. Its type decides what `params` takes |
-| `id` | `device_id` (an integer from 0, unique in this file and `io_model.yaml` together). Use the same number as in `device-id` of the Sim Frontend's devicetree. When the pattern matches several parts, a list in the order of the part names |
+| `node` | The number of the Zephyr node that has the actuator, from 1 |
+| `name` | A name in [`actuators`](io_model.md#actuators) of that node in `io_model.yaml`: which actuator it is. The type of its device decides what `params` takes. When the pattern matches several parts, a list in the order of the part names, of actuators of one type. An actuator moves one part |
 | `positive` | `increase` or `decrease`: whether a step in the positive direction (for a servo a larger angle, for an ESC or DC motor its rotation) increases or decreases the joint's value. Left out for a servo with `angle_at_lower_deg` and `angle_at_upper_deg` |
 | `params` | What only that type of device takes (table below). None for an ESC and a DC motor |
 

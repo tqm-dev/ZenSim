@@ -15,30 +15,12 @@
 # <https://www.gnu.org/licenses/>.
 
 # A vehicle that drives on the floor (front-wheel steering, rear-wheel drive). Do not repeat here what is in the URDF (shapes, masses, joints).
-# The keys are described in docs/phy_model.md. Units are SI unless a key's name has another. Sensors, buttons and the display are in io_model.yaml.
+# The keys are described in docs/phy_model.md. Units are SI unless a key's name has another. The actuators, sensors and the display are in io_model.yaml.
 
 model:
   urdf: urdf/rover/rover.urdf
 
-devices:
-  steering_servo:
-    type: servo
-    params:
-      min_pulse_us: 500
-      max_pulse_us: 2500
-      max_angle_deg: 180
-      speed_dps: 400
-  # The maximum speed at which Cerebri's signal for the B3RB (center 25 µs, 717 ns per rad/s) gives the
-  # commanded speed
-  drive_motor:
-    type: motor
-    params:
-      min_pulse_us: 0
-      max_pulse_us: 50
-      max_rpm: 333
-      stall_torque: 0.3
-
-# The devices' ids are the numbers in device-id of app/boards/mps2_an521_cpu0.overlay
+# node and name of an actuator say which Zephyr node's, as in nodes of io_model.yaml
 parts:
   ground:
     type: fixed
@@ -53,8 +35,8 @@ parts:
   knuckle_left:
     # 1 rad of steering is 800 µs (straight ahead at 1500 µs)
     actuator:
-      device: steering_servo
-      id: 0
+      node: 1
+      name: steering
       params:
         angle_at_lower_deg: 57.6
         angle_at_upper_deg: 122.4
@@ -64,8 +46,8 @@ parts:
       differential: [wheel_rear_left, wheel_rear_right]
     collision: none
     actuator:
-      device: drive_motor
-      id: 1
+      node: 1
+      name: motor
       positive: increase
   rover:
     type: dynamic

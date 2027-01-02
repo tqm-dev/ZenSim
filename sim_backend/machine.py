@@ -16,9 +16,10 @@
 
 """A machine, as its phy_model.yaml describes it: the URDF (`model.urdf`, relative to the
 file), its nodes made (`model.nodes`, expand_nodes.py, in memory), the
-kinematic model and scene made from it, and the settings of its parts, motors and items
+kinematic model and scene made from it, and the settings of its parts, actuators and items
 (physics_config.PhysicsConfig); and, from the io_model.yaml next to it, those that do not bear on the
-physics: the inputs and outputs, the recording, the display (io_config.IoConfig).
+physics: where the actuators, inputs, outputs and sensors are, the recording, the display
+(io_config.IoConfig).
 
 The backend (main.py) and the application's build (for the ranges of its devices) both
 load a machine this way, so they see the same joints and devices.
@@ -64,8 +65,12 @@ class Machine:
         self.model = Model(self.robot, max_linear, max_angular)
         self.scene = self.model.scene()
         self.static_poses = self.model.static_poses()
-        self.config = PhysicsConfig(self.path, self.model, self.scene, data, self.nodes)
-        self.io = io_config.IoConfig(self.path.with_name(io_config.FILE), self.config, self.model)
+        io_path = self.path.with_name(io_config.FILE)
+        io_data = io_config.read(io_path)
+        zephyr_nodes = io_config.nodes(io_path, io_data, self.nodes)
+        self.config = PhysicsConfig(self.path, self.model, self.scene, data, self.nodes,
+                                    io_config.actuators(io_path, io_data, zephyr_nodes), sorted(zephyr_nodes))
+        self.io = io_config.IoConfig(io_path, io_data, self.config, self.model, zephyr_nodes)
 
     def urdf_text(self):
         robot = self.robot

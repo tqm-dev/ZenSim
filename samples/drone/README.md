@@ -138,7 +138,7 @@ Only what surrounds the submodules' source differs from upstream:
 |---|---|
 | `machine/drone_rdd2.solidcraft` | The SolidCraft design (the RDD2 airframe and propellers, battery, IMU and flow sensor, floor) |
 | `machine/urdf/drone/` | The URDF and STL files exported from it |
-| `machine/phy_model.yaml` | How many drones and where, the motors' speed, the propellers' thrust, the earth's magnetic field. The airframe is `type: dynamic` (a freely moving part) |
+| `machine/phy_model.yaml` | How many drones and where, the propellers' thrust, the earth's magnetic field. The airframe is `type: dynamic` (a freely moving part) |
 | `machine/io_model.yaml` | The sensors and their rates |
 | `machine/panel.js` | The panel in the browser: the buttons and their keys, and the autopilot's plan |
 | `docker-compose.yaml`, `control/` | The control server: `server.py` (what each key, stick and button does, the API), `autopilot.py`, `airspace.py` (keeps the drones apart), `link.py` (UDP to a drone), `remote_control.py` (reads the browser's keys and controllers) |
@@ -152,5 +152,5 @@ Only what surrounds the submodules' source differs from upstream:
 - Take-off height, height limit, highest speeds: `pilot` in `app/boards/mps2_an521_cpu0.overlay`. Rebuild. The speeds of the full axes are `FULL` in `control/server.py`.
 - What the keys, sticks and buttons do: `by_hand()` in `control/server.py`. Then `docker compose -f samples/drone/docker-compose.yaml restart`. The buttons on the screen: `machine/panel.js`. Reload the page.
 - How height and position are held, attitude gains: `CONFIG_CEREBRI_RDD2_*` in `app/prj.conf`.
-- Motor power, air drag: `machine/phy_model.yaml`. If you change the airframe's weight or the thrust, also change `THRUST_TRIM`, `THRUST_DELTA` (weight [mN]), `MOTOR_CT` and `MOTOR_CM` in `app/prj.conf`.
+- Motor speed: `machine/io_model.yaml`. The propellers' thrust, air drag: `machine/phy_model.yaml`. If you change the airframe's weight or the thrust, also change `THRUST_TRIM`, `THRUST_DELTA` (weight [mN]), `MOTOR_CT` and `MOTOR_CM` in `app/prj.conf`.
 - The airframe's shape: edit `drone_rdd2.solidcraft`, set the joints back to 0, save, and run `scripts/export_urdf.py samples/drone`. It exports with the settings in `machine/urdf_export.toml`; the export in SolidCraft's window has no `chord` setting, and its STL files are very large. If you move the motors, also change `MOTOR_L_MM` in `app/prj.conf`.

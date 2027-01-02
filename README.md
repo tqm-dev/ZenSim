@@ -56,56 +56,69 @@ The application layer (App) and the common API layer (API) are the same code on 
 
 ### Binding devices to nodes
 
-Each device of the machine (motor, sensor, ...) has an id, numbered across the whole machine. A node declares the ids of the devices it runs, and the Backend binds them to the node's connection.
+Each Zephyr node has peripherals of its own, and the Backend emulates a set of them for each: PWM, GPIO and stepper controllers, and sensors. A connection to the Backend is one node's. To the Backend, a device is always *this device of this node*:
 
-The Backend does not need to know the node's address: the connection stands for the node. A device is bound to one connection at a time; when a second one declares it, the first is closed.
+| | Which it is | Where it is written |
+|---|---|---|
+| **Node** | The Zephyr node, from 1: the last number `n` of its IP address, `192.0.2.<n>` | `node` in the machine's files |
+| **Device** | A peripheral of the node. Its number counts within the node | `device-id` in the devicetree, `address` in `io_model.yaml` |
+| **Channel** | What is connected to a controller: the PWM channel (servo, ESC, DC motor), the GPIO pin, or the motor of a stepper controller. Sensors have none | `port` in `io_model.yaml` |
+
+<p align="center">
+  <img src="docs/nodes_and_devices.svg" alt="Binding devices to nodes: nodes 1 to N, with the IP addresses 192.0.2.1 to 192.0.2.N, each open a WebSocket of their own and say which node they are. The Backend has the peripherals of each node apart, with the same device numbers 0, 1, 2 in each, and the parts of the physics are bound to a device of a node">
+</p>
+
+1. **The devicetree numbers the peripherals**, in the `zen,sim-backend` node. The channels follow from the `pwms`, `gpios` and `stepper-ctrl` of the application's nodes:
+
+   ```dts
+   sim-backend {
+       compatible = "zen,sim-backend";
+
+       pwm {
+           device = <&fake_pwm>;
+           device-id = <0>;
+       };
+
+       gpio {
+           device = <&sim_gpio>;
+           device-id = <1>;
+       };
+   };
+   ```
+
+2. **The node connects** to the Backend's WebSocket (`/abstract_device/ws`). Its first message, `session`, says which node it is and lists its devices with their channels. The Backend checks them against the machine's files. From then on, everything on this connection is about this node's devices only. When another connection comes for the same node, it takes the place of the first.
+3. **The machine's files bind the devices to the physics.** `io_model.yaml` says what each node has, by name, and a part says which actuator of which node moves it:
+
+   ```yaml
+   # io_model.yaml
+   nodes:
+     1:
+       actuators:
+         servo0: {device: sg90, address: 0, port: 0}
+   ```
+
+   ```yaml
+   # phy_model.yaml
+   parts:
+     flipper_left:
+       actuator:
+         node: 1
+         name: servo0
+   ```
+
+   Sensors, switches and lamps say their `node` in the same way ([`docs/io_model.md`](docs/io_model.md)).
 
 The application and the Backend share no code or settings, only this interface ([`sim_frontend_api.yaml`](sim_backend/device_emulation/sim_frontend_api.yaml)): the build reads no file of the machine.
 
-Where a node gets its ids from depends on the applications:
+With several nodes, set `CONFIG_ZEN_SIM_FRONTEND_IPV4_FROM_MAC=y`, which gives each the IP address of its number. What they run can be:
 
-| | Same application on all nodes | An application for each node |
-|---|---|---|
-| For | Copies of the same part of a machine (the `drone` sample) | Nodes that do different work |
-| Device ids | The devicetree has those of node 1. A node adds `device-id-offset` × (`n` − 1) | Each application's devicetree has its own |
+#### The same application on all nodes
 
-#### The same application on all nodes (`device-id-offset`)
-
-<p align="center">
-  <img src="docs/nodes_and_devices.svg" alt="Binding devices to nodes: node n has the IP address 192.0.2.n, and its device ids are those in the devicetree + offset × (n − 1): with an offset of 100, 0, 1, 2 for node 1 and 100, 101, 102 for node 2. It declares them in the session message of its own WebSocket. The Backend binds the devices to that session">
-</p>
-
-1. **The node works out its device ids.** All nodes run the same build, and its devicetree has the device ids of node 1 (`device-id` in the `zen,sim-backend` node). A node gets its number `n` from the end of its IP address (`192.0.2.<n>`), and from it its own ids:
-
-   device id = id in the devicetree + offset × (`n` − 1)
-
-   The offset is `device-id-offset` in the devicetree (100 in the samples), the same as `device_id_offset` in `phy_model.yaml`. It is only the distance between the ids of two nodes: a node may have any number of devices up to that. A device marked `master-node-only`, such as one that the whole machine shares, is on node 1 only.
-
-2. **The node declares them.** Every node opens one WebSocket to the same address of the Backend (`/abstract_device/ws`). Its first message, `session`, lists the ids and types of its devices.
-3. **The Backend binds them to the connection.** It checks the ids and types against `phy_model.yaml` and `io_model.yaml`. From then on, a sensor's values go only to the connection that has the sensor. When the connection ends, its devices are free again.
-
-How to write the machine for this is in [`docs/phy_model.md`](docs/phy_model.md#modelnodes).
+For copies of the same part of a machine, as in the `drone` sample. All nodes run one build, so all have the same device numbers. In the machine's files, write node 1 and let [`model.nodes`](docs/phy_model.md#modelnodes) make the others. A device marked `master-node-only` in the devicetree, such as one that the whole machine shares, is on node 1 only.
 
 #### An application for each node
 
-For nodes that do different work, such as one for the motors and one for the sensors. Every node has a MAC address of its own, which tells the nodes apart, and runs its own build.
-
-<p align="center">
-  <img src="docs/nodes_and_devices_by_app.svg" alt="Binding devices to nodes with an application each: node 1 runs App 1, whose devicetree has the device ids 0, 1, 2, and node 2 runs App 2, whose devicetree has 3, 4. The nodes have different MAC addresses. Each declares its ids in the session message of its own WebSocket, and the Backend binds the devices to that session">
-</p>
-
-1. **The devicetree has the node's own device ids.** `device-id` is the id in the Backend as it is, without an offset. Give each device to one application only, and leave out `device-id-offset`. In each application's configuration:
-
-   ```
-   # The IP address from the MAC address: 192.0.2.<last byte>
-   CONFIG_ZEN_SIM_FRONTEND_IPV4_FROM_MAC=y
-   # The device ids as the devicetree has them
-   CONFIG_ZEN_SIM_FRONTEND_NODE_INDEX=0
-   ```
-
-2. **The node declares them**, and 3. **the Backend binds them to the connection**, as above.
-
-In `phy_model.yaml` and `io_model.yaml`, write the id of every device, without `model.nodes`.
+For nodes that do different work, such as one for the motors and one for the sensors. Each application numbers its own devices, from 0 if you like, and `io_model.yaml` has a section for each node under [`nodes`](docs/io_model.md#nodes).
 
 The applications are folders in the project's `app/`, without a `CMakeLists.txt` above them. `--profile build` builds each one. `app/scripts/run_nodes.sh` says which node runs which:
 
@@ -124,7 +137,7 @@ exec /sim_frontend/renode/run_nodes.sh motors,sensors
 | `modules/` | External Zephyr modules used by the samples (git submodules), and the code that loads them |
 | `docs/` | The diagrams and how to write [`phy_model.yaml`](docs/phy_model.md), [`io_model.yaml`](docs/io_model.md) and [`panel.js`](docs/panel.md) |
 | `scripts/export_urdf.py` | Exports a project's SolidCraft designs to URDF and STL, with the settings in its `machine/urdf_export.toml` |
-| `samples/` | The sample projects. Each has `machine/` (the machine folder: `phy_model.yaml` (physics), `io_model.yaml` (sensors, buttons, lamps, display), `panel.js` (the project's own panel in the viewer), the SolidCraft design and the URDF), `app/` (the Zephyr application) and `VERSION` (the version of the whole project: the 3D models and settings as well as the application). They are listed under "Sample projects" above |
+| `samples/` | The sample projects. Each has `machine/` (the machine folder: `phy_model.yaml` (physics), `io_model.yaml` (actuators, sensors, buttons, lamps, display), `panel.js` (the project's own panel in the viewer), the SolidCraft design and the URDF), `app/` (the Zephyr application) and `VERSION` (the version of the whole project: the 3D models and settings as well as the application). They are listed under "Sample projects" above |
 
 Nothing specific to one device goes into the Backend, the viewer or `sim_frontend`: it belongs in the project's machine folder (`machine/`) and Zephyr application (`app/`).
 

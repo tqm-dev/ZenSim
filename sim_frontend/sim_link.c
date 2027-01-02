@@ -19,12 +19,16 @@
 /*
  * Link to the simulation backend (sim_backend/device_emulation/sim_frontend_api.yaml, /abstract_device/ws).
  *
- * One WebSocket to the backend: the node declares its devices by their ids in a session message
- * and the session lasts as long as the connection. All nodes run one build: the zen,sim-backend
- * node of the devicetree gives the device ids of the first node, and each node after it has them
- * + device-id-offset more. Which node this is comes from the last octet of its IPv4 address (the node id) or
- * from CONFIG_ZEN_SIM_FRONTEND_NODE_INDEX. The devices marked master-node-only (those of the machine
- * as a whole) are left out on the others.
+ * One WebSocket to the backend, which has the peripherals of each node apart: the node says which node
+ * it is and declares its devices in a session message, and the session lasts as long as the connection.
+ * The zen,sim-backend node of the devicetree gives the device ids, which count within the node: nodes that
+ * run one build have the same. Which node this is comes from the last octet of its IPv4 address (the
+ * node id). The devices marked master-node-only (those of the machine as a whole) are left out on all
+ * but node 1.
+ *
+ * A device is one of Zephyr's peripherals, which the devicetree gives a device id: a GPIO, PWM or stepper
+ * controller, or a sensor. What the application has on a controller (its zen,servo, zen,gpio-input ... nodes)
+ * is on its channels (a PWM channel, a GPIO pin, a motor), and each message says which.
  *
  * - Stepper motors: what the fake drivers were told, as the backend's abstract stepper (enabled,
  *   direction, micro-step, the count of pulses on the step line and the time between them). Sent
@@ -67,8 +71,6 @@
 LOG_MODULE_REGISTER(sim_link, CONFIG_ZEN_SIM_FRONTEND_LOG_LEVEL);
 
 #define LINK_NODE DT_COMPAT_GET_ANY_STATUS_OKAY(zen_sim_backend)
-/* Between the device ids of a node and the next; 0: not given, for the only node */
-#define DEVICE_ID_OFFSET DT_PROP_OR(LINK_NODE, device_id_offset, 0)
 
 #define WS_PATH    "/abstract_device/ws"
 /* Time for the handshake and for the answer to the session message */
@@ -78,7 +80,7 @@ LOG_MODULE_REGISTER(sim_link, CONFIG_ZEN_SIM_FRONTEND_LOG_LEVEL);
 /* Before trying again after the backend could not be reached */
 #define RETRY_MS   1000
 
-/* Devices of the node */
+/* What the node has: each on a channel of a controller, or a sensor */
 
 enum link_type {
 	LINK_STEPPER,
@@ -95,7 +97,9 @@ enum link_type {
 	LINK_GPIO_OUT,
 };
 
-/* The device types of the backend. An input's is also the message that sets its level (BE to FE) */
+/* The types of the backend's channels and sensors. An input's is also the message that sets its level
+ * (BE to FE)
+ */
 static const char *const type_names[] = {
 	[LINK_STEPPER] = "stepper",
 	[LINK_SERVO] = "servo",
@@ -124,102 +128,129 @@ struct link_dev {
 	struct gpio_dt_spec gpio;
 	/* Motion sensor */
 	const struct device *sensor;
-	/* Device id in the backend, on the first node */
-	uint32_t first_id;
+	/* The peripheral it is on (a sensor: is), as the ordinal of its devicetree node */
+	uint32_t ord;
+	/* On a controller: which of its channels; NO_CHANNEL: a sensor */
+	int32_t channel;
+};
+
+#define NO_CHANNEL (-1)
+
+/* n: the devicetree node of what is on a channel, or of a sensor */
+
+#define ON_PWM(n, kind)                                                                            \
+	{.name = DT_NODE_FULL_NAME(n),                                                             \
+	 .type = (kind),                                                                           \
+	 .pwm = PWM_DT_SPEC_GET(n),                                                                \
+	 .pwm_hz = DT_PROP_OR(DT_PWMS_CTLR(n), frequency, 0),                                      \
+	 .ord = DT_DEP_ORD(DT_PWMS_CTLR(n)),                                                       \
+	 .channel = DT_PWMS_CHANNEL(n)},
+#define ON_GPIO(n, kind)                                                                           \
+	{.name = DT_NODE_FULL_NAME(n),                                                             \
+	 .type = (kind),                                                                           \
+	 .gpio = GPIO_DT_SPEC_GET(n, gpios),                                                       \
+	 .ord = DT_DEP_ORD(DT_GPIO_CTLR(n, gpios)),                                                \
+	 .channel = DT_GPIO_PIN(n, gpios)},
+/* The motors of a stepper controller are the nodes in it */
+#define ON_STEPPER(n)                                                                              \
+	{.name = DT_NODE_FULL_NAME(n),                                                             \
+	 .type = LINK_STEPPER,                                                                     \
+	 .driver = DEVICE_DT_GET(DT_PHANDLE(n, stepper_driver)),                                   \
+	 .ctrl = DEVICE_DT_GET(DT_PHANDLE(n, stepper_ctrl)),                                       \
+	 .ord = DT_DEP_ORD(DT_PARENT(DT_PHANDLE(n, stepper_ctrl))),                                \
+	 .channel = DT_NODE_CHILD_IDX(DT_PHANDLE(n, stepper_ctrl))},
+#define SENSOR(n, kind)                                                                            \
+	{.name = DT_NODE_FULL_NAME(n),                                                             \
+	 .type = (kind),                                                                           \
+	 .sensor = DEVICE_DT_GET(n),                                                               \
+	 .ord = DT_DEP_ORD(n),                                                                     \
+	 .channel = NO_CHANNEL},
+
+static const struct link_dev devs[] = {
+	DT_FOREACH_STATUS_OKAY(zen_stepper, ON_STEPPER)
+	DT_FOREACH_STATUS_OKAY_VARGS(zen_servo, ON_PWM, LINK_SERVO)
+	DT_FOREACH_STATUS_OKAY_VARGS(zen_esc, ON_PWM, LINK_ESC)
+	DT_FOREACH_STATUS_OKAY_VARGS(zen_motor, ON_PWM, LINK_MOTOR)
+	DT_FOREACH_STATUS_OKAY_VARGS(zen_hall_sensor, ON_GPIO, LINK_HALL)
+	DT_FOREACH_STATUS_OKAY_VARGS(zen_gpio_input, ON_GPIO, LINK_GPIO_IN)
+	DT_FOREACH_STATUS_OKAY_VARGS(zen_gpio_output, ON_GPIO, LINK_GPIO_OUT)
+	DT_FOREACH_STATUS_OKAY_VARGS(zen_sim_imu, SENSOR, LINK_IMU)
+	DT_FOREACH_STATUS_OKAY_VARGS(zen_sim_optical_flow, SENSOR, LINK_FLOW)
+	DT_FOREACH_STATUS_OKAY_VARGS(zen_sim_magnetometer, SENSOR, LINK_MAG)
+	DT_FOREACH_STATUS_OKAY_VARGS(zen_sim_position, SENSOR, LINK_POSITION)
+	DT_FOREACH_STATUS_OKAY_VARGS(zen_sim_encoder, SENSOR, LINK_ENCODER)
+};
+
+/* The peripherals that are devices of the backend: the children of zen,sim-backend */
+struct link_peripheral {
+	const char *name;
+	/* Its devicetree node's ordinal, as in link_dev */
+	uint32_t ord;
+	/* Device id, within the node */
+	uint32_t id;
 	/* Not on the other nodes */
 	bool master_only;
 };
 
-#define TARGET(child) DT_PHANDLE(child, device)
+#define PERIPHERAL(child) DT_PHANDLE(child, device)
+#define IS_A(child, compat) DT_NODE_HAS_COMPAT(PERIPHERAL(child), compat)
 
-/* On the fake PWM */
-#define IS_PWM(child)                                                                              \
-	UTIL_OR(DT_NODE_HAS_COMPAT(TARGET(child), zen_servo),                                      \
-		UTIL_OR(DT_NODE_HAS_COMPAT(TARGET(child), zen_esc),                                \
-			DT_NODE_HAS_COMPAT(TARGET(child), zen_motor)))
-#define IS_MOTION(child)                                                                           \
-	UTIL_OR(DT_NODE_HAS_COMPAT(TARGET(child), zen_sim_imu),                                    \
-		UTIL_OR(DT_NODE_HAS_COMPAT(TARGET(child), zen_sim_optical_flow),                   \
-			UTIL_OR(DT_NODE_HAS_COMPAT(TARGET(child), zen_sim_magnetometer),           \
-				UTIL_OR(DT_NODE_HAS_COMPAT(TARGET(child), zen_sim_position),       \
-					DT_NODE_HAS_COMPAT(TARGET(child), zen_sim_encoder)))))
-
-#define LINK_CHECK(child)                                                                          \
-	BUILD_ASSERT(DT_NODE_HAS_COMPAT(TARGET(child), zen_stepper) || IS_PWM(child) ||            \
-			     IS_MOTION(child) ||                                                   \
-			     DT_NODE_HAS_COMPAT(TARGET(child), zen_hall_sensor) ||                 \
-			     DT_NODE_HAS_COMPAT(TARGET(child), zen_gpio_input) ||                  \
-			     DT_NODE_HAS_COMPAT(TARGET(child), zen_gpio_output),                   \
-		     DT_NODE_FULL_NAME(child) ": device must be a zen,stepper, zen,servo, zen,esc, " \
-					      "zen,motor, zen,hall-sensor, zen,gpio-input, "       \
-					      "zen,gpio-output, zen,sim-imu, "                     \
+#define PERIPHERAL_CHECK(child)                                                                    \
+	BUILD_ASSERT(IS_A(child, zephyr_fake_pwm) || IS_A(child, zephyr_gpio_emul) ||              \
+			     IS_A(child, zen_sim_stepper_controller) || IS_A(child, zen_sim_imu) ||   \
+			     IS_A(child, zen_sim_optical_flow) ||                                  \
+			     IS_A(child, zen_sim_magnetometer) || IS_A(child, zen_sim_position) || \
+			     IS_A(child, zen_sim_encoder),                                         \
+		     DT_NODE_FULL_NAME(child) ": device must be a zephyr,fake-pwm, zephyr,gpio-emul, "     \
+					      "zen,sim-stepper-controller, zen,sim-imu, "          \
 					      "zen,sim-optical-flow, zen,sim-magnetometer, "       \
-					      "zen,sim-position or "                               \
-					      "zen,sim-encoder");                                  \
-	BUILD_ASSERT((DT_PROP(child, device_id) >= 0) &&                                           \
-			     ((DEVICE_ID_OFFSET == 0) ||                                           \
-			      (DT_PROP(child, device_id) < DEVICE_ID_OFFSET)),                     \
-		     DT_NODE_FULL_NAME(child) ": device-id must be from 0, below the offset");     \
-	BUILD_ASSERT(IS_ENABLED(CONFIG_GPIO_EMUL) ||                                               \
-			     DT_NODE_HAS_COMPAT(TARGET(child), zen_stepper) || IS_PWM(child) ||    \
-			     IS_MOTION(child),                                                     \
-		     DT_NODE_FULL_NAME(child) ": its pin must be on a gpio-emul");
+					      "zen,sim-position or zen,sim-encoder node");         \
+	BUILD_ASSERT(DT_PROP(child, device_id) >= 0,                                               \
+		     DT_NODE_FULL_NAME(child) ": device-id must be from 0");
 
-#define LINK_STEPPER_DEV(child)                                                                    \
-	.type = LINK_STEPPER, .driver = DEVICE_DT_GET(DT_PHANDLE(TARGET(child), stepper_driver)),  \
-	.ctrl = DEVICE_DT_GET(DT_PHANDLE(TARGET(child), stepper_ctrl)),
-#define LINK_PWM_DEV(child)                                                                        \
-	.type = COND_CODE_1(DT_NODE_HAS_COMPAT(TARGET(child), zen_servo), (LINK_SERVO),            \
-			    (COND_CODE_1(DT_NODE_HAS_COMPAT(TARGET(child), zen_esc),               \
-					 (LINK_ESC), (LINK_MOTOR)))),                              \
-	.pwm = PWM_DT_SPEC_GET(TARGET(child)),                                 \
-	.pwm_hz = DT_PROP(DT_PWMS_CTLR(TARGET(child)), frequency),
-#define LINK_MOTION_DEV(child)                                                                     \
-	.type = COND_CODE_1(DT_NODE_HAS_COMPAT(TARGET(child), zen_sim_imu), (LINK_IMU),               \
-			    (COND_CODE_1(DT_NODE_HAS_COMPAT(TARGET(child), zen_sim_optical_flow),  \
-					 (LINK_FLOW),                                              \
-					 (COND_CODE_1(DT_NODE_HAS_COMPAT(TARGET(child),            \
-									 zen_sim_magnetometer),    \
-						      (LINK_MAG),                                  \
-						      (COND_CODE_1(DT_NODE_HAS_COMPAT(             \
-							      TARGET(child), zen_sim_position),    \
-							      (LINK_POSITION),                     \
-							      (LINK_ENCODER)))))))),               \
-	.sensor = DEVICE_DT_GET(TARGET(child)),
-#define LINK_GPIO_DEV(child)                                                                       \
-	.type = COND_CODE_1(DT_NODE_HAS_COMPAT(TARGET(child), zen_hall_sensor), (LINK_HALL),        \
-			    (COND_CODE_1(DT_NODE_HAS_COMPAT(TARGET(child), zen_gpio_input),        \
-					 (LINK_GPIO_IN), (LINK_GPIO_OUT)))),                       \
-	.gpio = GPIO_DT_SPEC_GET(TARGET(child), gpios),
+#define LINK_PERIPHERAL(child)                                                                     \
+	{.name = DT_NODE_FULL_NAME(PERIPHERAL(child)),                                             \
+	 .ord = DT_DEP_ORD(PERIPHERAL(child)),                                                     \
+	 .id = DT_PROP(child, device_id),                                                          \
+	 .master_only = DT_PROP(child, master_node_only)},
 
-#define LINK_DEV(child)                                                                            \
-	{                                                                                          \
-		.name = DT_NODE_FULL_NAME(child),                                                  \
-		.first_id = DT_PROP(child, device_id),                                             \
-		.master_only = DT_PROP(child, master_node_only),                                   \
-		COND_CODE_1(DT_NODE_HAS_COMPAT(TARGET(child), zen_stepper), (LINK_STEPPER_DEV(child)), \
-			    (COND_CODE_1(IS_PWM(child), (LINK_PWM_DEV(child)),                     \
-					 (COND_CODE_1(IS_MOTION(child), (LINK_MOTION_DEV(child)),  \
-						      (LINK_GPIO_DEV(child)))))))                  \
-	},
+DT_FOREACH_CHILD_STATUS_OKAY(LINK_NODE, PERIPHERAL_CHECK)
 
-BUILD_ASSERT(DEVICE_ID_OFFSET >= 0, "device-id-offset must be above 0");
-DT_FOREACH_CHILD_STATUS_OKAY(LINK_NODE, LINK_CHECK)
+static const struct link_peripheral peripherals[] = {
+	DT_FOREACH_CHILD_STATUS_OKAY(LINK_NODE, LINK_PERIPHERAL)};
 
-static const struct link_dev devs[] = {DT_FOREACH_CHILD_STATUS_OKAY(LINK_NODE, LINK_DEV)};
+/* The peripheral of each of devs; NULL: the backend has none for it (init_devices) */
+static const struct link_peripheral *on[ARRAY_SIZE(devs)];
 
-/* Which node this is, from 0 */
-static int node_index = -1;
+/* Which node this is, from 1 */
+static int node;
 
 static uint32_t device_id(size_t i)
 {
-	return devs[i].first_id + ((uint32_t)node_index * DEVICE_ID_OFFSET);
+	return on[i]->id;
+}
+
+/* The type of the device that devs[i] is, or is on */
+static const char *device_type(size_t i)
+{
+	switch (devs[i].type) {
+	case LINK_SERVO:
+	case LINK_ESC:
+	case LINK_MOTOR:
+		return "pwm";
+	case LINK_HALL:
+	case LINK_GPIO_IN:
+	case LINK_GPIO_OUT:
+		return "gpio";
+	default:
+		return type_names[devs[i].type];
+	}
 }
 
 /* The device is one of this node's */
 static bool is_mine(size_t i)
 {
-	return (node_index == 0) || !devs[i].master_only;
+	return (on[i] != NULL) && ((node == 1) || !on[i]->master_only);
 }
 
 /* The connection: the WebSocket while a session is current, else -1. Its lock also keeps the
@@ -336,7 +367,7 @@ static int take_snapshot(size_t i, struct snap *s)
 {
 	*s = (struct snap){.dev = (uint8_t)i};
 
-	/* Without gpio-emul there are no GPIO devices (LINK_CHECK) */
+	/* Without gpio-emul there are no GPIO devices (PERIPHERAL_CHECK) */
 	if (IS_ENABLED(CONFIG_GPIO_EMUL) && (devs[i].type == LINK_GPIO_OUT)) {
 		const struct gpio_dt_spec *g = &devs[i].gpio;
 		gpio_flags_t flags = 0;
@@ -497,15 +528,34 @@ static void on_output(const struct device *port, struct gpio_callback *cb, gpio_
 static int format_session(char *buf, size_t size)
 {
 	const char *sep = "";
-	size_t n = snprintk(buf, size, "{\"type\":\"session\",\"devices\":[");
+	size_t n = snprintk(buf, size, "{\"type\":\"session\",\"node\":%d,\"devices\":[", node);
 
-	ARRAY_FOR_EACH(devs, i) {
-		if (!is_mine(i)) {
-			continue;
+	ARRAY_FOR_EACH(peripherals, p) {
+		const char *end = NULL;
+
+		ARRAY_FOR_EACH(devs, i) {
+			if ((on[i] != &peripherals[p]) || !is_mine(i)) {
+				continue;
+			}
+			if (end == NULL) {
+				n += snprintk(buf + n, size - MIN(n, size),
+					      "%s{\"device_id\":%u,\"type\":\"%s\"", sep,
+					      device_id(i), device_type(i));
+				sep = ",";
+			}
+			if (devs[i].channel == NO_CHANNEL) {
+				end = "}";
+				continue;
+			}
+			n += snprintk(buf + n, size - MIN(n, size),
+				      "%s{\"channel\":%d,\"type\":\"%s\"}",
+				      (end == NULL) ? ",\"channels\":[" : ",", devs[i].channel,
+				      type_names[devs[i].type]);
+			end = "]}";
 		}
-		n += snprintk(buf + n, size - MIN(n, size), "%s{\"device_id\":%u,\"type\":\"%s\"}",
-			      sep, device_id(i), type_names[devs[i].type]);
-		sep = ",";
+		if (end != NULL) {
+			n += snprintk(buf + n, size - MIN(n, size), "%s", end);
+		}
 	}
 	n += snprintk(buf + n, size - MIN(n, size), "]}");
 
@@ -515,28 +565,29 @@ static int format_session(char *buf, size_t size)
 static void format_snapshot(char *buf, size_t size, const struct snap *s)
 {
 	if (devs[s->dev].type == LINK_GPIO_OUT) {
-		snprintk(buf, size, "{\"type\":\"gpio_output\",\"device_id\":%u,\"active\":%s}",
-			 device_id(s->dev), s->active ? "true" : "false");
+		snprintk(buf, size, "{\"type\":\"gpio_output\",\"device_id\":%u,\"channel\":%d,\"active\":%s}",
+			 device_id(s->dev), devs[s->dev].channel, s->active ? "true" : "false");
 		return;
 	}
 	if (is_pwm(s->dev)) {
 		snprintk(buf, size,
-			 "{\"type\":\"pwm\",\"device_id\":%u,\"period_ns\":%llu,\"pulse_ns\":%llu}",
-			 device_id(s->dev), (unsigned long long)s->period_ns,
+			 "{\"type\":\"pwm\",\"device_id\":%u,\"channel\":%d,\"period_ns\":%llu,"
+			 "\"pulse_ns\":%llu}",
+			 device_id(s->dev), devs[s->dev].channel, (unsigned long long)s->period_ns,
 			 (unsigned long long)s->pulse_ns);
 		return;
 	}
 
 	snprintk(buf, size,
-		 "{\"type\":\"stepper\",\"device_id\":%u,\"enabled\":%s,\"direction\":\"%s\","
-		 "\"microstep\":%u,\"step\":{\"count\":%u,\"interval_ns\":%llu}}",
-		 device_id(s->dev), s->set.enabled ? "true" : "false",
+		 "{\"type\":\"stepper\",\"device_id\":%u,\"channel\":%d,\"enabled\":%s,"
+		 "\"direction\":\"%s\",\"microstep\":%u,\"step\":{\"count\":%u,\"interval_ns\":%llu}}",
+		 device_id(s->dev), devs[s->dev].channel, s->set.enabled ? "true" : "false",
 		 s->set.positive ? "positive" : "negative", s->set.microstep, s->pulses,
 		 (unsigned long long)s->interval_ns);
 }
 
 /* The longest text of a snapshot (format_snapshot), and how many go in one message at most */
-#define SNAP_TEXT 180
+#define SNAP_TEXT 200
 #define SEND_MANY 4
 
 /* The sender thread: the queued snapshots, those waiting together in one message (an array), while a
@@ -604,6 +655,7 @@ struct be_msg {
 	const char *session;
 	int32_t keepalive_ms;
 	int32_t device_id;
+	int32_t channel;
 	bool active;
 	int32_t edges;
 	const char *reason;
@@ -630,6 +682,7 @@ static const struct json_obj_descr be_msg_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct be_msg, session, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct be_msg, keepalive_ms, JSON_TOK_NUMBER),
 	JSON_OBJ_DESCR_PRIM(struct be_msg, device_id, JSON_TOK_NUMBER),
+	JSON_OBJ_DESCR_PRIM(struct be_msg, channel, JSON_TOK_NUMBER),
 	JSON_OBJ_DESCR_PRIM(struct be_msg, active, JSON_TOK_TRUE),
 	JSON_OBJ_DESCR_PRIM(struct be_msg, edges, JSON_TOK_NUMBER),
 	JSON_OBJ_DESCR_PRIM(struct be_msg, reason, JSON_TOK_STRING),
@@ -651,6 +704,7 @@ enum {
 	F_SESSION,
 	F_KEEPALIVE,
 	F_DEVICE_ID,
+	F_CHANNEL,
 	F_ACTIVE,
 	F_EDGES,
 	F_REASON,
@@ -725,19 +779,20 @@ static bool parse(char *text, size_t len, struct be_msg *m, int64_t *fields)
 /* A hall or gpio_input message: the level of an input of that type (LINK_HALL, LINK_GPIO_IN) */
 static void on_input(enum link_type type, const struct be_msg *m, int64_t fields)
 {
+	const int64_t needed = HAS(F_DEVICE_ID) | HAS(F_CHANNEL) | HAS(F_ACTIVE) | HAS(F_EDGES);
+
 	if (!IS_ENABLED(CONFIG_GPIO_EMUL)) {
 		LOG_ERR("%s message without a GPIO input", type_names[type]);
 		return;
 	}
-	if ((fields & (HAS(F_DEVICE_ID) | HAS(F_ACTIVE) | HAS(F_EDGES))) !=
-	    (HAS(F_DEVICE_ID) | HAS(F_ACTIVE) | HAS(F_EDGES))) {
+	if ((fields & needed) != needed) {
 		LOG_ERR("%s: unexpected message", type_names[type]);
 		return;
 	}
 
 	ARRAY_FOR_EACH(devs, i) {
 		if ((devs[i].type != type) || !is_mine(i) ||
-		    (device_id(i) != (uint32_t)m->device_id)) {
+		    (device_id(i) != (uint32_t)m->device_id) || (devs[i].channel != m->channel)) {
 			continue;
 		}
 
@@ -748,15 +803,15 @@ static void on_input(enum link_type type, const struct be_msg *m, int64_t fields
 		if (err != 0) {
 			LOG_ERR("%s: cannot set the input: %d", devs[i].name, err);
 		} else {
-			LOG_INF("%s (device %d): %s, edges %d: input %d", devs[i].name,
-				m->device_id, m->active ? "active" : "inactive", m->edges,
+			LOG_INF("%s (device %d channel %d): %s, edges %d: input %d", devs[i].name,
+				m->device_id, m->channel, m->active ? "active" : "inactive", m->edges,
 				gpio_pin_get_dt(&devs[i].gpio));
 		}
 		return;
 	}
 
-	LOG_WRN("%s message for device %d, which is not a %s of this node", type_names[type],
-		m->device_id, type_names[type]);
+	LOG_WRN("%s message for device %d channel %d, which is not a %s of this node",
+		type_names[type], m->device_id, m->channel, type_names[type]);
 }
 
 /* An imu, optical_flow, magnetometer, position or encoder message: a sample for the sensor's device */
@@ -809,14 +864,9 @@ static void on_sample(enum link_type type, const struct be_msg *m, int64_t field
 		m->device_id);
 }
 
-/* Which node this is, from 0 */
-
-static int find_node_index(void)
+/* Which node this is, from 1 */
+static int find_node(void)
 {
-	if (CONFIG_ZEN_SIM_FRONTEND_NODE_INDEX >= 0) {
-		return CONFIG_ZEN_SIM_FRONTEND_NODE_INDEX;
-	}
-
 	for (;;) {
 		struct net_if *iface = net_if_get_default();
 		struct net_in_addr *addr =
@@ -824,7 +874,7 @@ static int find_node_index(void)
 					: NULL;
 
 		if (addr != NULL) {
-			return (int)addr->s4_addr[3] - CONFIG_ZEN_SIM_FRONTEND_FIRST_NODE_ID;
+			return (int)addr->s4_addr[3] - CONFIG_ZEN_SIM_FRONTEND_FIRST_NODE_ID + 1;
 		}
 		k_sleep(K_MSEC(100));
 	}
@@ -839,7 +889,7 @@ static int input_init(const struct gpio_dt_spec *gpio)
 	gpio_flags_t flags = 0;
 	int err;
 
-	/* Without gpio-emul there are no GPIO devices (LINK_CHECK) */
+	/* Without gpio-emul there are no GPIO devices (PERIPHERAL_CHECK) */
 	if (!IS_ENABLED(CONFIG_GPIO_EMUL)) {
 		return -ENOTSUP;
 	}
@@ -857,22 +907,31 @@ static int input_init(const struct gpio_dt_spec *gpio)
 
 static int init_devices(void)
 {
-	node_index = find_node_index();
+	node = find_node();
 
-	if (node_index < 0) {
+	if (node < 1) {
 		LOG_ERR("the node id is below the lowest (CONFIG_ZEN_SIM_FRONTEND_FIRST_NODE_ID)");
 		return -EINVAL;
 	}
-	if ((node_index > 0) && (DEVICE_ID_OFFSET == 0)) {
-		LOG_ERR("several nodes: give device-id-offset in the zen,sim-backend node");
-		return -EINVAL;
+
+	ARRAY_FOR_EACH(devs, i) {
+		ARRAY_FOR_EACH(peripherals, p) {
+			if (peripherals[p].ord == devs[i].ord) {
+				on[i] = &peripherals[p];
+			}
+		}
 	}
 
 	ARRAY_FOR_EACH(devs, i) {
 		int err = 0;
 
+		if (on[i] == NULL) {
+			LOG_WRN("%s: its controller has no device-id in the zen,sim-backend node",
+				devs[i].name);
+			continue;
+		}
 		if (!is_mine(i)) {
-			LOG_INF("node index %d: %s is not on this node", node_index, devs[i].name);
+			LOG_INF("node %d: %s is not on this node", node, devs[i].name);
 			continue;
 		}
 		if ((devs[i].type == LINK_HALL) || (devs[i].type == LINK_GPIO_IN)) {
@@ -886,7 +945,12 @@ static int init_devices(void)
 			LOG_ERR("%s: cannot set up its pin: %d", devs[i].name, err);
 			return err;
 		}
-		LOG_INF("node index %d: %s is device %u", node_index, devs[i].name, device_id(i));
+		if (devs[i].channel == NO_CHANNEL) {
+			LOG_INF("node %d: %s is device %u", node, devs[i].name, device_id(i));
+		} else {
+			LOG_INF("node %d: %s is device %u channel %d", node, devs[i].name,
+				device_id(i), devs[i].channel);
+		}
 	}
 
 	return 0;
@@ -936,7 +1000,7 @@ static char rx[512];
 static int open_session(int *tcp, int32_t *keepalive_ms)
 {
 	char host[40];
-	char text[64 + (ARRAY_SIZE(devs) * 48)];
+	char text[64 + (ARRAY_SIZE(devs) * 96)];
 	struct websocket_request req = {
 		.host = host,
 		.url = WS_PATH,
@@ -1113,7 +1177,7 @@ static void link_thread(void *p1, void *p2, void *p3)
 
 		if (strcmp(reason, "replaced") == 0) {
 			/* Another frontend took these devices: leave them to it */
-			LOG_ERR("another frontend took the devices of this node: link stopped");
+			LOG_ERR("another connection took the place of this node: link stopped");
 			return;
 		}
 		k_sleep(K_MSEC(RETRY_MS));

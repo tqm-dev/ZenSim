@@ -105,24 +105,19 @@
 	sim-backend {
 		compatible = "zen,sim-backend";
 
-		steering {
-			device = <&steering>;
+		pwm {
+			device = <&fake_pwm>;
 			device-id = <0>;
-		};
-
-		motor {
-			device = <&motor>;
-			device-id = <1>;
 		};
 
 		imu {
 			device = <&imu>;
-			device-id = <2>;
+			device-id = <1>;
 		};
 
 		encoder {
 			device = <&encoder>;
-			device-id = <3>;
+			device-id = <2>;
 		};
 	};
 };

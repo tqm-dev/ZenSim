@@ -133,44 +133,14 @@
 	sim-backend {
 		compatible = "zen,sim-backend";
 
-		servo-left {
-			device = <&servo0>;
+		pwm {
+			device = <&fake_pwm>;
 			device-id = <0>;
 		};
 
-		servo-right {
-			device = <&servo1>;
+		gpio {
+			device = <&sim_gpio>;
 			device-id = <1>;
-		};
-
-		button-left {
-			device = <&button_left>;
-			device-id = <2>;
-		};
-
-		button-right {
-			device = <&button_right>;
-			device-id = <3>;
-		};
-
-		bumper-top {
-			device = <&bumper_sensor_top>;
-			device-id = <4>;
-		};
-
-		bumper-left {
-			device = <&bumper_sensor_left>;
-			device-id = <5>;
-		};
-
-		bumper-right {
-			device = <&bumper_sensor_right>;
-			device-id = <6>;
-		};
-
-		lamp-score {
-			device = <&lamp_score>;
-			device-id = <7>;
 		};
 	};
 };

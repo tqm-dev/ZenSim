@@ -137,47 +137,31 @@
 
 	sim-backend {
 		compatible = "zen,sim-backend";
-		/* The ids are those of node 1. Node n (each flies one drone) has them + 100 x (n - 1) */
-		device-id-offset = <100>;
+		/* Each node flies one drone, and has these devices of its own */
 
-		esc-0 {
-			device = <&esc0>;
+		pwm {
+			device = <&fake_pwm>;
 			device-id = <0>;
-		};
-
-		esc-1 {
-			device = <&esc1>;
-			device-id = <1>;
-		};
-
-		esc-2 {
-			device = <&esc2>;
-			device-id = <2>;
-		};
-
-		esc-3 {
-			device = <&esc3>;
-			device-id = <3>;
 		};
 
 		imu {
 			device = <&imu>;
-			device-id = <4>;
+			device-id = <1>;
 		};
 
 		optical-flow {
 			device = <&flow>;
-			device-id = <5>;
+			device-id = <2>;
 		};
 
 		magnetometer {
 			device = <&mag>;
-			device-id = <6>;
+			device-id = <3>;
 		};
 
 		position {
 			device = <&place>;
-			device-id = <7>;
+			device-id = <4>;
 		};
 	};
 };

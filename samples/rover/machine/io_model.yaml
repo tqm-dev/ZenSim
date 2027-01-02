@@ -14,21 +14,48 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-# The rover's sensors. How the physics treats the parts is in phy_model.yaml.
-# The keys are described in docs/io_model.md. The device ids are the numbers in device-id of
-# app/boards/mps2_an521_cpu0.overlay, one numbering with phy_model.yaml.
+# The rover's actuators and sensors. How the physics treats the parts, and how the actuators move them, is in phy_model.yaml.
+# The keys are described in docs/io_model.md. address is the device-id in
+# app/boards/mps2_an521_cpu0.overlay, and port the PWM channel.
+
+devices:
+  steering_servo:
+    type: servo
+    params:
+      min_pulse_us: 500
+      max_pulse_us: 2500
+      max_angle_deg: 180
+      speed_dps: 400
+  # The maximum speed at which Cerebri's signal for the B3RB (center 25 µs, 717 ns per rad/s) gives the
+  # commanded speed
+  drive_motor:
+    type: motor
+    params:
+      min_pulse_us: 0
+      max_pulse_us: 50
+      max_rpm: 333
+      stall_torque: 0.3
+
+# What the Zephyr node has, by the names in the overlay
+nodes:
+  1:
+    actuators:
+      steering: {device: steering_servo, address: 0, port: 0}
+      motor: {device: drive_motor, address: 0, port: 1}
 
 sensors:
   imu:
     part: rover
-    id: 2
+    node: 1
+    address: 1
     type: imu
     params:
       link: imu
       rate_hz: 500
   encoder:
     part: drive_gear
-    id: 3
+    node: 1
+    address: 2
     type: encoder
     # As with the B3RB's encoder, the count decreases when driving forward
     params:

@@ -70,7 +70,7 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
   GET  /mesh/items/<kind>/<file>  a mesh (STL) of a kind of items
   GET  /mesh/display/<file>  one of them simplified for drawing: what the scene's visuals name (display_meshes.py)
   GET  /urdf/<file>          the expanded URDF (and its meshes), for other tools
-  GET  /api/nodes            {"count"}: how many nodes the machine has (model.nodes; 1 without)
+  GET  /api/nodes            {"count"}: how many Zephyr nodes the machine has
                              (sim_frontend/renode/run_nodes.sh asks)
   GET  /api/panel.js         the project's own panel in the viewer: panel.js of the machine's folder (docs/panel.md)
   GET  /api/state            one state message
@@ -145,23 +145,25 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
   GET  /api/trace/samples.csv, /api/trace/contacts.csv   the recording itself
 
   The Sim Frontend I/F (sim_frontend_api.yaml):
-  WS    /abstract_device/ws              one connection per frontend: JSON messages with "type"
+  WS    /abstract_device/ws              one connection for each Zephyr node: JSON messages with "type"
                                          (from the frontend also several in one, an array).
                                          From the frontend: session (first), stepper, pwm, gpio_output,
                                          sync;
                                          to it: session, hall, gpio_input, imu, optical_flow, magnetometer, position, encoder, error,
                                          session_closed, keepalive, sync
-  GET   /abstract_device                 the devices (for checking)
-  GET   /abstract_device/{device_id}     a device's state (for checking)
+  GET   /abstract_device                 the nodes, each with its devices (for checking)
+  GET   /abstract_device/{node}/{device_id}
+                                         a device's state, a controller's with its channels' (for checking)
 
   The backend's test API for the dummy sensors (io_model.yaml `sensors` of type hall or gpio_input):
-  POST /api/dummy_sensors/{device_id}    {"active": true | false}: the sensor senses (or not);
-                                         the session that holds it gets a hall message (a GPIO
+  POST /api/dummy_sensors/{node}/{device_id}/{channel}
+                                         {"active": true | false}: the sensor on that pin senses (or
+                                         not); its node gets a hall message (a GPIO
                                          input: a gpio_input message)
 
 Settings (environment):
   SIM_MODEL       the machine's phy_model.yaml (required): its URDF, how each part is
-                  treated, the motors that move them, the items. The io_model.yaml next to it
+                  treated, the actuators that move them, the items. The io_model.yaml next to it
                   (optional) has the sensors, inputs, outputs, switches, lamps and the display
   RATE            stream frames per second (30)
   MAX_LINEAR, MAX_ANGULAR
@@ -189,6 +191,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, model_validator
 
 from physics.geometry import srt_matrix
+from device_emulation.address import Address
 from device_emulation.devices import DeviceError, DeviceHub
 from display_meshes import DisplayMeshes
 from host_power import HostPower
@@ -261,7 +264,7 @@ if CONFIG.magnets:  # before Sim, which builds the model again with the items
     except ValueError as e:
         sys.exit(f"error: {SIM_MODEL.name}: {e}")
     print(physics.magnets.describe(), flush=True)
-devices = DeviceHub(CONFIG.actuators, IO.sensors, IO.outputs, keepalive_ms=KEEPALIVE_MS)
+devices = DeviceHub(CONFIG.actuators, IO.sensors, IO.outputs, IO.zephyr_nodes, keepalive_ms=KEEPALIVE_MS)
 switches = SwitchPanel(IO.switches, devices.set_gpio)
 lamps = LampPanel(IO.lamps, devices.gpio_output)
 PANEL = SIM_MODEL.parent / "panel.js"  # the project's own panel in the viewer (docs/panel.md)
@@ -292,15 +295,15 @@ if CONFIG.surfaces:  # the belts: their drive joints' axes, in the world at the 
         sys.exit(f"error: {SIM_MODEL.name}: {e}")
     print("belts: " + ", ".join(f"{o} <- {s['joint']} (r {s['radius'] * 1000:g} mm)" for o, s in CONFIG.surfaces.items()),
           flush=True)
-print("devices: " + (", ".join(f"{d} {a['type']} -> {a['part']}" for d, a in CONFIG.actuators.items()) or "none"),
+print("devices: " + (", ".join(f"{d} ({a['type']}) -> {a['part']}" for d, a in CONFIG.actuators.items()) or "none"),
       flush=True)
-print("sensors: " + (", ".join([f"{n} ({s['type']}) {s['part']} -> gpio {s['gpio_input']}" for n, s in IO.item_sensors.items()]
+print("sensors: " + (", ".join([f"{n} ({s['type']}) {s['part']} -> {s['gpio_input']}" for n, s in IO.item_sensors.items()]
                                + [f"{s['name']} ({s['type']}) {s['part']} = {d}" for d, s in IO.sensors.items() if s["part"]])
                      or "none"), flush=True)
-print("gpio inputs: " + (", ".join(f"{n} = {d}" for n, d in IO.gpio_inputs.items()) or "none"), flush=True)
-print("switches: " + (", ".join(f"{n} -> gpio {s['gpio_input']}" for n, s in IO.switches.items()) or "none"), flush=True)
-print("lamps: " + (", ".join(f"{n} <- gpio {s['gpio_output']}" for n, s in IO.lamps.items()) or "none"), flush=True)
-print("outputs: " + (", ".join(f"{d} {o['type']}" + (f" on {o['part']}" if o["part"] else "") for d, o in IO.outputs.items())
+print("gpio inputs: " + (", ".join(f"{n} = {d}" for (_, n), d in IO.gpio_inputs.items()) or "none"), flush=True)
+print("switches: " + (", ".join(f"{n} -> {s['gpio_input']}" for n, s in IO.switches.items()) or "none"), flush=True)
+print("lamps: " + (", ".join(f"{n} <- {s['gpio_output']}" for n, s in IO.lamps.items()) or "none"), flush=True)
+print("outputs: " + (", ".join(f"{d} ({o['type']})" + (f" on {o['part']}" if o["part"] else "") for d, o in IO.outputs.items())
                      or "none"), flush=True)
 
 
@@ -359,7 +362,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "P
 
 @app.get("/api/nodes", summary="How many nodes the machine has")
 def get_nodes():
-    return {"count": MACHINE.nodes.count}
+    return {"count": max(IO.zephyr_nodes)}
 
 
 def json_response(text):
@@ -657,15 +660,26 @@ class Message(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class DeclaredDevice(Message):
+class DeclaredChannel(Message):
+    channel: int = Field(ge=0)
+    type: Literal["stepper", "servo", "esc", "motor", "hall", "gpio_input", "gpio_output"]
+
+
+class DeclaredController(Message):
     device_id: int = Field(ge=0)
-    type: Literal["stepper", "servo", "esc", "motor", "hall", "pressure", "gpio_input", "imu", "optical_flow",
-                  "magnetometer", "position", "encoder", "gpio_output"]
+    type: Literal["gpio", "pwm", "stepper"]
+    channels: list[DeclaredChannel] = Field(min_length=1)
+
+
+class DeclaredSensor(Message):
+    device_id: int = Field(ge=0)
+    type: Literal["pressure", "imu", "optical_flow", "magnetometer", "position", "encoder"]
 
 
 class SessionMessage(Message):
     type: Literal["session"]
-    devices: list[DeclaredDevice] = Field(min_length=1)
+    node: int = Field(ge=1)
+    devices: list[Annotated[DeclaredController | DeclaredSensor, Field(discriminator="type")]] = Field(min_length=1)
 
 
 class StepInput(Message):
@@ -676,6 +690,7 @@ class StepInput(Message):
 class StepperMessage(Message):
     type: Literal["stepper"]
     device_id: int = Field(ge=0)
+    channel: int = Field(ge=0)
     enabled: bool | None = None
     direction: Literal["positive", "negative"] | None = None
     microstep: Literal[1, 2, 4, 8, 16, 32, 64, 128, 256] | None = None
@@ -683,7 +698,7 @@ class StepperMessage(Message):
 
     @model_validator(mode="after")
     def not_empty(self):
-        if not self.model_fields_set - {"type", "device_id"}:
+        if not self.model_fields_set - {"type", "device_id", "channel"}:
             raise ValueError("give at least one input")
         return self
 
@@ -691,12 +706,14 @@ class StepperMessage(Message):
 class GpioOutputMessage(Message):
     type: Literal["gpio_output"]
     device_id: int = Field(ge=0)
+    channel: int = Field(ge=0)
     active: bool
 
 
 class PwmMessage(Message):
     type: Literal["pwm"]
     device_id: int = Field(ge=0)
+    channel: int = Field(ge=0)
     period_ns: int = Field(ge=1)
     pulse_ns: int = Field(ge=0)
 
@@ -723,7 +740,7 @@ def device_error(e):
 
 @app.websocket("/abstract_device/ws")
 async def ws_endpoint_abstract_device(ws: WebSocket):
-    """One frontend: its session lasts as long as the connection (sim_frontend_api.yaml)."""
+    """One Zephyr node: its session lasts as long as the connection (sim_frontend_api.yaml)."""
     await ws.accept()
     loop = asyncio.get_running_loop()
     queue = asyncio.Queue()
@@ -757,7 +774,9 @@ async def ws_endpoint_abstract_device(ws: WebSocket):
         if not isinstance(first, SessionMessage):
             return await refuse(f"start with a session message, not {first.type}")
         try:
-            sid = devices.start_session([(d.device_id, d.type) for d in first.devices], outbox)
+            sid = devices.start_session(first.node, [(d.device_id, d.type, [(c.channel, c.type) for c in d.channels]
+                                                      if isinstance(d, DeclaredController) else None)
+                                                     for d in first.devices], outbox)
         except DeviceError as e:
             return await refuse(e.detail)
         sender = asyncio.create_task(send_all())
@@ -775,16 +794,16 @@ async def ws_endpoint_abstract_device(ws: WebSocket):
                 elif isinstance(msg, SessionMessage):
                     outbox({"type": "error", "detail": "one session per connection: connect again"})
                 else:
-                    inputs = msg.model_dump(exclude_unset=True, exclude={"type", "device_id"})
+                    inputs = msg.model_dump(exclude_unset=True, exclude={"type", "device_id", "channel"})
                     try:
-                        devices.apply(sid, msg.device_id, msg.type, inputs)
+                        devices.apply(first.node, sid, msg.device_id, msg.channel, msg.type, inputs)
                     except DeviceError as e:
-                        outbox({"type": "error", "device_id": msg.device_id, "detail": e.detail})
+                        outbox({"type": "error", "device_id": msg.device_id, "channel": msg.channel, "detail": e.detail})
     except (WebSocketDisconnect, RuntimeError):
         pass  # gone, or closed by send_all (session_closed)
     finally:
         if sid is not None:
-            devices.end_session(sid)
+            devices.end_session(first.node, sid)
         if sender is not None:
             if sender.done():
                 if not sender.cancelled():
@@ -793,15 +812,15 @@ async def ws_endpoint_abstract_device(ws: WebSocket):
                 sender.cancel()
 
 
-@app.get("/abstract_device", summary="The devices (for checking)")
+@app.get("/abstract_device", summary="The nodes, each with its devices (for checking)")
 def list_devices():
     return devices.info()
 
 
-@app.get("/abstract_device/{device_id}", summary="A device's state (for checking)")
-def device_state(device_id: int):
+@app.get("/abstract_device/{node}/{device_id}", summary="A device's state (for checking)")
+def device_state(node: int, device_id: int):
     try:
-        return devices.state(device_id, sim.values)
+        return devices.state(node, device_id, sim.values)
     except DeviceError as e:
         return device_error(e)
 
@@ -811,9 +830,9 @@ class DummySensor(BaseModel):
     active: bool
 
 
-@app.post("/api/dummy_sensors/{device_id}", summary="Make a dummy sensor sense (the backend's test API)")
-def set_dummy_sensor(device_id: int, req: DummySensor):
+@app.post("/api/dummy_sensors/{node}/{device_id}/{channel}", summary="Make a dummy sensor sense (the backend's test API)")
+def set_dummy_sensor(node: int, device_id: int, channel: int, req: DummySensor):
     try:
-        return devices.set_dummy(device_id, req.active)
+        return devices.set_dummy(Address(node, device_id, channel), req.active)
     except DeviceError as e:
         return device_error(e)

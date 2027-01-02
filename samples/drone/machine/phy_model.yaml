@@ -15,7 +15,7 @@
 # <https://www.gnu.org/licenses/>.
 
 # A quadrotor drone. Do not repeat here what is in the URDF (shapes, masses, joints).
-# The keys are described in docs/phy_model.md. Units are SI unless a key's name has another. Sensors, buttons and the display are in io_model.yaml.
+# The keys are described in docs/phy_model.md. Units are SI unless a key's name has another. The actuators, sensors and the display are in io_model.yaml.
 
 model:
   urdf: urdf/drone/drone.urdf
@@ -27,7 +27,6 @@ model:
       - [1.5, 1.5, 0]
       - [1.5, -1.5, 0]
     prefix: "u{i}_"
-    device_id_offset: 100
 
 world:
   mujoco:                     # timestep is MuJoCo's default, 0.002 s (the IMU's 500 Hz is once per step)
@@ -35,19 +34,9 @@ world:
     # subtracts to find the heading). The default is [0, -0.5, 0]
     magnetic: [-0.0153, 0.1944, -0.49]
 
-# The speed and the propellers' thrust and torque are those of the airframe model of the open-source flight
-# control (rdd2 of CogniPilot Cerebri): thrust coefficient 8.54858e-6 N/(rad/s)^2, torque/thrust 0.016 m,
-# at most 1100 rad/s. The motors of its 3D model are 5010
-devices:
-  bldc_5010:
-    type: esc
-    params:
-      min_pulse_us: 1000
-      max_pulse_us: 2000
-      max_rpm: 10504
-      time_constant_ms: 12.5
-
-# The devices' ids are the numbers in device-id of app/boards/mps2_an521_cpu0.overlay.
+# node and name of an actuator say which Zephyr node's, as in nodes of io_model.yaml. The propellers'
+# thrust and torque are those of the airframe model of the open-source flight control (rdd2 of CogniPilot
+# Cerebri), at its highest speed: thrust coefficient 8.54858e-6 N/(rad/s)^2, torque/thrust 0.016 m, 1100 rad/s.
 # Seen from above, the front right and rear left propellers turn counterclockwise, the front left and
 # rear right ones clockwise
 parts:
@@ -64,29 +53,29 @@ parts:
     propeller:
       rotation: ccw
     actuator:
-      device: bldc_5010
-      id: 0
+      node: 1
+      name: esc0
       positive: increase
   propeller_rr:
     propeller:
       rotation: cw
     actuator:
-      device: bldc_5010
-      id: 1
+      node: 1
+      name: esc1
       positive: decrease
   propeller_rl:
     propeller:
       rotation: ccw
     actuator:
-      device: bldc_5010
-      id: 2
+      node: 1
+      name: esc2
       positive: increase
   propeller_fl:
     propeller:
       rotation: cw
     actuator:
-      device: bldc_5010
-      id: 3
+      node: 1
+      name: esc3
       positive: decrease
   drone:
     type: dynamic

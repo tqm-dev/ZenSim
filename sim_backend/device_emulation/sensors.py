@@ -46,7 +46,7 @@ class Sensor:
 
 class SensorArray:
     def __init__(self, specs, physics, set_gpio):
-        """`specs`: {name: settings} (io_config.IoConfig.item_sensors); `set_gpio(device_id,
+        """`specs`: {name: settings} (io_config.IoConfig.item_sensors); `set_gpio(address,
         on)`: turns a GPIO input on or off (devices.DeviceHub.set_gpio)."""
         self.sensors = {name: Sensor(name, s) for name, s in specs.items()}
         self.physics = physics
