@@ -14,18 +14,22 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-"""The abstract devices of the Sim Frontend I/F (sim_frontend_api.yaml): sessions, the
-devices' inputs and the messages back to the frontend.
+"""The peripherals of the Zephyr nodes, as the Sim Frontend I/F has them (sim_frontend_api.yaml): their sessions,
+their inputs and the messages back.
 
-A frontend (a node on Renode) connects to the backend's WebSocket and starts a session for
-the devices it declares; the session lasts as long as the connection. While a session holds a
-device, the device moves its part (`drive`, called by the simulation each tick) and the part
-takes no targets. Devices are abstract and only have ids, numbered across the machine, whichever node has them:
+Each node (on Renode) has peripherals of its own, and the backend emulates a set of them for each (`Node`): controllers
+(GPIO, PWM, stepper), with what is connected to them on their channels, and motion sensors. A node starts its
+session over its virtio device (virtio_link.py): it says which of its devices it runs. The session lasts until the node
+or Renode starts again, and its messages are about that node's devices only: device ids count within the node. `DeviceHub` has the nodes, and is where the rest of the backend gets at them, by Address (node, device
+and channel: address.py): the physics moves and reads the parts that are on them.
+
+While a session holds a device, what is on it moves its part (`drive`, called by the simulation each tick) and the part
+takes no targets. The classes below are what is on one channel, or a motion sensor:
 a stepper is enabled or not, steps in a direction, with a microstep resolution, by step pulses
 (their running count and their current interval); a servo takes the pulse width and period of
 its PWM signal, and so do an ESC (the speed controller of a brushless motor) and a DC motor's driver;
-what pins a driver board has is the frontend's business. The actuators (which device moves which part,
-and how) are phy_model.yaml's; the sensors and the outputs, io_model.yaml's.
+what pins a driver board has is the frontend's business. What the actuators are, and which
+device of which node is which actuator, sensor and output, is io_model.yaml's; which part an actuator moves, and how, phy_model.yaml's.
 
 Sensors: a hall sensor or a GPIO input is active or not and counts its changes (`edges`); the
 frontend gets a hall sensor's as a hall message, a GPIO input's as a gpio_input message. A dummy one
@@ -38,16 +42,18 @@ position, an encoder: motion_sensors.py) samples at its rate: each sample goes t
 Outputs: a GPIO output is active or not, as the frontend says. The hub only keeps it.
 
 Messages to a frontend go through the session's `outbox` (a function that takes a message, a
-dict, and must not block: the connection's handler sends them in order).
+dict, and must not block: virtio_link.py gives them to the node with the next step, in order).
 
-Threads: the requests (FastAPI's thread pool and event loop) and the simulation thread share
-the hub under its lock. The simulation thread calls `drive` with the simulation's lock held;
+Threads: the requests (FastAPI's thread pool and event loop) and the simulation thread, which also has the nodes'
+messages, share the hub under its lock. The simulation thread calls `drive` with the simulation's lock held;
 the hub never takes that lock.
 """
 
 import math
 import secrets
 import threading
+
+from device_emulation.address import CONTROLLERS, place
 
 WRAP = 1 << 32  # step counts wrap at 2^32
 
@@ -59,6 +65,15 @@ class DeviceError(Exception):
         super().__init__(detail)
         self.status = status
         self.detail = detail
+
+
+def place_of(spec):
+    return place(spec["id"], spec.get("channel", -1))
+
+
+def ids(spec):
+    """What a message and a state say of whose they are, on their node."""
+    return {"device_id": spec["id"], **({"channel": spec["channel"]} if "channel" in spec else {})}
 
 
 class Stepper:
@@ -107,7 +122,7 @@ class Stepper:
         changes = {k for k in ("enabled", "direction", "microstep")
                    if k in inputs and inputs[k] != getattr(self, k)}
         if changes and self.interval_ns > 0 and "step" not in inputs:
-            raise DeviceError(422, f"device {self.spec['id']}: {', '.join(sorted(changes))} changed while "
+            raise DeviceError(422, f"{place_of(self.spec)}: {', '.join(sorted(changes))} changed while "
                                    "pulses run: give step.count up to the change in the same message")
         if "step" in inputs:
             count, interval = inputs["step"]["count"], inputs["step"]["interval_ns"]
@@ -160,7 +175,7 @@ class Stepper:
     def state(self, now):
         return {
             "type": "stepper",
-            "device_id": self.spec["id"],
+            **ids(self.spec),
             "stepper": {"enabled": self.enabled, "direction": self.direction, "microstep": self.microstep,
                         "step": {"count": self.count, "interval_ns": self.interval_ns}},
             "position_steps": round(self.raw_steps(now) + self.lost, 6),
@@ -225,7 +240,7 @@ class Servo:
     def apply(self, inputs, now):
         """Take a pwm message's inputs (period_ns, pulse_ns)."""
         if inputs["pulse_ns"] > inputs["period_ns"]:
-            raise DeviceError(422, f"device {self.spec['id']}: pulse_ns is longer than period_ns")
+            raise DeviceError(422, f"{place_of(self.spec)}: pulse_ns is longer than period_ns")
         self._advance(now)
         self.period_ns, self.pulse_ns = inputs["period_ns"], inputs["pulse_ns"]
 
@@ -248,7 +263,7 @@ class Servo:
         target = self.target()
         return {
             "type": "servo",
-            "device_id": self.spec["id"],
+            **ids(self.spec),
             "pwm": {"period_ns": self.period_ns, "pulse_ns": self.pulse_ns},
             "target_angle": None if target is None else round(target, 6),
             "angle": None if self.angle is None else round(self.angle, 6),
@@ -282,7 +297,7 @@ class Esc:
 
     def apply(self, inputs, now):
         if inputs["pulse_ns"] > inputs["period_ns"]:
-            raise DeviceError(422, f"device {self.spec['id']}: pulse_ns is longer than period_ns")
+            raise DeviceError(422, f"{place_of(self.spec)}: pulse_ns is longer than period_ns")
         self.period_ns, self.pulse_ns = inputs["period_ns"], inputs["pulse_ns"]
 
     def turn(self, q, dt):
@@ -294,7 +309,7 @@ class Esc:
     def state(self, now):
         return {
             "type": "esc",
-            "device_id": self.spec["id"],
+            **ids(self.spec),
             "pwm": {"period_ns": self.period_ns, "pulse_ns": self.pulse_ns},
             "throttle": round(self.target(), 6),
             "rpm": round(self.speed * 30 / math.pi, 3),
@@ -328,7 +343,7 @@ class Motor:
 
     def apply(self, inputs, now):
         if inputs["pulse_ns"] > inputs["period_ns"]:
-            raise DeviceError(422, f"device {self.spec['id']}: pulse_ns is longer than period_ns")
+            raise DeviceError(422, f"{place_of(self.spec)}: pulse_ns is longer than period_ns")
         self.period_ns, self.pulse_ns = inputs["period_ns"], inputs["pulse_ns"]
 
     def torque(self):
@@ -338,7 +353,7 @@ class Motor:
     def state(self, now):
         return {
             "type": "motor",
-            "device_id": self.spec["id"],
+            **ids(self.spec),
             "pwm": {"period_ns": self.period_ns, "pulse_ns": self.pulse_ns},
             "throttle": round(self.target(), 6),
             "target_rpm": round(self.target() * self.spec["speed"] * 30 / math.pi, 3),
@@ -366,7 +381,7 @@ class MotionSensor:
         self.count += 1
 
     def message(self):
-        return {"type": self.type, "device_id": self.spec["id"], "count": self.count % (1 << 31), **self.values}
+        return {"type": self.type, **ids(self.spec), "count": self.count % (1 << 31), **self.values}
 
     def state(self, now):
         return self.message()
@@ -410,7 +425,7 @@ class BinaryInput:
         return True
 
     def message(self):
-        return {"type": self.type, "device_id": self.spec["id"], "active": self.active, "edges": self.edges}
+        return {"type": self.type, **ids(self.spec), "active": self.active, "edges": self.edges}
 
     def state(self, now):
         return self.message()
@@ -450,116 +465,208 @@ class GpioOutput:
             self.changes += 1
 
     def state(self, now):
-        return {"type": self.type, "device_id": self.spec["id"], "active": self.active, "changes": self.changes}
+        return {"type": self.type, **ids(self.spec), "active": self.active, "changes": self.changes}
 
 
 class Session:
-    def __init__(self, sid, device_ids, outbox):
+    """A node's session: `declared` are the (device id, channel) that it runs."""
+
+    def __init__(self, sid, declared, outbox):
         self.id = sid
-        self.devices = set(device_ids)
+        self.declared = frozenset(declared)
         self.outbox = outbox
-        self.closed = None  # the reason, once closed
+
+
+class Node:
+    """The peripherals of one Zephyr node: `on` {(device id, channel): what is there}, the channel -1 for a motion
+    sensor; `types` {device id: its type}. `session`: the current one, or None."""
+
+    def __init__(self, number):
+        self.number = number
+        self.on = {}
+        self.types = {}
+        self.session = None
+
+    def add(self, at, dev):
+        self.on[at.device_id, at.channel] = dev
+        self.types[at.device_id] = CONTROLLERS.get(dev.type, dev.type)
+
+    def holds(self, key):
+        """Whether the node's session runs what is at `key`."""
+        return self.session is not None and key in self.session.declared
+
+    def send(self, key):
+        """What is at `key`, as a message to the node, when its session has it."""
+        if self.holds(key):
+            self.session.outbox(self.on[key].message())
+
+    def check(self, declared):
+        """The [((device id, channel), type)] of what a session message declares (DeviceHub.start_session), checked
+        against what the node has."""
+        dids = [d for d, _, _ in declared]
+        kinds = [((did, -1) if c is None else (did, c[0]), kind if c is None else c[1])
+                 for did, kind, channels in declared for c in ([None] if channels is None else channels)]
+        keys = [key for key, _ in kinds]
+        dup = ([place(d) for d in sorted(set(dids)) if dids.count(d) > 1]
+               or [place(*key) for key in sorted(set(keys)) if keys.count(key) > 1])
+        if dup:
+            raise DeviceError(422, f"{', '.join(dup)} declared more than once")
+        problems, known = [], set()
+        for did, kind, _ in declared:
+            if did not in self.types:
+                problems.append(f"{place(did)} is not in the backend's configuration")
+            elif self.types[did] != kind:
+                problems.append(f"{place(did)}: configured as {self.types[did]}, declared as {kind}")
+            else:
+                known.add(did)
+        for key, kind in kinds:
+            if key[0] not in known:
+                continue
+            dev = self.on.get(key)
+            if dev is None:
+                problems.append(f"{place(*key)} is not in the backend's configuration")
+            elif dev.type != kind:
+                problems.append(f"{place(*key)}: configured as {dev.type}, declared as {kind}")
+        if problems:
+            raise DeviceError(409, f"node {self.number}: " + "; ".join(problems))
+        return kinds
+
+    def start(self, session):
+        """A new session of the node: it takes the place of the one before."""
+        self.close()
+        self.session = session
+        for key in session.declared:
+            self.on[key].reset()
+        session.outbox({"type": "session", "session": session.id})
+        for key in sorted(session.declared):
+            if isinstance(self.on[key], BinaryInput):
+                self.send(key)
+
+    def close(self):
+        """End the node's session: its parts stay where they are."""
+        s, self.session = self.session, None
+        if s is None:
+            return
+        for key in s.declared:
+            if isinstance(self.on[key], (Esc, Motor)):
+                self.on[key].reset()  # no signal any more
+
+    def apply(self, did, channel, kind, inputs, now):
+        """A message of the node for an output on a channel: `kind` is the message's type
+        (stepper, pwm, gpio_output), `inputs` its values."""
+        what, dev = place(did, channel), self.on.get((did, channel))
+        if dev is None:
+            raise DeviceError(404, f"no {what}" + (f": it is a {self.types[did]} device" if did in self.types else ""))
+        if not self.holds((did, channel)):
+            raise DeviceError(403, f"{what} is not in session {self.session.id}")
+        if isinstance(dev, BinaryInput):
+            raise DeviceError(422, f"{what} is a {'hall sensor' if dev.type == 'hall' else dev.type}: "
+                                   "it takes no inputs (an input of the frontend)")
+        if kind != dev.message:
+            raise DeviceError(422, f"{what} is a {dev.type}: send {dev.message}, not {kind}")
+        dev.apply(inputs, now)
+
+    # ---- for checking ----
+    def info(self):
+        """Its devices: each with its channels, or (a motion sensor) the part it is on. held: its session runs it."""
+        out = {}
+        for (did, channel), dev in self.on.items():
+            d = out.setdefault(did, {"device_id": did, "type": self.types[did]})
+            on = {"held": self.holds((did, channel)), "part": dev.spec["part"], "joint": dev.spec.get("joint")}
+            if channel < 0:
+                d.update(on)
+            else:
+                d.setdefault("channels", []).append({"channel": channel, "type": dev.type, **on})
+        return {"node": self.number, "session": self.session and self.session.id, "devices": list(out.values())}
+
+    def state(self, did, values, now):
+        if did not in self.types:
+            raise DeviceError(404, f"node {self.number} has no {place(did)}")
+        states = [self._state(key, dev, values, now) for key, dev in self.on.items() if key[0] == did]
+        if (did, -1) in self.on:
+            return states[0]
+        return {"type": self.types[did], "device_id": did,
+                "channels": [{k: v for k, v in s.items() if k != "device_id"} for s in states]}
+
+    def _state(self, key, dev, values, now):
+        out = dev.state(now)
+        if isinstance(dev, (Stepper, Servo, Esc, Motor)) and (not self.holds(key) or out["joint_value"] is None):
+            # not driven, or a session just started (before its first tick): where the part is,
+            # which is also where the session's steps count from
+            out["joint_value"] = values.get(dev.spec["joint"])
+        return out
 
 
 class DeviceHub:
-    def __init__(self, actuators, sensors=None, outputs=None, keepalive_ms=2000):
-        """`actuators`, `sensors`, `outputs`: {device_id: spec} (physics_config.PhysicsConfig, io_config.IoConfig)."""
-        # The devices' time (s): the simulated time given to `drive`, which is the frontend's too (renode_clock.py)
+    def __init__(self, actuators, sensors=None, outputs=None, nodes=()):
+        """`actuators`, `sensors`, `outputs`: {Address: spec} (physics_config.PhysicsConfig, io_config.IoConfig);
+        `nodes`: the numbers of the Zephyr nodes, also of those with nothing on them."""
+        # The devices' time (s): the simulated time given to `drive`, which is the frontend's too (virtio_link.py)
         self.now = 0.0
         self.lag = {}  # joint -> where the device is less where its part is
-        self.devices = {did: {"servo": Servo, "stepper": Stepper, "esc": Esc, "motor": Motor}[a["type"]](a)
-                        for did, a in actuators.items()}
-        self.devices.update({did: {"gpio_input": GpioInput, "hall": HallSensor, "encoder": Encoder}.get(s["type"], MotionSensor)(s)
-                             for did, s in (sensors or {}).items()})
-        self.escs = [d for d in self.devices.values() if isinstance(d, Esc)]
-        self.motors = [d for d in self.devices.values() if isinstance(d, Motor)]
-        self.devices.update({did: GpioOutput(o) for did, o in (outputs or {}).items()})
-        self.devices = dict(sorted(self.devices.items()))
-        self.keepalive_ms = keepalive_ms
+        made = {at: {"servo": Servo, "stepper": Stepper, "esc": Esc, "motor": Motor}[a["type"]](a)
+                for at, a in actuators.items()}
+        made.update({at: {"gpio_input": GpioInput, "hall": HallSensor, "encoder": Encoder}.get(s["type"], MotionSensor)(s)
+                     for at, s in (sensors or {}).items()})
+        made.update({at: GpioOutput(o) for at, o in (outputs or {}).items()})
+        self.nodes = {n: Node(n) for n in sorted({*nodes, *(at.node for at in made)})}
+        for at, dev in sorted(made.items(), key=lambda m: m[0]):
+            self.nodes[at.node].add(at, dev)
+        # What moves the parts: [(its node, its key there, the actuator)]
+        self.movers = [(node, key, dev) for node in self.nodes.values() for key, dev in node.on.items()
+                       if isinstance(dev, (Stepper, Servo))]
+        self.escs = [d for d in made.values() if isinstance(d, Esc)]
+        self.motors = [d for d in made.values() if isinstance(d, Motor)]
         self.lock = threading.Lock()
-        self.sessions = {}
-        self.owner = {}  # device_id -> session id
+
+    def _at(self, at):
+        """(node, key there, what is there or None) of an Address."""
+        node, key = self.nodes.get(at.node), (at.device_id, at.channel)
+        return node, key, node and node.on.get(key)
+
+    def _node(self, number):
+        if number not in self.nodes:
+            raise DeviceError(404, f"node {number} is not in the backend's configuration "
+                                   f"(nodes: {', '.join(map(str, self.nodes))})")
+        return self.nodes[number]
 
     # ---- sessions ----
-    def start_session(self, declared, outbox):
-        """`declared`: [(device_id, type)]; `outbox`: where the session's messages go. Sends
-        the session message, then the current value of each of its sensors, and returns the
-        new session's id. The sessions that held any of these devices close (replaced)."""
-        ids = [d for d, _ in declared]
-        dup = sorted({d for d in ids if ids.count(d) > 1})
-        if dup:
-            raise DeviceError(422, f"device {', '.join(map(str, dup))} declared more than once")
-        problems = []
-        for did, kind in declared:
-            dev = self.devices.get(did)
-            if dev is None:
-                problems.append(f"device {did} is not in the backend's configuration")
-            elif dev.type != kind:
-                problems.append(f"device {did}: configured as {dev.type}, declared as {kind}")
-        if problems:
-            raise DeviceError(409, "; ".join(problems))
+    def start_session(self, number, declared, outbox):
+        """A session of node `number`. `declared`: [(device_id, type, [(channel, type)], or None for a device that
+        has none)]; `outbox`: where its messages go. Sends the session message, then the current value of each of its
+        on/off inputs, and returns the new session's id. It takes the place of the node's session before."""
+        node = self._node(number)
+        kinds = node.check(declared)
         with self.lock:
-            for old in {self.owner[d] for d in ids if d in self.owner}:
-                self._close(old, "replaced")
             sid = secrets.token_hex(4)
-            s = self.sessions[sid] = Session(sid, ids, outbox)
-            for did in ids:
-                self.owner[did] = sid
-                self.devices[did].reset()
-            outbox({"type": "session", "session": sid, "keepalive_ms": self.keepalive_ms})
-            for did in sorted(ids):
-                if isinstance(self.devices[did], BinaryInput):
-                    outbox(self.devices[did].message())
+            node.start(Session(sid, [key for key, _ in kinds], outbox))
             return sid
 
-    def _close(self, sid, reason):
-        """Close a session; its frontend gets session_closed when the reason is the backend's."""
-        s = self.sessions.pop(sid, None)
-        if s is None:
-            return
-        if reason != "disconnected":
-            s.outbox({"type": "session_closed", "reason": reason})
-        s.closed = reason
-        for did in s.devices:
-            if self.owner.get(did) == sid:
-                del self.owner[did]
-                if isinstance(self.devices[did], (Esc, Motor)):
-                    self.devices[did].reset()  # no signal any more
+    def _of(self, number, sid):
+        """The node, while `sid` is its session, or None."""
+        node = self.nodes[number]
+        return node if node.session is not None and node.session.id == sid else None
 
-    def end_session(self, sid):
-        """The session's connection is gone: its devices are free (their parts stay where they are)."""
+    def end_session(self, number, sid):
+        """The node, or its link, is gone: its devices are free (their parts stay where they are)."""
         with self.lock:
-            self._close(sid, "disconnected")
+            if node := self._of(number, sid):
+                node.close()
 
-    def close_all(self, reason="shutdown"):
+    # ---- outputs of the nodes ----
+    def apply(self, number, sid, did, channel, kind, inputs):
+        """A message of a node's session (Node.apply)."""
         with self.lock:
-            for sid in list(self.sessions):
-                self._close(sid, reason)
-
-    # ---- outputs of the frontend ----
-    def apply(self, sid, did, kind, inputs):
-        """A message of the frontend for an output device: `kind` is the message's type
-        (stepper, pwm, gpio_output), `inputs` its values."""
-        with self.lock:
-            s = self.sessions.get(sid)
-            if s is None:
+            node = self._of(number, sid)
+            if node is None:
                 raise DeviceError(409, f"session {sid} is not current")
-            dev = self.devices.get(did)
-            if dev is None:
-                raise DeviceError(404, f"no device {did}")
-            if did not in s.devices:
-                raise DeviceError(403, f"device {did} is not in session {sid}")
-            if isinstance(dev, (BinaryInput, MotionSensor)):
-                raise DeviceError(422, f"device {did} is a {'hall sensor' if dev.type == 'hall' else dev.type}: "
-                                       "it takes no inputs (an input of the frontend)")
-            if kind != dev.message:
-                raise DeviceError(422, f"device {did} is a {dev.type}: send {dev.message}, not {kind}")
-            dev.apply(inputs, self.now)
+            node.apply(did, channel, kind, inputs, self.now)
 
-    def gpio_output(self, did):
+    def gpio_output(self, at):
         """Whether a GPIO output is active. Without a session nothing drives it: it is not."""
         with self.lock:
-            return did in self.owner and self.devices[did].active
+            node, key, dev = self._at(at)
+            return node.holds(key) and dev.active
 
     # ---- the simulation ----
     def drive(self, values, dt):
@@ -570,8 +677,8 @@ class DeviceHub:
         out = {}
         with self.lock:
             self.now += dt
-            for did, dev in self.devices.items():
-                if did not in self.owner or not isinstance(dev, (Stepper, Servo)):
+            for node, key, dev in self.movers:
+                if not node.holds(key):
                     continue
                 joint = dev.spec["joint"]
                 q = dev.joint_value(self.now, values[joint])
@@ -594,58 +701,50 @@ class DeviceHub:
         with self.lock:
             return {dev.spec["part"]: dev.torque() for dev in self.motors}
 
-    def sample(self, did, values):
-        """A sample of a motion sensor, for the session that holds it."""
+    def sample(self, at, values):
+        """A sample of a motion sensor, for its node."""
         with self.lock:
-            self.devices[did].sample(values)
-            if did in self.owner:
-                self.sessions[self.owner[did]].outbox(self.devices[did].message())
+            node, key, dev = self._at(at)
+            dev.sample(values)
+            node.send(key)
 
     # ---- the dummy sensors (the backend's test API) ----
-    def set_dummy(self, did, active):
-        """Make a dummy sensor sense (or not); the session that holds it gets the change."""
+    def set_dummy(self, at, active):
+        """Make a dummy sensor sense (or not); its node gets the change."""
         with self.lock:
-            dev = self.devices.get(did)
+            dev = self._at(at)[2]
             if dev is None:
-                raise DeviceError(404, f"no device {did}")
+                raise DeviceError(404, f"no {at}")
             if not isinstance(dev, BinaryInput) or dev.spec.get("wired"):
-                raise DeviceError(422, f"device {did} is not a dummy sensor")
-            self._sense(did, active)
+                raise DeviceError(422, f"{at} is not a dummy sensor")
+            self._sense(at, active)
             return dev.state(self.now)
 
     # ---- the wired GPIO inputs ----
-    def set_gpio(self, did, on):
-        """Turn a wired GPIO input on or off; the session that holds it gets the change."""
+    def set_gpio(self, at, on):
+        """Turn a wired GPIO input on or off; its node gets the change."""
         with self.lock:
-            dev = self.devices.get(did)
+            dev = self._at(at)[2]
             if not isinstance(dev, GpioInput) or not dev.spec.get("wired"):
-                raise DeviceError(422, f"device {did} is not a wired GPIO input")
-            self._sense(did, on)
+                raise DeviceError(422, f"{at} is not a wired GPIO input")
+            self._sense(at, on)
 
-    def _sense(self, did, active):
-        if self.devices[did].set(active) and did in self.owner:
-            self.sessions[self.owner[did]].outbox(self.devices[did].message())
+    def _sense(self, at, active):
+        node, key, dev = self._at(at)
+        if dev.set(active):
+            node.send(key)
 
     def driven_joints(self):
         with self.lock:
-            return ({self.devices[did].spec["joint"] for did in self.owner
-                     if isinstance(self.devices[did], (Stepper, Servo))}
+            return ({dev.spec["joint"] for node, key, dev in self.movers if node.holds(key)}
                     | {dev.spec["joint"] for dev in (*self.escs, *self.motors)})
 
     # ---- for checking ----
     def info(self):
+        """The nodes, each with its devices."""
         with self.lock:
-            return [{"device_id": did, "type": dev.type, "part": dev.spec["part"], "joint": dev.spec.get("joint"),
-                     "session": self.owner.get(did)} for did, dev in self.devices.items()]
+            return [node.info() for node in self.nodes.values()]
 
-    def state(self, did, values):
+    def state(self, number, did, values):
         with self.lock:
-            dev = self.devices.get(did)
-            if dev is None:
-                raise DeviceError(404, f"no device {did}")
-            out = dev.state(self.now)
-            if isinstance(dev, (Stepper, Servo, Esc, Motor)) and (did not in self.owner or out["joint_value"] is None):
-                # not driven, or a session just started (before its first tick): where the part is,
-                # which is also where the session's steps count from
-                out["joint_value"] = values.get(dev.spec["joint"])
-            return out
+            return self._node(number).state(did, values, self.now)

@@ -24,6 +24,7 @@ HERE=$(dirname "$(readlink -f "$0")")
 RUN=$(mktemp -d)
 cat > "$RUN/test.resc" <<EOF
 include @$HERE/LAN91C111.cs
+include @$HERE/SimVirtio.cs
 mach create "test"
 machine LoadPlatformDescription @$HERE/mps2_an521.repl
 showAnalyzer uart0 Antmicro.Renode.Analyzers.LoggingUartAnalyzer

@@ -15,9 +15,10 @@
 # <https://www.gnu.org/licenses/>.
 
 """The simulation's model (phy_model.yaml): how the physics world (MuJoCo) treats each part
-of the URDF, where the URDF cannot say it, and the motors (abstract_device) that move the parts.
-What does not bear on the physics (the frontend's inputs and outputs, the switches, the sensors, the
-recording, the display) is in io_model.yaml next to it (io_config.py).
+of the URDF, where the URDF cannot say it, and which actuator moves which part, and how.
+The devices (what the actuators are, and where each actuator, input, output and sensor is on which Zephyr node),
+the switches, the recording and the display are in io_model.yaml next to it (io_config.py). This file says
+which actuator of which node moves a part.
 
 A part is an object of the scene: a moving link (with the fixed links below it) or a
 ground link. The file gives settings by part name pattern (fnmatch: * and ?); every
@@ -124,11 +125,15 @@ Settings of types kinematic, mimic and jointed:
                It pushes the dynamic part it is on, or, jointed, itself. The patterns a part matches add up their settings of it
 
 Settings of type kinematic:
-  actuator     the device that moves the part: a device of the top-level `devices` by name, and
+  actuator     what moves the part: which actuator of which Zephyr node, and
                how it is fitted to the part's joint (MOUNT_KEYS by the device's type):
-                 id: its device_id, or, for a pattern several parts match, a list of them
-                     in the order of the parts' names; unique over the file
-                 device: the name of a device under `devices`
+                 node: the number of the Zephyr node that has it, from 0. Left out where io_model.yaml has the
+                     nodes as "*": a part is on an actuator of its own node. Only a part of the machine as a whole
+                     (on none of model.nodes) has it there too
+                 name: its name in the `actuators` of that node in io_model.yaml, which say what it is
+                     (device) and where on the node (the address and the port). For a pattern several parts
+                     match, a list in the order of the parts' names, all with devices of one type. An
+                     actuator moves one part
                  positive (increase / decrease): what a step in the positive direction does to the
                      joint; motor, esc: which way the motor turns the joint (motor: forward); servo: see
                      angle_at_zero_deg
@@ -146,34 +151,17 @@ Settings of type kinematic:
                A part takes its actuator from one pattern only (two are an error, so that a
                device never changes hands unseen).
 
-The devices (the top-level `devices`): what each motor is, whatever part it moves, by a name
-the parts' actuators refer to; a type, and in params the settings of that type (DEVICE_PARAMS):
-  stepper      steps_per_rev. Not enabled, it holds its position too
-  servo        a hobby servo on a PWM signal: min_pulse_us, max_pulse_us (the pulse widths of the
-               angles 0 and max_angle_deg), max_angle_deg (degrees), speed_dps (degrees per second).
-               Without a signal it holds its position
-  esc          a brushless motor with its speed controller, on a PWM signal: min_pulse_us,
-               max_pulse_us (the pulse widths of 0 and max_rpm; linear between), max_rpm,
-               time_constant_ms (the speed follows the signal as a first-order lag, whatever the
-               load). Without a signal it stops
-  motor        a DC motor (with its gear) and its driver, on a PWM signal: min_pulse_us, max_pulse_us
-               (the pulse widths of full speed backward and forward; standstill halfway, linear
-               between), max_rpm (without a load), stall_torque (N m at standstill, at full signal:
-               the torque falls linearly to 0 at the speed of the signal). Without a
-               signal: as at standstill
-
 The model (the `model` section, required): the machine's URDF, as SolidCraft exports it, and
 the nodes that run a copy of the same part of it each (expand_nodes.py):
 
     model:
       urdf: urdf/machine.urdf    # relative to this file; its meshes next to it
-      nodes:                     # optional: nodes with the same part of the machine each. The other settings are those of node 1
+      nodes:                     # optional: nodes with the same part of the machine each. The other settings hold for each
         template: drone          # the link of a node's part
         places: [[0, 0, 0], [0, 1, 0]]   # m: where each stands, from where the design has it
                                  # or, for a design that has them all, with joints in the first only,
                                  # copies: node_{n}: the links of the nodes; {n} a number
-        prefix: u{i}_            # the names of its parts, {i} from 0 (node 1 keeps its own)
-        device_id_offset: 100    # between the device ids of a node and the next
+        prefix: u{i}_            # the names of its parts, {i} the number of the node, from 0 (node 0 keeps its own)
 
 Items (the `items` section, optional): what the machine handles (workpieces: coins,
 balls, blocks), dynamic bodies that gravity and contacts move, by kind. Each kind is a model of its
@@ -267,7 +255,7 @@ TYPES_BY_JOINT = {
     "mimic": ("mimic", "jointed"),           # a moving one with a <mimic>
     "floating": ("dynamic",),
 }
-# A device of the top-level `devices` (what the device is, whatever it moves), and its `params` by its type
+# A device of io_model.yaml's `devices` (what an actuator is, whatever it moves), and its `params` by its type
 DEVICE_KEYS = {"type"}
 DEVICE_PARAMS = {
     "stepper": {"steps_per_rev"},
@@ -275,23 +263,24 @@ DEVICE_PARAMS = {
     "esc": {"min_pulse_us", "max_pulse_us", "max_rpm", "time_constant_ms"},
     "motor": {"min_pulse_us", "max_pulse_us", "max_rpm", "stall_torque"},
 }
-# A part's actuator: which device (by name) and how it is fitted to the part's joint, and its `params` by the
-# device's type
-MOUNT_KEYS = {"id", "device", "positive"}
+# A part's actuator: which of io_model.yaml's (by name) and how it is fitted to the part's joint, and its `params` by
+# the type of its device
+MOUNT_KEYS = {"node", "name", "positive"}
 MOUNT_PARAMS = {
     "stepper": {"gear", "lead_mm"},
     "servo": {"angle_at_zero_deg", "angle_at_lower_deg", "angle_at_upper_deg"},
     "esc": set(),
     "motor": set(),
 }
-# All of these together, unfolded, as an actuator is checked (`device`: its type)
-ACTUATOR_KEYS = {k: DEVICE_KEYS - {"type"} | DEVICE_PARAMS[k] | MOUNT_KEYS | MOUNT_PARAMS[k] for k in DEVICE_PARAMS}
+# All of these together, unfolded, as an actuator is checked (`device`: its type), with its id and channel
+ACTUATOR_KEYS = {k: DEVICE_PARAMS[k] | MOUNT_KEYS - {"node", "name"} | {"device", "id", "channel"} | MOUNT_PARAMS[k] for k in DEVICE_PARAMS}
 ACTUATOR_TYPES = tuple(ACTUATOR_KEYS)
 # Settings that had another name
-RENAMED = {k: f"{k}_deg" for k in ("max_angle", "angle_at_zero", "angle_at_lower", "angle_at_upper")}
+RENAMED = {**{k: f"{k}_deg" for k in ("max_angle", "angle_at_zero", "angle_at_lower", "angle_at_upper")},
+           "id": "address", "channel": "port"}
 PROPELLER = ("thrust", "torque", "rpm", "rotation")  # a part's propeller: what it needs
 PART_DEFAULT_KEYS = {"collision", "simplify", "friction", "concavity"}  # parts.defaults
-SECTIONS = ("model", "world", "devices", "parts", "items", "magnets")
+SECTIONS = ("model", "world", "parts", "items", "magnets")
 MODEL_KEYS = {"urdf", "nodes"}
 ITEM_KEYS = {"urdf", "max", "magnet", "collision", "round_radius", "remove_below", "friction",
              "linear_damping", "angular_damping", "links", "drop"}
@@ -325,13 +314,40 @@ DEFAULTS = {"collision": "mesh", "simplify": None, "friction": 0.5, "concavity":
 
 
 # What io_model.yaml has (io_config.py), by where it could be looked for here: an error says where it goes
-IN_IO = {"switches": "switches", "sensors": "sensors", "trace": "trace", "gpio_inputs": "gpio_inputs",
-         "detectors": "sensors", "gpio_outputs": "gpio_outputs", "lamps": "lamps",
-         "outputs": "outputs", "display": "display"}   # sections
+IN_IO = {"switches": "switches", "sensors": "sensors", "trace": "trace", "gpio_inputs": "nodes.\"*\".gpio_inputs",
+         "detectors": "sensors", "gpio_outputs": "nodes.\"*\".gpio_outputs", "lamps": "lamps",
+         "outputs": "outputs", "display": "display", "devices": "devices", "actuators": "nodes.\"*\".actuators", "nodes": "nodes"}   # sections
 
 
 class ConfigError(ValueError):
     pass
+
+
+class ZephyrNodes(dict):
+    """{number: what io_model.yaml's `nodes` gives the node}, of all the Zephyr nodes. same: how many, from node 0, are
+    all the same: those written as "*" (0: each is written by its number)."""
+
+    def __init__(self, nodes, same):
+        super().__init__(sorted(nodes.items()))
+        self.same = same
+
+    def key(self, number):
+        """The key that node `number` is written by."""
+        return '"*"' if number < self.same else str(number)
+
+    def of(self, where, settings):
+        """The number of the Zephyr node that `settings` (of something on a node) give as node, checked; None: none, so
+        each part's, or each node's, own."""
+        node = settings.get("node")
+        if node is None and self.same:
+            return None
+        if node == "*" and self.same:
+            raise ConfigError(f'{where}: leave node out: with "*" in nodes of io_model.yaml, each is on its own node')
+        if isinstance(node, bool) or not isinstance(node, int):
+            raise ConfigError(f"{where}: give node, the number (from 0) of the Zephyr node that has it, not {node!r}")
+        if node not in self:
+            raise ConfigError(f"{where}: no node {node} in nodes of io_model.yaml ({', '.join(map(str, self))})")
+        return node
 
 
 def _number(where, key, v, positive=False):
@@ -457,7 +473,8 @@ def read_yaml(path, sections=SECTIONS, gone=None):
     try:
         data = yaml.load(path.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader) or {}
     except (OSError, yaml.YAMLError) as e:
-        raise ConfigError(f"{path}: {e}") from None
+        quotes = '\n(a name that begins with * goes in quotes: "*":)' if "scanning an alias" in str(e) else ""
+        raise ConfigError(f"{path}: {e}{quotes}") from None
     if not isinstance(data, dict):
         raise ConfigError(f"{path}: expected a mapping at the top")
     unknown = set(data) - set(sections)
@@ -528,11 +545,15 @@ def model_settings(path, data):
 class PhysicsConfig:
     """phy_model.yaml resolved against a model: `parts` {object id: settings}, `world`,
     the actuators, `items`, `magnets` and `warnings`. `data`: the file's
-    sections (read_yaml) when they are read already. `nodes`: the machine's expand_nodes.Nodes."""
+    sections (read_yaml) when they are read already. `nodes`: the machine's expand_nodes.Nodes. `io_actuators`: {(node,
+    name): actuator} of io_model.yaml (io_config.actuators), which the parts' actuators name; `zephyr_nodes`: the
+    ZephyrNodes."""
 
-    def __init__(self, path, model, scene, data=None, nodes=None):
+    def __init__(self, path, model, scene, data=None, nodes=None, io_actuators=None, zephyr_nodes=None):
         self.path = Path(path)
         self.nodes = nodes or expand_nodes.Nodes()
+        self.io_actuators = io_actuators or {}
+        self.zephyr_nodes = zephyr_nodes or ZephyrNodes({n: {} for n in range(self.nodes.count)}, self.nodes.count)
         if data is None:
             data = read_yaml(self.path)
 
@@ -595,12 +616,9 @@ class PhysicsConfig:
             self.parts[oid] = s
         if wrong:       # all of them at once: a changed URDF may bring several
             raise ConfigError(f"{self.path}: parts: a part's type is missing or does not match the URDF:\n  " + "\n  ".join(wrong))
-        self.devices = self._devices(data.get("devices") or {})
         self.actuators = self._actuators(actuator_rules, model)
         self._jointed(model)
         self._propellers(model)
-        used = {a["definition"] for a in self.actuators.values()}
-        self.warnings += [f"devices.{n}: no part's actuator uses it" for n in self.devices if n not in used]
         self.surfaces = self._surfaces(surface_rules, model)
         items, item_defaults = self._section(data, "items", "the kinds' names")
         if unknown := set(item_defaults) - ITEM_DEFAULT_KEYS:
@@ -751,40 +769,39 @@ class PhysicsConfig:
         out["drop"] = _drop(f"{where}.drop", t["drop"])
         return out
 
-    def _devices(self, defs):
-        """{name: device} from the top-level `devices`: each a type and the settings of that type (DEVICE_PARAMS),
-        unfolded; checked when an actuator uses it."""
-        if not isinstance(defs, dict):
-            raise ConfigError(f"{self.path}: devices must map device names to settings")
-        out = {}
-        for name, d in defs.items():
-            where = f"{self.path}: devices.{name}"
-            if not isinstance(d, dict) or d.get("type") not in DEVICE_PARAMS:
-                raise ConfigError(f"{where}: give type ({' | '.join(DEVICE_PARAMS)}) and in params the settings of that type")
-            out[str(name)] = unfold(where, d, DEVICE_KEYS, DEVICE_PARAMS[d["type"]], f"a device of type {d['type']}",
-                                    "; how it is fitted to a part goes in the part's actuator")
-        return out
-
     def _actuators(self, rules, model):
-        """{device_id: actuator} from the parts' `actuator` settings, checked against the parts:
-        each refers to a device of `devices` by name (device) and gives how it is fitted."""
+        """{Address: actuator} from the parts' `actuator` settings, checked against the parts:
+        each says which one of which Zephyr node it is (io_model.yaml `nodes`), and gives how it is fitted."""
         out, owner = {}, {}
         for pattern, a in rules.items():
             if not any(self.nodes.matches(oid, pattern) for oid in self.parts):
                 continue  # warned about already
             where = f"{self.path}: parts.{pattern}.actuator"
-            name = a.get("device")
-            if name not in self.devices:
-                raise ConfigError(f"{where}: device must name a device of devices "
-                                  f"({', '.join(self.devices) or 'none given'}), not {name!r}")
-            d = self.devices[name]
-            a = unfold(where, a, MOUNT_KEYS, MOUNT_PARAMS[d["type"]], f"an actuator with a device of type {d['type']}",
-                       f"; what the device is goes in devices.{name}")
+            if gone := sorted({"id", "channel", "address", "port", "device"} & set(a)):
+                raise ConfigError(f"{where}: {', '.join(gone)} of an actuator go in io_model.yaml, in nodes: "
+                                  "<name>: {device: <one of devices>, address: 0, port: 0}; give name: <name> here")
+            node, names = self.zephyr_nodes.of(where, a), a.get("name")
+            first = 0 if node is None else node
+            of_node = {n: m for (k, n), m in self.io_actuators.items() if k == first}
+            named = names if isinstance(names, list) else [names]
+            for m in named:
+                if not isinstance(m, str) or m not in of_node:
+                    raise ConfigError(f"{where}: name must be that of one of the actuators of nodes.{self.zephyr_nodes.key(first)} in io_model.yaml "
+                                      f"({', '.join(of_node) or 'there are none'}), not {m!r}")
+            kinds = {of_node[m]["spec"]["type"] for m in named}
+            if len(kinds) != 1:
+                raise ConfigError(f"{where}: name must be a list of actuators of one type, not {names!r}")
+            kind = kinds.pop()
+            a = unfold(where, a, MOUNT_KEYS, MOUNT_PARAMS[kind], f"an actuator of type {kind}",
+                       "; what the actuator is goes in devices of io_model.yaml")
+            a.pop("node", None)
+            del a["name"]
             try:
-                fitted = self.nodes.device_ids(where, self.parts, pattern, a.get("id"))
+                fitted = self.nodes.on_nodes(where, self.parts, pattern, node, names, "actuators")
             except expand_nodes.ExpandError as e:
                 raise ConfigError(str(e)) from None
-            for oid, did in fitted:
+            for oid, number, m in fitted:
+                at, d, name = (self.io_actuators[number, m][k] for k in ("at", "spec", "device"))
                 s = self.parts[oid]
                 if oid in owner:
                     raise ConfigError(f"{where}: part {oid} has an actuator from parts.{owner[oid]} already")
@@ -795,11 +812,12 @@ class PhysicsConfig:
                 if {"motor": "jointed", "esc": "kinematic"}.get(d["type"], s["type"]) != s["type"]:
                     raise ConfigError(f"{where}: part {oid} is {s['type']}: a {d['type']} does not move it")
                 joint = model.by_name[s["joint"]]
-                merged = {**{k: v for k, v in d.items() if k != "type"}, **a, "id": did, "device": d["type"]}
-                spec = _actuator(f"{where} ({oid}, devices.{name})", merged, joint)
-                if spec["id"] in out:
-                    raise ConfigError(f"{where}: device {spec['id']} is the actuator of {out[spec['id']]['part']} already")
-                out[spec["id"]] = {**spec, "part": oid, "definition": name}
+                merged = {**{k: v for k, v in d.items() if k != "type"}, **a, "id": at.device_id,
+                          "channel": at.channel, "device": d["type"]}
+                spec = _actuator(f"{where} ({oid}, devices.{name} of io_model.yaml)", merged, joint)
+                if at in out:
+                    raise ConfigError(f"{where}: its actuator ({at.as_written()}) moves {out[at]['part']} already")
+                out[at] = {**spec, "part": oid, "definition": name}
         return dict(sorted(out.items()))
 
     def _jointed(self, model):
@@ -973,9 +991,6 @@ def _actuator(where, a, joint):
     if unknown:
         raise ConfigError(f"{where}: unknown setting {', '.join(sorted(map(str, unknown)))} for a {kind} "
                           f"(allowed: {', '.join(sorted(ACTUATOR_KEYS[kind]))})")
-    did = a.get("id")
-    if isinstance(did, bool) or not isinstance(did, int) or did < 0:
-        raise ConfigError(f"{where}: id must be a device_id, an integer from 0, not {did!r}")
     # The checked actuator keeps its kind as `type` (as the devices' API names it)
     a = {**{k: v for k, v in a.items() if k != "device"}, "type": kind}
     return {"stepper": _stepper, "servo": _servo, "esc": _esc, "motor": _motor}[kind](where, a, joint)

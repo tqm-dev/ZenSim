@@ -16,7 +16,7 @@
  * <https://www.gnu.org/licenses/>.
  */
 
-/* The node on Renode's mps2-an521: the steering servo and the motor's driver are on the fake PWM and the
+/* The node on Renode's mps2-an521: the steering servo and the motor's driver are on the simulated PWM and the
  * sensors are simulated ones, all linked to the backend. The control commands come over Ethernet (src/driver.c) */
 
 #include <renode_mps2_an521.dtsi>
@@ -31,8 +31,8 @@
 		rc = &driver;
 	};
 
-	fake_pwm: fake-pwm {
-		compatible = "zephyr,fake-pwm";
+	sim_pwm: sim-pwm {
+		compatible = "zen,sim-pwm";
 		#pwm-cells = <2>;
 		/* 1 ns */
 		frequency = <1000000000>;
@@ -55,12 +55,12 @@
 
 	steering: steering {
 		compatible = "zen,servo";
-		pwms = <&fake_pwm 0 PWM_HZ(50)>;
+		pwms = <&sim_pwm 0 PWM_HZ(50)>;
 	};
 
 	motor: motor {
 		compatible = "zen,motor";
-		pwms = <&fake_pwm 1 PWM_HZ(20000)>;
+		pwms = <&sim_pwm 1 PWM_HZ(20000)>;
 	};
 
 	/* The outputs as on the B3RB (Cerebri's app/b3rb/boards/mr_canhubk3_s32k344.overlay) */
@@ -71,7 +71,7 @@
 		steering {
 			input-type = "position";
 			input-index = <0>;
-			pwms = <&fake_pwm 0 PWM_HZ(50)>;
+			pwms = <&sim_pwm 0 PWM_HZ(50)>;
 			disarmed = <1500>;
 			min = <1100>;
 			max = <1900>;
@@ -83,7 +83,7 @@
 		motor {
 			input-type = "velocity";
 			input-index = <0>;
-			pwms = <&fake_pwm 1 PWM_HZ(20000)>;
+			pwms = <&sim_pwm 1 PWM_HZ(20000)>;
 			disarmed = <25000>;
 			min = <0>;
 			max = <50000>;
@@ -105,24 +105,19 @@
 	sim-backend {
 		compatible = "zen,sim-backend";
 
-		steering {
-			device = <&steering>;
+		pwm {
+			device = <&sim_pwm>;
 			device-id = <0>;
-		};
-
-		motor {
-			device = <&motor>;
-			device-id = <1>;
 		};
 
 		imu {
 			device = <&imu>;
-			device-id = <2>;
+			device-id = <1>;
 		};
 
 		encoder {
 			device = <&encoder>;
-			device-id = <3>;
+			device-id = <2>;
 		};
 	};
 };

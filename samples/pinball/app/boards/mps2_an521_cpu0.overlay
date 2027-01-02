@@ -16,8 +16,8 @@
  * <https://www.gnu.org/licenses/>.
  */
 
-/* The node on Renode's mps2-an521: the servos are on the fake PWM and the
- * buttons, the bumpers' sensors and the score lamp on the emulated GPIO, linked to the backend */
+/* The node on Renode's mps2-an521: the servos are on the simulated PWM and the
+ * buttons, the bumpers' sensors and the score lamp on the simulated GPIO, linked to the backend */
 
 #include <renode_mps2_an521.dtsi>
 #include <zephyr/dt-bindings/gpio/gpio.h>
@@ -29,22 +29,22 @@
 	max-pulse-ns = <2500000>;                                                                  \
 	max-angle = <180>
 
-/ {
-	fake_pwm: fake-pwm {
-		compatible = "zephyr,fake-pwm";
-		#pwm-cells = <2>;
-		frequency = <1000000>;
-	};
+&sim_virtio_gpio0 {
+	status = "okay";
 
 	sim_gpio: sim-gpio {
-		compatible = "zephyr,gpio-emul";
-		rising-edge;
-		falling-edge;
-		high-level;
-		low-level;
+		compatible = "virtio,gpio";
 		gpio-controller;
 		#gpio-cells = <2>;
-		ngpios = <6>;
+		ngpios = <32>;
+	};
+};
+
+/ {
+	sim_pwm: sim-pwm {
+		compatible = "zen,sim-pwm";
+		#pwm-cells = <2>;
+		frequency = <1000000>;
 	};
 
 	button_left: button-left {
@@ -79,13 +79,13 @@
 
 	servo0: servo-0 {
 		compatible = "zen,servo";
-		pwms = <&fake_pwm 0 PWM_MSEC(20)>;
+		pwms = <&sim_pwm 0 PWM_MSEC(20)>;
 		SERVO_SIGNAL;
 	};
 
 	servo1: servo-1 {
 		compatible = "zen,servo";
-		pwms = <&fake_pwm 1 PWM_MSEC(20)>;
+		pwms = <&sim_pwm 1 PWM_MSEC(20)>;
 		SERVO_SIGNAL;
 	};
 
@@ -133,44 +133,14 @@
 	sim-backend {
 		compatible = "zen,sim-backend";
 
-		servo-left {
-			device = <&servo0>;
+		pwm {
+			device = <&sim_pwm>;
 			device-id = <0>;
 		};
 
-		servo-right {
-			device = <&servo1>;
+		gpio {
+			device = <&sim_gpio>;
 			device-id = <1>;
-		};
-
-		button-left {
-			device = <&button_left>;
-			device-id = <2>;
-		};
-
-		button-right {
-			device = <&button_right>;
-			device-id = <3>;
-		};
-
-		bumper-top {
-			device = <&bumper_sensor_top>;
-			device-id = <4>;
-		};
-
-		bumper-left {
-			device = <&bumper_sensor_left>;
-			device-id = <5>;
-		};
-
-		bumper-right {
-			device = <&bumper_sensor_right>;
-			device-id = <6>;
-		};
-
-		lamp-score {
-			device = <&lamp_score>;
-			device-id = <7>;
 		};
 	};
 };

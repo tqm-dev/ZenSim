@@ -49,3 +49,30 @@
 		};
 	};
 };
+
+&{/soc/peripheral@50000000} {
+	/* The node's queues to the simulation backend (renode/SimVirtio.cs) */
+	virtio@3000000 {
+		compatible = "virtio,mmio";
+		reg = <0x3000000 0x200>;
+		interrupts = <90 3>;
+
+		sim-virtio {
+			compatible = "zen,sim-virtio";
+		};
+	};
+
+	/* The simulated GPIO. An application that uses it enables it, with the GPIO controller in it:
+	 *   &sim_virtio_gpio0 {
+	 *           status = "okay";
+	 *           sim_gpio: gpio { compatible = "virtio,gpio"; gpio-controller; #gpio-cells = <2>; ngpios = <32>; };
+	 *   };
+	 * Zephyr's driver of it asks the device for each call: not in an interrupt (-EWOULDBLOCK)
+	 */
+	sim_virtio_gpio0: virtio@3001000 {
+		compatible = "virtio,mmio";
+		reg = <0x3001000 0x200>;
+		interrupts = <91 3>;
+		status = "disabled";
+	};
+};

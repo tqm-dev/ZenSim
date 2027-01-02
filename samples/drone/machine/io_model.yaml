@@ -14,28 +14,48 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-# The drone's sensors. How the physics treats the parts is in phy_model.yaml.
-# The keys are described in docs/io_model.md. The device ids are the numbers in device-id of
-# app/boards/mps2_an521_cpu0.overlay, one numbering with phy_model.yaml.
+# The drone's actuators and sensors. How the physics treats the parts, and how the actuators move them, is in phy_model.yaml.
+# The keys are described in docs/io_model.md. address is the device-id in
+# app/boards/mps2_an521_cpu0.overlay, and port the PWM channel.
+
+# The speed is that of the airframe model of the open-source flight control (rdd2 of CogniPilot Cerebri), at most
+# 1100 rad/s. The motors of its 3D model are 5010
+devices:
+  bldc_5010:
+    type: esc
+    params:
+      min_pulse_us: 1000
+      max_pulse_us: 2000
+      max_rpm: 10504
+      time_constant_ms: 12.5
+
+# What a Zephyr node has, by the names in the overlay. Each flies one drone, and all are the same
+nodes:
+  "*":
+    actuators:
+      esc0: {device: bldc_5010, address: 0, port: 0}
+      esc1: {device: bldc_5010, address: 0, port: 1}
+      esc2: {device: bldc_5010, address: 0, port: 2}
+      esc3: {device: bldc_5010, address: 0, port: 3}
 
 sensors:
   imu:
     part: drone
-    id: 4
+    address: 1
     type: imu
     params:
       link: imu
       rate_hz: 500
   position:                 # before flow, whose sample is when position_sensors.c reads both
     part: drone
-    id: 7
+    address: 4
     type: position
     params:
       link: imu
       rate_hz: 50
   flow:
     part: drone
-    id: 5
+    address: 2
     type: optical_flow
     params:
       link: flow_sensor
@@ -43,7 +63,7 @@ sensors:
       max_range: 8
   magnetometer:
     part: drone
-    id: 6
+    address: 3
     type: magnetometer
     params:
       link: imu

@@ -15,7 +15,6 @@
  * You should have received a copy of the GNU Affero General Public License along with this program. If not, see
  * <https://www.gnu.org/licenses/>.
  */
-
 #ifndef ZEN_SIM_FRONTEND_H_
 #define ZEN_SIM_FRONTEND_H_
 
@@ -27,17 +26,17 @@
 #include <zephyr/drivers/stepper/stepper.h>
 
 /*
- * Values intercepted from the fake drivers, per fake device. Functions that take a device
- * return -EINVAL if it is not a fake of the matching type.
+ * What the drivers of this library (zen,sim-pwm, zen,sim-stepper-driver, zen,sim-stepper-ctrl) were told, for tests:
+ * they work without the simulation backend too. Functions that take a device return -EINVAL if it is not one of the
+ * matching type.
  */
 
-/** Channels per fake PWM device. */
+/** Channels per PWM device. */
 #define SIM_FRONTEND_PWM_CHANNELS 16U
 
 struct sim_frontend_pwm {
 	uint32_t period_cycles;
 	uint32_t pulse_cycles;
-	pwm_flags_t flags;
 };
 
 struct sim_frontend_driver {
@@ -55,27 +54,11 @@ struct sim_frontend_ctrl {
 	bool moving;
 };
 
-/**
- * Called in thread context with the fake device after a driver call or the end of a move changed
- * one of its values held here (a call that sets the value it already has is no change). The
- * position and the pulses of a moving controller are not changes: they follow from the time and
- * the interval, and sim_frontend_get_ctrl() gives them at any time. Must not call the fake
- * drivers.
- */
-typedef void (*sim_frontend_observer_t)(const struct device *dev, void *user_data);
-
-/** Install the hooks in the fakes. Done at boot; only needed again after RESET_FAKE(). */
-void sim_frontend_install(void);
-
-int sim_frontend_get_pwm(const struct device *dev, uint32_t channel,
-			 struct sim_frontend_pwm *state);
+int sim_frontend_get_pwm(const struct device *dev, uint32_t channel, struct sim_frontend_pwm *state);
 
 int sim_frontend_get_driver(const struct device *dev, struct sim_frontend_driver *state);
 
-/** The position is the one at the time of the call. */
+/** The position and the pulses are those at the time of the call. */
 int sim_frontend_get_ctrl(const struct device *dev, struct sim_frontend_ctrl *state);
-
-/** Set the observer. NULL removes it. */
-void sim_frontend_set_observer(sim_frontend_observer_t callback, void *user_data);
 
 #endif /* ZEN_SIM_FRONTEND_H_ */

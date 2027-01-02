@@ -81,3 +81,11 @@ uart4: UART.CMSDK_APB_UART @ sysbus 0x50204000
 
 eth0: Network.LAN91C111 @ sysbus 0x52000000
     -> nvic0@48
+
+// The node's devices of the simulation (SimVirtio.cs)
+sim_virtio: Miscellaneous.SimVirtio @ sysbus 0x53000000
+    -> nvic0@90
+
+// A GPIO controller, for an application with a virtio,gpio node in sim_virtio_gpio0
+sim_virtio_gpio0: Miscellaneous.SimVirtioGpio @ sysbus 0x53001000
+    -> nvic0@91

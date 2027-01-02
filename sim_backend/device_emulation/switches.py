@@ -50,7 +50,7 @@ class Switch:
 class SwitchPanel:
     def __init__(self, specs, set_gpio):
         """`specs`: {name: {"gpio_input"}} (io_config.IoConfig.switches);
-        `set_gpio(device_id, on)`: turns a GPIO input on or off (devices.DeviceHub.set_gpio)."""
+        `set_gpio(address, on)`: turns a GPIO input on or off (devices.DeviceHub.set_gpio)."""
         self.switches = {name: Switch(name, s) for name, s in specs.items()}
         self.set_gpio = set_gpio
         self.lock = threading.Lock()

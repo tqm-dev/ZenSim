@@ -14,19 +14,33 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-# The pinball machine's buttons, bumper sensors and score lamp. How the physics treats the parts is in phy_model.yaml.
-# The keys are described in docs/io_model.md. The device ids are the numbers in device-id of
-# app/boards/mps2_an521_cpu0.overlay, one numbering with phy_model.yaml.
+# The pinball machine's actuators, buttons, bumper sensors and score lamp. How the physics treats the parts, and how the
+# actuators move them, is in phy_model.yaml. The keys are described in docs/io_model.md. address is the controller's device-id in
+# app/boards/mps2_an521_cpu0.overlay, and port the PWM channel or the pin.
 
-# By the names of their nodes in the overlay
-gpio_inputs:
-  button_left: 2
-  button_right: 3
-  bumper_sensor_top: 4
-  bumper_sensor_left: 5
-  bumper_sensor_right: 6
-gpio_outputs:
-  lamp_score: 7
+devices:
+  sg90:
+    type: servo
+    params:
+      min_pulse_us: 500
+      max_pulse_us: 2500
+      max_angle_deg: 180
+      speed_dps: 600
+
+# What the Zephyr node has, by the names in the overlay
+nodes:
+  "*":
+    actuators:
+      servo0: {device: sg90, address: 0, port: 0}
+      servo1: {device: sg90, address: 0, port: 1}
+    gpio_inputs:
+      button_left: {address: 1, port: 0}
+      button_right: {address: 1, port: 1}
+      bumper_sensor_top: {address: 1, port: 2}
+      bumper_sensor_left: {address: 1, port: 3}
+      bumper_sensor_right: {address: 1, port: 4}
+    gpio_outputs:
+      lamp_score: {address: 1, port: 5}
 
 switches:
   left: {gpio_input: button_left}

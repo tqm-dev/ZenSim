@@ -89,7 +89,7 @@ Only what surrounds the source differs from upstream:
 |---|---|
 | `machine/rover.solidcraft` | The SolidCraft design (body, wheels, steering knuckles, drive gear, IMU board, floor and course line) |
 | `machine/urdf/rover/` | The URDF and STL files exported from it |
-| `machine/phy_model.yaml` | The servo's and motor's specifications, friction. The body is `type: dynamic`, the wheels and steering knuckles are `type: jointed`, and the rear wheels are on a differential gear |
+| `machine/phy_model.yaml` | Which motor moves which joint, friction. The body is `type: dynamic`, the wheels and steering knuckles are `type: jointed`, and the rear wheels are on a differential gear |
 | `machine/io_model.yaml` | The sensors and their rates |
 | `machine/panel.js` | The panel in the browser: the buttons and their keys |
 | `docker-compose.yaml`, `control/` | The control server: `server.py` (what each key, stick and button does), `link.py` (UDP to the rover), `remote_control.py` (reads the browser's keys and controllers) |
@@ -104,5 +104,5 @@ Only what surrounds the source differs from upstream:
 - What the keys, sticks and buttons do, driving speed, steering angle: `by_hand()`, `FULL_SPEED` and `FULL_STEER` in `control/server.py`. Then `docker compose -f samples/rover/docker-compose.yaml restart`. The buttons on the screen: `machine/panel.js`. Reload the page.
 - Limits of the speed and the steering angle, size and speed of the course: `driver` in `app/boards/mps2_an521_cpu0.overlay`. Rebuild. If you change the course's size, change the line on the floor too (user parameter `course_r`).
 - How strongly it follows the line: `CONFIG_CEREBRI_B3RB_GAIN_*` in `app/prj.conf`.
-- Motor power, friction with the floor: `machine/phy_model.yaml`.
+- Motor power: `machine/io_model.yaml`. Friction with the floor: `machine/phy_model.yaml`.
 - The vehicle's shape: edit `rover.solidcraft`, set the joints back to 0, save, and run `scripts/export_urdf.py samples/rover`. If you change the wheel radius `wheel_r` or the wheelbase `wheel_base`, change `app/prj.conf` too.

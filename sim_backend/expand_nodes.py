@@ -27,8 +27,7 @@ for each place after the first, moved by the place.
         places:                  # m, from where the design has it: one line for each node
           - [0, 0, 0]
           - [0, 1, 0]
-        prefix: u{i}_            # the names of its parts, {i} from 0: node 1 has u0_
-        device_id_offset: 100    # between the device ids of a node and the next
+        prefix: u{i}_            # the names of its parts, {i} the number of the node, from 0
 
 Or a design may place one node several times as instance copies, with joints only in the first
 placement (the template): SolidCraft exports the moving parts of the other placements as
@@ -41,7 +40,6 @@ frame, so the clone sits where the copy was and moves the same way.
         template: node_1         # the link whose subtree has the joints
         copies: node_{n}         # the links of the template and its copies; {n} a number
         prefix: u{i}_            # the names of copy n's parts: i = n - the template's n
-        device_id_offset: 100    # between the device ids of a node and the next
 
 A clone's names have the template's prefix (that of i = 0, u0_) replaced by
 its own (u1_ ...), and names without it get its own in front. A clone's <mimic> of a joint
@@ -52,8 +50,9 @@ those in another order).
 Every clone is checked against the copy it replaces: the pose of each mesh, with all joints
 at 0, must agree. A mismatch (a joint not at 0 when the model was exported) is an error.
 
-The settings of the machine (phy_model.yaml, io_model.yaml) are written for the first node, and hold for each: a
-part of another node has those of its template, and its devices the first node's ids + `device_id_offset` for each node.
+The settings of the machine (phy_model.yaml, io_model.yaml) are written with the names of the first node's parts, and
+hold for each: a part of another node has those of its template, and is on the same devices as it, of its own Zephyr
+node (that of place or copy i, from 0, is node i).
 Nodes says which part is whose.
 
 Usage (a file of the expanded URDF, for other tools):
@@ -73,7 +72,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 POSE_TOL = 1e-6  # metres, and the same in rotation-matrix units
-NODE_KEYS = ({"template", "copies", "prefix", "device_id_offset"}, {"template", "places", "prefix", "device_id_offset"})
+NODE_KEYS = ({"template", "copies", "prefix"}, {"template", "places", "prefix"})
 
 
 class ExpandError(ValueError):
@@ -81,18 +80,16 @@ class ExpandError(ValueError):
 
 
 def settings(where, s):
-    """The `nodes` settings, checked: {template, prefix, device_id_offset, copies (a regex with the number as a group) or
+    """The `nodes` settings, checked: {template, prefix, copies (a regex with the number as a group) or
     places}."""
+    if isinstance(s, dict) and "device_id_offset" in s:
+        raise ExpandError(f"{where}: device_id_offset is gone: each node has addresses of its own")
     if not isinstance(s, dict) or set(s) not in NODE_KEYS:
-        raise ExpandError(f"{where}: give template, prefix, device_id_offset and either places (where each node stands) or copies "
+        raise ExpandError(f"{where}: give template, prefix and either places (where each node stands) or copies "
                           "(the names of the links, for a design that has all the nodes)")
     template, prefix = str(s["template"]), str(s["prefix"])
     if prefix.count("{i}") != 1 or prefix.replace("{i}", "") == "":
         raise ExpandError(f"{where}: prefix must hold {{i}} once with a name around it, not {prefix!r}")
-    offset = s["device_id_offset"]
-    if isinstance(offset, bool) or not isinstance(offset, int) or offset <= 0:
-        raise ExpandError(f"{where}: device_id_offset must be a whole number above 0 (between the device ids of a node and "
-                          f"the next), not {offset!r}")
     if "places" in s:
         places = s["places"]
         if not isinstance(places, list) or not places or not all(
@@ -100,7 +97,7 @@ def settings(where, s):
                 and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in p)
                 for p in places):
             raise ExpandError(f"{where}: places must be a list of [x, y, z] (m), one for each node, not {places!r}")
-        return {"template": template, "prefix": prefix, "device_id_offset": offset, "places": places}
+        return {"template": template, "prefix": prefix, "places": places}
     copies = str(s["copies"])
     if copies.count("{n}") != 1:
         raise ExpandError(f"{where}: copies must hold {{n}} once (the number of each placement), not {copies!r}")
@@ -108,7 +105,7 @@ def settings(where, s):
     pattern = re.compile(re.escape(head) + r"(\d+)" + re.escape(tail) + "$")
     if not pattern.match(template):
         raise ExpandError(f"{where}: the template {template!r} does not match copies {copies!r}")
-    return {"template": template, "copies": pattern, "prefix": prefix, "device_id_offset": offset}
+    return {"template": template, "copies": pattern, "prefix": prefix}
 
 
 def parse_vec(text, default=(0.0, 0.0, 0.0)):
@@ -425,19 +422,32 @@ class Nodes:
         value = dict(zip(own, values))
         return [(p, value[p] if given[p] == p else other(value[given[p]], self.members[p][0])) for p in matched]
 
-    def device_ids(self, where, parts, pattern, ids):
-        """assign() for device ids."""
-        return self.assign(where, parts, pattern, ids, "ids", lambda did, node: self.device_id(where, did, node))
+    def addresses(self, where, parts, pattern, node, ids, channels):
+        """on_nodes() for the devices: [(part, (Zephyr node, device id, channel))]. `ids` and `channels` are each one, for
+        all the parts, or a list."""
+        lists = {len(v) for v in (ids, channels) if isinstance(v, list)}
+        if len(lists) > 1:
+            raise ExpandError(f"{where}: {len(ids)} addresses and {len(channels)} ports: give as many, or one address for all")
+        values = (ids, channels)
+        if lists:
+            n = lists.pop()
+            values = list(zip(*(v if isinstance(v, list) else [v] * n for v in values)))
+        return [(p, (number, *at)) for p, number, at in self.on_nodes(where, parts, pattern, node, values, "ports")]
 
-    def device_id(self, where, did, node):
-        """The id of the first node's device `did` in another node."""
-        if isinstance(did, bool) or not isinstance(did, int):
-            return did  # an error of the first one too
-        offset = self.settings["device_id_offset"]
-        if did >= offset:
-            raise ExpandError(f"{where}: device {did}: the ids of a node's devices must be below {offset} "
-                              f"(model.nodes.device_id_offset: the next node's are that much above them)")
-        return did + node * offset
+    def on_nodes(self, where, parts, pattern, node, values, what):
+        """assign() for what is on the Zephyr nodes: [(part, the number of its Zephyr node, its value)]. `node`: that
+        number, or None: each part's own node's (that of model.nodes that it is a part of)."""
+        fitted = self.assign(where, parts, pattern, values, what, lambda value, _: value)
+        if node is None:
+            if other := [p for p, _ in fitted if self.count > 1 and p not in self.members]:
+                raise ExpandError(f"{where}: {', '.join(other)} is of the machine as a whole, not of each node (model.nodes): "
+                                  "give node, the number of the Zephyr node that has it")
+            return [(p, self.members.get(p, (0, p))[0], value) for p, value in fitted]
+        matched = {p for p, _ in fitted}
+        if any(i and first in matched for i, first in (self.members.get(p, (0, p)) for p in matched)):
+            raise ExpandError(f"{where}: node {node}: each node (model.nodes) has a part of its own here: leave node out, "
+                              "for each to be on its own")
+        return [(p, node, value) for p, value in fitted]
 
 
 def copy_meshes(root, src_dir, out_dir):

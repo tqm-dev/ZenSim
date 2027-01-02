@@ -23,7 +23,7 @@ the machine's wiring (io_model.yaml `lamps.<name>.gpio_output`). The browser kno
 
 class LampPanel:
     def __init__(self, specs, gpio_output):
-        """`specs`: {name: {"gpio_output"}} (io_config.IoConfig.lamps); `gpio_output(device_id)`:
+        """`specs`: {name: {"gpio_output"}} (io_config.IoConfig.lamps); `gpio_output(address)`:
         whether a GPIO output is active (devices.DeviceHub.gpio_output)."""
         self.specs = specs
         self.gpio_output = gpio_output

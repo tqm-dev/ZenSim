@@ -45,20 +45,20 @@ def micro(v):
 
 class MotionSensorArray:
     def __init__(self, sensors, model, physics, gravity, magnetic, send):
-        """`sensors`: {device_id: spec} (io_config `sensors`; those of other types are left out); `model`: a
-        kinematics.Model; `send(device_id, values)`: takes each sample."""
+        """`sensors`: {Address: spec} (io_config `sensors`; those of other types are left out); `model`: a
+        kinematics.Model; `send(address, values)`: takes each sample."""
         self.physics = physics
         self.gravity = np.asarray(gravity, dtype=float)
         self.magnetic = np.asarray(magnetic, dtype=float)
         self.send = send
         self.sensors = []
-        self.encoders = [(did, s) for did, s in sensors.items() if s["type"] == "encoder"]
+        self.encoders = [(address, s) for address, s in sensors.items() if s["type"] == "encoder"]
         self.values = {s["joint"]: 0.0 for _, s in self.encoders}  # the encoders' joints' last values (rad)
         self.moved = dict(self.values)  # how much of those the joints were moved by hand
-        for did, s in sensors.items():
+        for address, s in sensors.items():
             if "link" in s:
                 place = inverse_rigid(np.array(model.world(s["part"], {}, {}))) @ np.array(model.world(s["link"], {}, {}))
-                self.sensors.append((did, s, place[:3, :3], place[:3, 3]))
+                self.sensors.append((address, s, place[:3, :3], place[:3, 3]))
         self.reset(self.values)
 
     def reset(self, values):
@@ -68,19 +68,19 @@ class MotionSensorArray:
             self.moved[joint] += values[joint] - last
             self.values[joint] = values[joint]
         self.steps = 0
-        self.velocity = {}  # device_id -> the sensor's at its last sample
+        self.velocity = {}  # Address -> the sensor's at its last sample
 
     def after_step(self, dt, values):
         """After each physics step of `dt` seconds, in the simulation's thread; `values`: the joints'."""
         self.steps += 1
         for joint in self.values:
             self.values[joint] = values[joint]
-        for did, s in self.encoders:
+        for address, s in self.encoders:
             if self.steps % s["every"] == 0:
                 counts = s["counts_per_rev"] if s["positive"] == "increase" else -s["counts_per_rev"]
-                self.send(did, {"position": math.floor((self.values[s["joint"]] - self.moved[s["joint"]]) / (2 * math.pi) * counts)})
+                self.send(address, {"position": math.floor((self.values[s["joint"]] - self.moved[s["joint"]]) / (2 * math.pi) * counts)})
         states = {}
-        for did, s, turned, at in self.sensors:
+        for address, s, turned, at in self.sensors:
             if self.steps % s["every"]:
                 continue
             if s["part"] not in states:
@@ -89,15 +89,15 @@ class MotionSensorArray:
             v = v + rot @ np.cross(w, at)
             rot_s = rot @ turned  # the sensor's axes in the world
             if s["type"] == "imu":
-                before = self.velocity.get(did, v)
-                self.velocity[did] = v
+                before = self.velocity.get(address, v)
+                self.velocity[address] = v
                 force = (v - before) / (s["every"] * dt) - self.gravity
-                self.send(did, {"accel": micro(rot_s.T @ force), "gyro": micro(turned.T @ w)})
+                self.send(address, {"accel": micro(rot_s.T @ force), "gyro": micro(turned.T @ w)})
             elif s["type"] == "magnetometer":
-                self.send(did, {"field": micro(rot_s.T @ self.magnetic)})
+                self.send(address, {"field": micro(rot_s.T @ self.magnetic)})
             elif s["type"] == "position":
-                self.send(did, {"place": micro(pos + rot @ at)})
+                self.send(address, {"place": micro(pos + rot @ at)})
             else:
                 d = self.physics.ray(s["part"], pos + rot @ at, -rot_s[:, 2], s["max_range"])
-                self.send(did, {"valid": d is not None, "distance": round((d or 0.0) * 1e6),
+                self.send(address, {"valid": d is not None, "distance": round((d or 0.0) * 1e6),
                                 "velocity": micro((rot_s.T @ v)[:2])})
