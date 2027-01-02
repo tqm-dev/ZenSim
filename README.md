@@ -62,13 +62,13 @@ Each Zephyr node has peripherals of its own, and the Backend emulates a set of t
 |---|---|---|
 | **Node** | The Zephyr node, from 0, as `run_nodes.sh` starts them | `nodes` in `io_model.yaml` |
 | **Device** | A peripheral of the node. Its number counts within the node | `device-id` in the devicetree, `address` in `io_model.yaml` |
-| **Channel** | What is connected to a controller: the PWM channel (servo, ESC, DC motor), the GPIO pin, or the motor of a stepper controller. Sensors have none | `port` in `io_model.yaml` |
+| **Port** | What is connected to a controller: the PWM channel (servo, ESC, DC motor), the GPIO pin, or the motor of a stepper controller. Sensors have none | `port` in `io_model.yaml` |
 
 <p align="center">
   <img src="docs/nodes_and_devices.svg" alt="Binding devices to nodes: nodes 0 to N each have a virtio device of their own, which says which node they are. The Backend has the peripherals of each node apart, with the same device numbers 0, 1, 2 in each, and the parts of the physics are bound to a device of a node">
 </p>
 
-1. **The devicetree numbers the peripherals**, in the `zen,sim-backend` node. The channels follow from the `pwms`, `gpios` and `stepper-ctrl` of the application's nodes:
+1. **The devicetree numbers the peripherals**, in the `zen,sim-backend` node. The ports follow from the `pwms`, `gpios` and `stepper-ctrl` of the application's nodes:
 
    ```dts
    sim-backend {
@@ -86,7 +86,7 @@ Each Zephyr node has peripherals of its own, and the Backend emulates a set of t
    };
    ```
 
-2. **The node starts a session** with the Backend over its virtio device. Its first message, `session`, lists its devices with their channels, and the Backend checks them against the machine's files. From then on, its messages are about this node's devices only.
+2. **The node starts a session** with the Backend over its virtio device. Its first message, `session`, lists its devices with their ports, and the Backend checks them against the machine's files. From then on, its messages are about this node's devices only.
 3. **The machine's files bind the devices to the physics.** `io_model.yaml` says what the nodes have, by name (`"*"`: all nodes, when they are the same), and a part says which actuator moves it:
 
    ```yaml
