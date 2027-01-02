@@ -15,7 +15,6 @@
  * You should have received a copy of the GNU Affero General Public License along with this program. If not, see
  * <https://www.gnu.org/licenses/>.
  */
-/* Between the library's output drivers (sim_pwm.c, sim_stepper.c) and the link to the simulation backend (sim_link.c) */
 /*
  * Link to the simulation backend (sim_backend/device_emulation/sim_frontend_api.yaml), over the node's virtio device
  * (include/zen/sim_virtio.h), which says which node this is: no network is needed.
@@ -43,7 +42,6 @@
 #include <zen/sim_virtio.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/gpio.h>
-#include <zephyr/drivers/pwm.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/atomic.h>

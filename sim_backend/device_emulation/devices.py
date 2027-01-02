@@ -50,7 +50,6 @@ the hub never takes that lock.
 """
 
 import math
-import secrets
 import threading
 
 from device_emulation.address import CONTROLLERS, place
@@ -81,9 +80,9 @@ class Stepper:
     full steps from where the part was when the session started.
 
     The position is exact at each message (the pulses since the last one, with the settings
-    they were made with) and, between messages, runs on at the pulse interval. A message
-    that changes the direction, the microstep resolution or the enable while pulses run
-    carries the count up to the change (sim_frontend_api.yaml)."""
+    they were made with) and, between messages, runs on at the pulse interval. Each message has
+    the count up to it, so also up to a change of the direction, the microstep resolution or the
+    enable (sim_frontend_api.yaml)."""
 
     type = "stepper"
     message = "stepper"
@@ -119,21 +118,13 @@ class Stepper:
 
     def apply(self, inputs, now):
         """Take a message's inputs (sim_frontend_api.yaml StepperInputs, as a dict)."""
-        changes = {k for k in ("enabled", "direction", "microstep")
-                   if k in inputs and inputs[k] != getattr(self, k)}
-        if changes and self.interval_ns > 0 and "step" not in inputs:
-            raise DeviceError(422, f"{place_of(self.spec)}: {', '.join(sorted(changes))} changed while "
-                                   "pulses run: give step.count up to the change in the same message")
-        if "step" in inputs:
-            count, interval = inputs["step"]["count"], inputs["step"]["interval_ns"]
-            if self.enabled:  # the pulses since the last count, made with the settings before this message
-                pulses = (count - self.count) % WRAP
-                self.steps += (1 if self.direction == "positive" else -1) * pulses / self.microstep
-                self._stop_at_limits()
-            self.count, self.interval_ns, self.since = count, interval, now
-        for key in ("enabled", "direction", "microstep"):
-            if key in inputs:
-                setattr(self, key, inputs[key])
+        count = inputs["step"]["count"]
+        if self.enabled:  # the pulses since the last count, made with the settings before this message
+            pulses = (count - self.count) % WRAP
+            self.steps += (1 if self.direction == "positive" else -1) * pulses / self.microstep
+            self._stop_at_limits()
+        self.count, self.interval_ns, self.since = count, inputs["step"]["interval_ns"], now
+        self.enabled, self.direction, self.microstep = inputs["enabled"], inputs["direction"], inputs["microstep"]
 
     def _stop_at_limits(self):
         """At a limit the part stops and the steps past it are lost: counted from the exact
@@ -471,8 +462,7 @@ class GpioOutput:
 class Session:
     """A node's session: `declared` are the (device id, port) that it runs."""
 
-    def __init__(self, sid, declared, outbox):
-        self.id = sid
+    def __init__(self, declared, outbox):
         self.declared = frozenset(declared)
         self.outbox = outbox
 
@@ -537,7 +527,7 @@ class Node:
         self.session = session
         for key in session.declared:
             self.on[key].reset()
-        session.outbox({"type": "session", "session": session.id})
+        session.outbox({"type": "session"})
         for key in sorted(session.declared):
             if isinstance(self.on[key], BinaryInput):
                 self.send(key)
@@ -558,7 +548,7 @@ class Node:
         if dev is None:
             raise DeviceError(404, f"no {what}" + (f": it is a {self.types[did]} device" if did in self.types else ""))
         if not self.holds((did, port)):
-            raise DeviceError(403, f"{what} is not in session {self.session.id}")
+            raise DeviceError(403, f"{what} is not in the node's session")
         if isinstance(dev, BinaryInput):
             raise DeviceError(422, f"{what} is a {'hall sensor' if dev.type == 'hall' else dev.type}: "
                                    "it takes no inputs (an input of the frontend)")
@@ -577,7 +567,7 @@ class Node:
                 d.update(on)
             else:
                 d.setdefault("ports", []).append({"port": port, "type": dev.type, **on})
-        return {"node": self.number, "session": self.session and self.session.id, "devices": list(out.values())}
+        return {"node": self.number, "session": self.session is not None, "devices": list(out.values())}
 
     def state(self, did, values, now):
         if did not in self.types:
@@ -634,33 +624,22 @@ class DeviceHub:
     def start_session(self, number, declared, outbox):
         """A session of node `number`. `declared`: [(device_id, type, [(port, type)], or None for a device that
         has none)]; `outbox`: where its messages go. Sends the session message, then the current value of each of its
-        on/off inputs, and returns the new session's id. It takes the place of the node's session before."""
+        on/off inputs. It takes the place of the node's session before."""
         node = self._node(number)
         kinds = node.check(declared)
         with self.lock:
-            sid = secrets.token_hex(4)
-            node.start(Session(sid, [key for key, _ in kinds], outbox))
-            return sid
+            node.start(Session([key for key, _ in kinds], outbox))
 
-    def _of(self, number, sid):
-        """The node, while `sid` is its session, or None."""
-        node = self.nodes[number]
-        return node if node.session is not None and node.session.id == sid else None
-
-    def end_session(self, number, sid):
+    def end_session(self, number):
         """The node, or its link, is gone: its devices are free (their parts stay where they are)."""
         with self.lock:
-            if node := self._of(number, sid):
-                node.close()
+            self.nodes[number].close()
 
     # ---- outputs of the nodes ----
-    def apply(self, number, sid, did, port, kind, inputs):
+    def apply(self, number, did, port, kind, inputs):
         """A message of a node's session (Node.apply)."""
         with self.lock:
-            node = self._of(number, sid)
-            if node is None:
-                raise DeviceError(409, f"session {sid} is not current")
-            node.apply(did, port, kind, inputs, self.now)
+            self.nodes[number].apply(did, port, kind, inputs, self.now)
 
     def gpio_output(self, at):
         """Whether a GPIO output is active. Without a session nothing drives it: it is not."""

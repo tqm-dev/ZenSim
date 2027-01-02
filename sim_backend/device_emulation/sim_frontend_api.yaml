@@ -114,8 +114,7 @@ info:
       `count` of the first message is where the counting starts (the motor is not energized yet, so the position does not move).
     - At the ends of its range of motion the part stops, and the steps beyond are lost (the motor stalls; their number is
       `lost_steps`, for checking). How many are lost is decided by the exact `count` received from the FE.
-    - A message that changes `enabled`, `direction` or `microstep` while pulses are being sent (`interval_ns` is not 0)
-      must include `step` up to just before the change. Without it, it is an `error`.
+    - Each message has all of these. In one that changes `enabled`, `direction` or `microstep`, `step` is up to just before the change.
     - A part that a session is responsible for does not accept targets from the BE's API for checking (`/api/joints`).
       The BE never moves a part by itself.
     - Which device is which actuator is in the BE's `io_model.yaml` (`actuators`); which part an actuator moves, and how, in `phy_model.yaml` (`actuator` of each part).
@@ -173,7 +172,7 @@ x-messages:
     closed: { $ref: '#/components/schemas/ClosedMessage' }
   example: |
     → {"type":"session","node":0,"devices":[{"device_id":0,"type":"stepper","ports":[{"port":0,"type":"stepper"}]},{"device_id":1,"type":"gpio","ports":[{"port":8,"type":"hall"},{"port":9,"type":"gpio_output"},{"port":10,"type":"gpio_input"}]},{"device_id":2,"type":"imu"}]}
-    ← {"type":"session","session":"7f3c2a91"}
+    ← {"type":"session"}
     ← {"type":"hall","device_id":1,"port":8,"active":false,"edges":0}
     ← {"type":"gpio_input","device_id":1,"port":10,"active":false,"edges":0}
     → {"type":"stepper","device_id":0,"port":0,"enabled":false,"direction":"positive","microstep":1,"step":{"count":0,"interval_ns":0}}
@@ -200,7 +199,7 @@ paths:
                 items: { $ref: '#/components/schemas/NodeInfo' }
               example:
                 - node: 0
-                  session: 7f3c2a91
+                  session: true
                   devices:
                     - device_id: 0
                       type: stepper
@@ -208,7 +207,7 @@ paths:
                         - { port: 0, type: stepper, held: true, part: feeder_gear, joint: feeder_gear_rotate }
                         - { port: 1, type: stepper, held: true, part: turntable, joint: turntable_rotate }
                 - node: 1
-                  session: null
+                  session: false
                   devices:
                     - { device_id: 0, type: imu, held: false, part: body, joint: null }
 
@@ -361,7 +360,7 @@ components:
           Pulses while not energized count too (the BE does not move the position).
         - `interval_ns`: interval of the pulses being sent now. 0 means no pulses are being sent.
         Between messages the BE interpolates with `interval_ns`, and `count` of the next message sets the exact number.
-        When changing the direction or the resolution, include `count` up to just before the change in the same message
+        When the direction, the resolution or the energization changes, `count` is up to just before the change
         (so that the BE can divide the counting at the point of the change).
       type: object
       required: [count, interval_ns]
@@ -372,11 +371,10 @@ components:
 
     StepperMessage:
       description: |
-        Input to a stepper. An omitted item keeps its previous value (at least one input is needed).
+        Input to a stepper: its whole state.
         Send it as soon as pulses start or stop, or the interval, direction, resolution or energization changes.
       type: object
-      required: [type, device_id, port]
-      minProperties: 4
+      required: [type, device_id, port, enabled, direction, microstep, step]
       additionalProperties: false
       properties:
         type: { const: stepper }
@@ -432,10 +430,9 @@ components:
     SessionReply:
       description: Start of the session
       type: object
-      required: [type, session]
+      required: [type]
       properties:
         type: { const: session }
-        session: { description: Identifier of the session (for logs and checking), type: string }
 
     HallMessage:
       description: Value of a Hall sensor. Sent right after the session starts and each time the output changes (one for each increase of `edges` by 1)
@@ -606,8 +603,8 @@ components:
       properties:
         node: { $ref: '#/components/schemas/NodeNumber' }
         session:
-          description: Its session (null when it is not connected)
-          type: [string, 'null']
+          description: Whether it has a session
+          type: boolean
         devices:
           type: array
           items: { $ref: '#/components/schemas/DeviceInfo' }
@@ -656,7 +653,7 @@ components:
         type: { const: stepper }
         port: { $ref: '#/components/schemas/Port' }
         stepper:
-          description: The current input (defaults for items not received)
+          description: The current input (the defaults before the first message)
           type: object
           properties:
             enabled: { type: boolean }

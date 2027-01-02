@@ -132,7 +132,7 @@ class VirtioLink:
         self._runs = 0
         self._inputs = []  # messages for the nodes, for the next step
         self._inputs_lock = threading.Lock()  # the DeviceHub calls _outbox under its own lock
-        self._sessions = {}  # node -> its session's id
+        self._sessions = set()  # the nodes that have one
         self._declared = {}  # node -> [how many devices are still to come, [(device id, kind, port)]]
         threading.Thread(target=self._work, name="virtio-link", daemon=True).start()
 
@@ -225,7 +225,7 @@ class VirtioLink:
             if node not in self._sessions:
                 return  # from before the end of its session
             try:
-                self.devices.apply(node, self._sessions[node], did, port, *output(type, flags, body))
+                self.devices.apply(node, did, port, *output(type, flags, body))
             except DeviceError as e:
                 self._refuse(node, e.status, e.detail, did, port)
         else:
@@ -240,16 +240,17 @@ class VirtioLink:
             else:
                 devices.setdefault((did, CONTROLLERS.get(kind, kind)), []).append((port, kind))
         try:
-            self._sessions[node] = self.devices.start_session(
-                node, [(did, type, ports) for (did, type), ports in devices.items()],
-                lambda msg: self._outbox(node, msg))
+            self.devices.start_session(node, [(did, type, ports) for (did, type), ports in devices.items()],
+                                       lambda msg: self._outbox(node, msg))
+            self._sessions.add(node)
         except DeviceError as e:
             self._refuse(node, e.status, e.detail)
 
     def _end(self, node):
         self._declared.pop(node, None)
         if node in self._sessions:
-            self.devices.end_session(node, self._sessions.pop(node))
+            self._sessions.remove(node)
+            self.devices.end_session(node)
             with self._inputs_lock:  # those of the session
                 self._inputs = [m for m in self._inputs if m[1] != node]
 

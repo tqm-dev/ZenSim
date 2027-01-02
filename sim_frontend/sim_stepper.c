@@ -15,7 +15,6 @@
  * You should have received a copy of the GNU Affero General Public License along with this program. If not, see
  * <https://www.gnu.org/licenses/>.
  */
-/* Between the library's output drivers (sim_pwm.c, sim_stepper.c) and the link to the simulation backend (sim_link.c) */
 /*
  * Stepper motors of the simulation: the power stage (zen,sim-stepper-driver: on or off, micro-steps) and the motion
  * controller (zen,sim-stepper-ctrl). The controller counts the pulses on its step line from the time, at a constant
