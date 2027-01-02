@@ -44,7 +44,7 @@ struct driver_data {
 struct ctrl_config {
 	const struct device *driver;
 	/* Its place in the zen,sim-stepper-controller */
-	uint32_t channel;
+	uint32_t port;
 };
 
 struct ctrl_data {
@@ -118,7 +118,7 @@ static int send(const struct device *ctrl)
 	m.w[1] = (uint32_t)driver->state.micro_step_res;
 	m.d[1] = data->state.moving ? data->state.microstep_interval_ns : 0U;
 
-	return sim_link_send(ctrl, config->channel, &m);
+	return sim_link_send(ctrl, config->port, &m);
 }
 
 /* After a change, without the lock: a motor whose state did not get through is not where the application takes it to be */
@@ -503,7 +503,7 @@ int sim_frontend_get_ctrl(const struct device *dev, struct sim_frontend_ctrl *st
 		     DT_NODE_FULL_NAME(node) ": must be in a zen,sim-stepper-controller");         \
 	static const struct ctrl_config _CONCAT(ctrl_config_, DT_DEP_ORD(node)) = {                \
 		.driver = DEVICE_DT_GET(DT_PHANDLE(node, stepper_driver)),                         \
-		.channel = DT_NODE_CHILD_IDX(node),                                                \
+		.port = DT_NODE_CHILD_IDX(node),                                                \
 	};                                                                                         \
 	static struct ctrl_data _CONCAT(ctrl_data_, DT_DEP_ORD(node)) = {.state.direction = 1};    \
 	DEVICE_DT_DEFINE(node, ctrl_init, NULL, &_CONCAT(ctrl_data_, DT_DEP_ORD(node)),            \

@@ -335,20 +335,20 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // As in include/zen/sim_virtio.h
     internal static class Messages
     {
-        public static byte[] Make(byte type, byte kind = 0, byte flags = 0, ushort device = 0, short channel = -1)
+        public static byte[] Make(byte type, byte kind = 0, byte flags = 0, ushort device = 0, short port = -1)
         {
             var m = new byte[SimVirtio.MessageSize];
             m[0] = type;
             m[2] = kind;
             m[3] = flags;
             BitConverter.GetBytes(device).CopyTo(m, 4);
-            BitConverter.GetBytes(channel).CopyTo(m, 6);
+            BitConverter.GetBytes(port).CopyTo(m, 6);
             return m;
         }
 
         public static ushort Device(byte[] m) => BitConverter.ToUInt16(m, 4);
 
-        public static short Channel(byte[] m) => BitConverter.ToInt16(m, 6);
+        public static short Port(byte[] m) => BitConverter.ToInt16(m, 6);
 
         public static uint Word(byte[] m, int i) => BitConverter.ToUInt32(m, 8 + 4 * i);
 
@@ -381,7 +381,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
                 if(message[0] == Messages.Input && lines.TryGetValue(Line(message), out var gpio))
                 {
-                    gpio.SetInput(Messages.Channel(message), (message[3] & Messages.Active) != 0);
+                    gpio.SetInput(Messages.Port(message), (message[3] & Messages.Active) != 0);
                     return;
                 }
                 if(waiting.Count >= WaitingMax)
@@ -536,7 +536,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             full = false;
         }
 
-        // A channel on a SimVirtioGpio, at the address
+        // A port on a SimVirtioGpio, at the address
         private void Connect(byte[] declaration, uint address)
         {
             if(!(Bus.WhatPeripheralIsAt(address) is SimVirtioGpio gpio))
@@ -548,7 +548,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             gpio.Connect(this, declaration);
         }
 
-        private static Tuple<ushort, short> Line(byte[] m) => Tuple.Create(Messages.Device(m), Messages.Channel(m));
+        private static Tuple<ushort, short> Line(byte[] m) => Tuple.Create(Messages.Device(m), Messages.Port(m));
 
         private bool full;
         private bool session;
@@ -573,30 +573,30 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.lines = Enumerable.Range(0, lines).Select(_ => new Line()).ToArray();
         }
 
-        // By the node's session: the line is the channel of this declaration
+        // By the node's session: the line is the port of this declaration
         public void Connect(SimVirtio link, byte[] declaration)
         {
             lock(Sync)
             {
-                var channel = Messages.Channel(declaration);
-                if(channel < 0 || channel >= lines.Length)
+                var port = Messages.Port(declaration);
+                if(port < 0 || port >= lines.Length)
                 {
-                    this.Log(LogLevel.Error, "There is no line {0}", channel);
+                    this.Log(LogLevel.Error, "There is no line {0}", port);
                     return;
                 }
                 this.link = link;
                 device = Messages.Device(declaration);
-                lines[channel].Output = declaration[2] == Messages.KindGpioOutput;
-                lines[channel].ActiveLow = (declaration[3] & Messages.ActiveLow) != 0;
+                lines[port].Output = declaration[2] == Messages.KindGpioOutput;
+                lines[port].ActiveLow = (declaration[3] & Messages.ActiveLow) != 0;
             }
         }
 
         // From the backend, while no node runs: the switch or the sensor on the line
-        public void SetInput(int channel, bool active)
+        public void SetInput(int port, bool active)
         {
             lock(Sync)
             {
-                var line = lines[channel];
+                var line = lines[port];
                 var level = active != line.ActiveLow;
                 if(level == line.Input)
                 {
@@ -610,15 +610,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         // The level of an output, for the backend. A line that the application has not made an output yet drives nothing
-        public void SendOutput(int channel)
+        public void SendOutput(int port)
         {
             lock(Sync)
             {
-                var line = lines[channel];
+                var line = lines[port];
                 if(line.Output)
                 {
                     line.Sent = line.Direction == DirectionOut && line.Value != line.ActiveLow;
-                    link.OutputChanged(Message(channel, line));
+                    link.OutputChanged(Message(port, line));
                 }
             }
         }
@@ -720,20 +720,20 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
-        private void Changed(int channel, Line line)
+        private void Changed(int port, Line line)
         {
             var active = line.Direction == DirectionOut && line.Value != line.ActiveLow;
             if(line.Output && active != line.Sent)
             {
                 line.Sent = active;
-                link.OutputChanged(Message(channel, line));
+                link.OutputChanged(Message(port, line));
             }
         }
 
-        private byte[] Message(int channel, Line line)
+        private byte[] Message(int port, Line line)
         {
             return Messages.Make(Messages.GpioOutput, Messages.KindGpioOutput, line.Sent ? Messages.Active : (byte)0, device,
-                (short)channel);
+                (short)port);
         }
 
         // Tell the line's interrupt, if there is one and a buffer for it

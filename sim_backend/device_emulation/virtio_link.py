@@ -46,7 +46,7 @@ KINDS = ["", "stepper", "servo", "esc", "motor", "hall", "gpio_input", "gpio_out
          "magnetometer", "position", "encoder"]
 ON = 1  # flags: active, valid, enabled
 POSITIVE = 2
-HEAD = struct.Struct("<BBBBHh")  # type, node, kind, flags, device id, channel (-1: none)
+HEAD = struct.Struct("<BBBBHh")  # type, node, kind, flags, device id, port (-1: none)
 WORDS, LONGS = struct.Struct("<8I"), struct.Struct("<4Q")
 SAMPLES = {"imu": ("accel", "gyro"), "optical_flow": ("distance", "velocity"), "magnetometer": ("field",),
            "position": ("place",), "encoder": ("position",)}
@@ -101,7 +101,7 @@ def encode(node, msg):
         type, kind, flags, words = SAMPLE, KINDS.index(msg["type"]), ON * msg.get("valid", True), [msg["count"]]
         for name in SAMPLES[msg["type"]]:
             words += msg[name] if isinstance(msg[name], (list, tuple)) else [msg[name]]
-    return (HEAD.pack(type, node, kind, flags, msg.get("device_id", 0), msg.get("channel", -1))
+    return (HEAD.pack(type, node, kind, flags, msg.get("device_id", 0), msg.get("port", -1))
             + WORDS.pack(*(w & 0xFFFFFFFF for w in words), *[0] * (8 - len(words))))
 
 
@@ -133,7 +133,7 @@ class VirtioLink:
         self._inputs = []  # messages for the nodes, for the next step
         self._inputs_lock = threading.Lock()  # the DeviceHub calls _outbox under its own lock
         self._sessions = {}  # node -> its session's id
-        self._declared = {}  # node -> [how many devices are still to come, [(device id, kind, channel)]]
+        self._declared = {}  # node -> [how many devices are still to come, [(device id, kind, port)]]
         threading.Thread(target=self._work, name="virtio-link", daemon=True).start()
 
     def advance(self, dt):
@@ -203,7 +203,7 @@ class VirtioLink:
 
     # ---- the nodes' messages, in the simulation's thread ----
     def _take(self, message):
-        type, node, kind, flags, did, channel = HEAD.unpack_from(message)
+        type, node, kind, flags, did, port = HEAD.unpack_from(message)
         body = message[HEAD.size:]
         if type == SESSION:
             version, count = WORDS.unpack(body)[:2]
@@ -216,7 +216,7 @@ class VirtioLink:
                 self._start(node)
         elif type == DEVICE and node in self._declared:
             self._declared[node][0] -= 1
-            self._declared[node][1].append((did, KINDS[kind] if kind < len(KINDS) else f"kind {kind}", channel))
+            self._declared[node][1].append((did, KINDS[kind] if kind < len(KINDS) else f"kind {kind}", port))
             if self._declared[node][0] == 0:
                 self._start(node)
         elif type == RESET:
@@ -225,23 +225,23 @@ class VirtioLink:
             if node not in self._sessions:
                 return  # from before the end of its session
             try:
-                self.devices.apply(node, self._sessions[node], did, channel, *output(type, flags, body))
+                self.devices.apply(node, self._sessions[node], did, port, *output(type, flags, body))
             except DeviceError as e:
-                self._refuse(node, e.status, e.detail, did, channel)
+                self._refuse(node, e.status, e.detail, did, port)
         else:
             self._refuse(node, 400, f"unexpected message {type}")
 
     def _start(self, node):
         _, declared = self._declared.pop(node)
-        devices = {}  # {(device id, its type): its channels, or None}
-        for did, kind, channel in declared:
-            if channel < 0:
+        devices = {}  # {(device id, its type): its ports, or None}
+        for did, kind, port in declared:
+            if port < 0:
                 devices[did, kind] = None
             else:
-                devices.setdefault((did, CONTROLLERS.get(kind, kind)), []).append((channel, kind))
+                devices.setdefault((did, CONTROLLERS.get(kind, kind)), []).append((port, kind))
         try:
             self._sessions[node] = self.devices.start_session(
-                node, [(did, type, channels) for (did, type), channels in devices.items()],
+                node, [(did, type, ports) for (did, type), ports in devices.items()],
                 lambda msg: self._outbox(node, msg))
         except DeviceError as e:
             self._refuse(node, e.status, e.detail)
@@ -259,9 +259,9 @@ class VirtioLink:
                 self._end(node)
             self._changed.notify_all()
 
-    def _refuse(self, node, status, detail, did=0, channel=-1):
+    def _refuse(self, node, status, detail, did=0, port=-1):
         print(f"virtio link: node {node}: {detail}", flush=True)
-        self._put(HEAD.pack(ERROR, node, 0, 0, did, channel) + WORDS.pack(status, *[0] * 7))
+        self._put(HEAD.pack(ERROR, node, 0, 0, did, port) + WORDS.pack(status, *[0] * 7))
 
     def _outbox(self, node, msg):
         self._put(encode(node, msg))

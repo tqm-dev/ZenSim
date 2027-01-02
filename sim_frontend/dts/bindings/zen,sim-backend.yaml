@@ -32,14 +32,14 @@ description: |
             device-id = <1>;
     };
 
-  What the application has on a controller is on a channel of that device, and is found by itself: the
+  What the application has on a controller is on a port of that device, and is found by itself: the
   nodes whose pwms, gpios or stepper-ctrl name the controller. They are recognised by their compatible
   (the application's bindings define them):
 
-    zen,servo, zen,esc, zen,motor                      pwms: the channel is the PWM channel
-    zen,hall-sensor, zen,gpio-input, zen,gpio-output   gpios: the channel is the pin
+    zen,servo, zen,esc, zen,motor                      pwms: the port is the PWM channel
+    zen,hall-sensor, zen,gpio-input, zen,gpio-output   gpios: the port is the pin
     zen,stepper                                        stepper-driver and stepper-ctrl (the simulated ones):
-                                                       the channel is the place of its stepper-ctrl in the
+                                                       the port is the place of its stepper-ctrl in the
                                                        zen,sim-stepper-controller, from 0
 
 compatible: "zen,sim-backend"

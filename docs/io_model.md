@@ -8,7 +8,7 @@ The devices of a machine: what its actuators (motors) are, what each Zephyr node
 - Units are SI unless the key's name has another (`_ms`, `_deg`).
 - **Each Zephyr node has peripherals of its own.** What is on a device is found by the name it has in [`nodes`](#nodes), or by its `address`. When the nodes differ, `node` says which node's it is, from 0.
 - `address` is a peripheral of the node (a PWM, stepper or GPIO controller, or a sensor), an integer from 0. It counts within the node, so two nodes may have the same addresses. It is the `device_id` of [the interface](../sim_backend/device_emulation/sim_frontend_api.yaml): use the same number as in `device-id` of the Sim Frontend's devicetree.
-- `port` is which one on that controller: the PWM channel, the motor of the stepper controller, or the GPIO pin (the `channel` of the interface). It counts within the controller, so two controllers may have the same ports.
+- `port` is which one on that controller: the PWM channel, the motor of the stepper controller, or the GPIO pin. It counts within the controller, so two controllers may have the same ports.
 - The checks and the defaults are implemented in [`sim_backend/io_config.py`](../sim_backend/io_config.py).
 
 ## Overview
@@ -190,7 +190,7 @@ The other types:
 | `magnetometer` | `link`, `rate_hz` | Measures the magnetic field at the part (`magnetic` in `world.mujoco` of `phy_model.yaml`) |
 | `position` | `link`, `rate_hz` | Measures where the part is in the world, as cameras round the room would |
 | `encoder` | `rate_hz`, `counts_per_rev`, `positive` | Measures the angle of the joint that turns the part, in counts. It starts from 0 when the Sim Frontend connects |
-| `hall`, `gpio_input` | None | A dummy: ignores the part's position and takes the value set by the test API `POST /api/dummy_sensors/{node}/{device_id}/{channel}` (the node, the address and the port) |
+| `hall`, `gpio_input` | None | A dummy: ignores the part's position and takes the value set by the test API `POST /api/dummy_sensors/{node}/{device_id}/{port}` (the node, the address and the port) |
 
 | `params` | Description |
 |---|---|

@@ -422,13 +422,13 @@ class Nodes:
         value = dict(zip(own, values))
         return [(p, value[p] if given[p] == p else other(value[given[p]], self.members[p][0])) for p in matched]
 
-    def addresses(self, where, parts, pattern, node, ids, channels):
-        """on_nodes() for the devices: [(part, (Zephyr node, device id, channel))]. `ids` and `channels` are each one, for
+    def addresses(self, where, parts, pattern, node, ids, ports):
+        """on_nodes() for the devices: [(part, (Zephyr node, device id, port))]. `ids` and `ports` are each one, for
         all the parts, or a list."""
-        lists = {len(v) for v in (ids, channels) if isinstance(v, list)}
+        lists = {len(v) for v in (ids, ports) if isinstance(v, list)}
         if len(lists) > 1:
-            raise ExpandError(f"{where}: {len(ids)} addresses and {len(channels)} ports: give as many, or one address for all")
-        values = (ids, channels)
+            raise ExpandError(f"{where}: {len(ids)} addresses and {len(ports)} ports: give as many, or one address for all")
+        values = (ids, ports)
         if lists:
             n = lists.pop()
             values = list(zip(*(v if isinstance(v, list) else [v] * n for v in values)))
