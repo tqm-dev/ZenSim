@@ -24,7 +24,7 @@
 # All nodes are in one Renode, on its switch, so they have the same virtual time. That time only goes on
 # when the simulation backend says so: for each step of the simulation it gives the nodes' virtio devices (SimVirtio.cs)
 # their messages and runs the nodes for the time of the step, over one connection to the server of these devices, on
-# CLOCK_PORT (sim_backend/device_emulation/virtio_link.py). Fails when Renode exits. Needs root and its own network
+# VIRTIO_PORT (sim_backend/device_emulation/virtio_link.py). Fails when Renode exits. Needs root and its own network
 # namespace.
 #
 # With the nodes' UDP port, what comes to the container at UDP_PORT is passed on to that of node 0 (192.0.2.1), at
@@ -40,8 +40,8 @@ HERE=$(dirname "$(readlink -f "$0")")
 TAP_ADDR=192.0.2.254
 # For "auto"
 BACKEND=${BACKEND:-sim-backend:8000}
-# As the port of the backend's RENODE_CLOCK
-CLOCK_PORT=${CLOCK_PORT:-3456}
+# As the port of the backend's RENODE_VIRTIO
+VIRTIO_PORT=${VIRTIO_PORT:-3456}
 # As the first of the container's ports in docker-compose.yaml
 UDP_PORT=${UDP_PORT:-5010}
 
@@ -126,7 +126,7 @@ RUN=$(as_node mktemp -d)
 		emulation SetGlobalQuantum "0.001"
 		emulation SetGlobalAdvanceImmediately true
 		logLevel 1
-		emulation CreateSimVirtioServer "sim_virtio_server" $CLOCK_PORT
+		emulation CreateSimVirtioServer "sim_virtio_server" $VIRTIO_PORT
 	EOF
 } | (as_node tee "$RUN/nodes.resc") > /dev/null
 
@@ -159,7 +159,7 @@ trap 'stop_nodes; exit 0' TERM INT
 
 # An error in a script does not end Renode: the last line of the script opens the server's port
 for ((tries = 0; ; tries++)); do
-	[ -z "$(ss -Hltn "sport = :$CLOCK_PORT")" ] || break
+	[ -z "$(ss -Hltn "sport = :$VIRTIO_PORT")" ] || break
 	if ((tries == 120)) || ! kill -0 "${pids[@]}" 2>/dev/null; then
 		echo "Renode did not start the nodes: see its errors above" >&2
 		stop_nodes

@@ -164,7 +164,7 @@ Settings (environment):
   MAX_LINEAR, MAX_ANGULAR
                   caps on the URDF joint velocity, m/s (0.05) and rad/s (3): the URDF
                   default when the model sets none (10) is too fast to watch
-  RENODE_CLOCK    host:port of Renode's server of the nodes' virtio devices: their link to the devices here, and their
+  RENODE_VIRTIO   host:port of Renode's server of the nodes' virtio devices: their link to the devices here, and their
                   time, which is the simulated time (virtio_link.py). Unset: none
 Run: uvicorn main:app --host 0.0.0.0 --port 8000
 """
@@ -205,7 +205,7 @@ RATE = float(os.environ.get("RATE", "30"))
 if not os.environ.get("SIM_MODEL"):
     sys.exit("error: set SIM_MODEL to the machine's phy_model.yaml")
 SIM_MODEL = Path(os.environ["SIM_MODEL"])
-RENODE_CLOCK = os.environ.get("RENODE_CLOCK")
+RENODE_VIRTIO = os.environ.get("RENODE_VIRTIO")
 
 try:
     MACHINE = Machine(SIM_MODEL, float(os.environ.get("MAX_LINEAR", "0.05")), float(os.environ.get("MAX_ANGULAR", "3")))
@@ -266,10 +266,10 @@ sensors = SensorArray(IO.item_sensors, physics, devices.set_gpio)
 motion_sensors = MotionSensorArray(IO.sensors, model, physics, CONFIG.world["gravity"],
                                    CONFIG.world["mujoco"]["magnetic"], devices.sample)
 _clock = None
-if RENODE_CLOCK:
-    _host, _, _port = RENODE_CLOCK.rpartition(":")
+if RENODE_VIRTIO:
+    _host, _, _port = RENODE_VIRTIO.rpartition(":")
     if not _host or not _port.isdigit():
-        sys.exit(f"error: RENODE_CLOCK must be host:port, not {RENODE_CLOCK!r}")
+        sys.exit(f"error: RENODE_VIRTIO must be host:port, not {RENODE_VIRTIO!r}")
     _clock = VirtioLink((_host, int(_port)), devices)
 try:
     sim = Sim(model, physics, devices, ITEMS, CONFIG.items, _clock, switches, sensors, motion_sensors, lamps)

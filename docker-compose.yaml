@@ -82,8 +82,8 @@ services:
       - "127.0.0.1:${NODE_UDP_PORTS-5010-5017}:5010-5017/udp"
     environment:
       BACKEND: sim-backend:8000
-      # As in RENODE_CLOCK of sim-backend
-      CLOCK_PORT: 3456
+      # As in RENODE_VIRTIO of sim-backend
+      VIRTIO_PORT: 3456
       # The first of ports
       UDP_PORT: 5010
     devices:
@@ -121,7 +121,7 @@ services:
       # The convex pieces of the collision meshes (phy_model.yaml concavity), kept between starts
       MESH_CACHE: /mesh_cache
       # The nodes' time and the messages of their devices: Renode's server of their virtio devices (virtio_link.py)
-      RENODE_CLOCK: renode-sim:3456
+      RENODE_VIRTIO: renode-sim:3456
     ports:
       - "127.0.0.1:${SIM_PORT:-8000}:8000"
     networks: [default, sim-link]
