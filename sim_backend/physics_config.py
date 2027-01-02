@@ -131,7 +131,7 @@ Settings of type kinematic:
                      nodes as "*": a part is on an actuator of its own node. Only a part of the machine as a whole
                      (on none of model.nodes) has it there too
                  name: its name in the `actuators` of that node in io_model.yaml, which say what it is
-                     (device) and where on the node (the address and the port). For a pattern several parts
+                     (device) and where on the node (the device_id and the port). For a pattern several parts
                      match, a list in the order of the parts' names, all with devices of one type. An
                      actuator moves one part
                  positive (increase / decrease): what a step in the positive direction does to the
@@ -277,7 +277,7 @@ ACTUATOR_KEYS = {k: DEVICE_PARAMS[k] | MOUNT_KEYS - {"node", "name"} | {"device"
 ACTUATOR_TYPES = tuple(ACTUATOR_KEYS)
 # Settings that had another name
 RENAMED = {**{k: f"{k}_deg" for k in ("max_angle", "angle_at_zero", "angle_at_lower", "angle_at_upper")},
-           "id": "address"}
+           "id": "device_id", "address": "device_id"}
 PROPELLER = ("thrust", "torque", "rpm", "rotation")  # a part's propeller: what it needs
 PART_DEFAULT_KEYS = {"collision", "simplify", "friction", "concavity"}  # parts.defaults
 SECTIONS = ("model", "world", "parts", "items", "magnets")
@@ -777,9 +777,9 @@ class PhysicsConfig:
             if not any(self.nodes.matches(oid, pattern) for oid in self.parts):
                 continue  # warned about already
             where = f"{self.path}: parts.{pattern}.actuator"
-            if gone := sorted({"id", "address", "port", "device"} & set(a)):
+            if gone := sorted({"id", "address", "device_id", "port", "device"} & set(a)):
                 raise ConfigError(f"{where}: {', '.join(gone)} of an actuator go in io_model.yaml, in nodes: "
-                                  "<name>: {device: <one of devices>, address: 0, port: 0}; give name: <name> here")
+                                  "<name>: {device: <one of devices>, device_id: 0, port: 0}; give name: <name> here")
             node, names = self.zephyr_nodes.of(where, a), a.get("name")
             first = 0 if node is None else node
             of_node = {n: m for (k, n), m in self.io_actuators.items() if k == first}

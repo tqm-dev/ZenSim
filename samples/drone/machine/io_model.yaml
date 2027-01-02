@@ -15,7 +15,7 @@
 # <https://www.gnu.org/licenses/>.
 
 # The drone's actuators and sensors. How the physics treats the parts, and how the actuators move them, is in phy_model.yaml.
-# The keys are described in docs/io_model.md. address is the device-id in
+# The keys are described in docs/io_model.md. device_id is the device-id in
 # app/boards/mps2_an521_cpu0.overlay, and port the PWM channel.
 
 # The speed is that of the airframe model of the open-source flight control (rdd2 of CogniPilot Cerebri), at most
@@ -33,29 +33,29 @@ devices:
 nodes:
   "*":
     actuators:
-      esc0: {device: bldc_5010, address: 0, port: 0}
-      esc1: {device: bldc_5010, address: 0, port: 1}
-      esc2: {device: bldc_5010, address: 0, port: 2}
-      esc3: {device: bldc_5010, address: 0, port: 3}
+      esc0: {device: bldc_5010, device_id: 0, port: 0}
+      esc1: {device: bldc_5010, device_id: 0, port: 1}
+      esc2: {device: bldc_5010, device_id: 0, port: 2}
+      esc3: {device: bldc_5010, device_id: 0, port: 3}
 
 sensors:
   imu:
     part: drone
-    address: 1
+    device_id: 1
     type: imu
     params:
       link: imu
       rate_hz: 500
   position:                 # before flow, whose sample is when position_sensors.c reads both
     part: drone
-    address: 4
+    device_id: 4
     type: position
     params:
       link: imu
       rate_hz: 50
   flow:
     part: drone
-    address: 2
+    device_id: 2
     type: optical_flow
     params:
       link: flow_sensor
@@ -63,7 +63,7 @@ sensors:
       max_range: 8
   magnetometer:
     part: drone
-    address: 3
+    device_id: 3
     type: magnetometer
     params:
       link: imu

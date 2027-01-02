@@ -58,7 +58,7 @@ child-binding:
       type: int
       required: true
       description: |
-        Device id in the backend, within the node, from 0: address in the machine's io_model.yaml.
+        Device id in the backend, within the node, from 0: device_id in the machine's io_model.yaml.
     master-node-only:
       type: boolean
       description: |

@@ -52,7 +52,7 @@ info:
       GET  /abstract_device/{node}/{device_id}   value and state of one device (for checking)
       ```
     - `device_id` is an integer from 0, unique in the node. Which number of which node is which device, and what is on its ports (the type, the part it moves,
-      how a sensor is simulated), is set in the BE's configuration (`io_model.yaml`, which calls `device_id` `address`; the parts that the actuators move in `phy_model.yaml`). The FE knows the numbers of
+      how a sensor is simulated), is set in the BE's configuration (`io_model.yaml`, by the same numbers; the parts that the actuators move in `phy_model.yaml`). The FE knows the numbers of
       its devices and declares them with their types when the session starts.
 
       | Device `type` | Types of its ports |

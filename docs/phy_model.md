@@ -71,7 +71,7 @@ model:
 ```
 
 - **Parts**: a pattern in `parts` that matches a part of node 0 is for that of each node. To change that of another node only, add its own name (`u1_propeller_fr`).
-- **Devices** (`io_model.yaml`): each Zephyr node has peripherals of its own, and as all run the same build they have the same addresses. Write them once, as [`"*"`](io_model.md#nodes).
+- **Devices** (`io_model.yaml`): each Zephyr node has peripherals of its own, and as all run the same build they have the same device ids. Write them once, as [`"*"`](io_model.md#nodes).
 - **Actuators**: leave `node` out. The part of node `n` is moved by the actuator of the same name of Zephyr node `n`.
 - **Sensors, switches, lamps** (`io_model.yaml`): leave `node` out. Each node has its own; the names of the others have the prefix (`u1_start`).
 - **The machine as a whole**: what is on a part outside the nodes is there once, and says its `node`. When node 0 alone has the device, mark it `master-node-only` in the devicetree.
@@ -206,7 +206,7 @@ The forces act on the `dynamic` part that carries the propeller (for a `jointed`
 
 What moves a `kinematic` or `jointed` part. A part can have only one.
 
-Only how the actuator moves the joint is written here. What the actuator is (its type, speed and so on) and where it is on its Zephyr node (the `address` and the `port`) are in `io_model.yaml`; `name` says which one it is.
+Only how the actuator moves the joint is written here. What the actuator is (its type, speed and so on) and where it is on its Zephyr node (the `device_id` and the `port`) are in `io_model.yaml`; `name` says which one it is.
 
 The Zephyr application does not read this file: its devicetree has the motor's values (pulse widths, angles, ranges in steps) of its own. When you change a motor, its fitting or a joint's range, change them there too.
 

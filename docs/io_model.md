@@ -6,8 +6,8 @@ The devices of a machine: what its actuators (motors) are, what each Zephyr node
 - It is read by the Backend at startup. After a change, run `docker compose restart sim-backend`.
 - Unknown keys, out-of-range values and duplicate keys are errors at startup.
 - Units are SI unless the key's name has another (`_ms`, `_deg`).
-- **Each Zephyr node has peripherals of its own.** What is on a device is found by the name it has in [`nodes`](#nodes), or by its `address`. When the nodes differ, `node` says which node's it is, from 0.
-- `address` is a peripheral of the node (a PWM, stepper or GPIO controller, or a sensor), an integer from 0. It counts within the node, so two nodes may have the same addresses. It is the `device_id` of [the interface](../sim_backend/device_emulation/sim_frontend_api.yaml): use the same number as in `device-id` of the Sim Frontend's devicetree.
+- **Each Zephyr node has peripherals of its own.** What is on a device is found by the name it has in [`nodes`](#nodes), or by its `device_id`. When the nodes differ, `node` says which node's it is, from 0.
+- `device_id` is a peripheral of the node (a PWM, stepper or GPIO controller, or a sensor), an integer from 0. It counts within the node, so two nodes may have the same ones. It is that of [the interface](../sim_backend/device_emulation/sim_frontend_api.yaml): use the same number as in `device-id` of the Sim Frontend's devicetree.
 - `port` is which one on that controller: the PWM channel, the motor of the stepper controller, or the GPIO pin. It counts within the controller, so two controllers may have the same ports.
 - The checks and the defaults are implemented in [`sim_backend/io_config.py`](../sim_backend/io_config.py).
 
@@ -39,12 +39,12 @@ devices:
 nodes:
   "*":
     actuators:
-      arm_servo: {device: sg90, address: 0, port: 0}
+      arm_servo: {device: sg90, device_id: 0, port: 0}
     gpio_inputs:
-      button_start: {address: 1, port: 0}
-      stopper_sensor: {address: 1, port: 1}
+      button_start: {device_id: 1, port: 0}
+      stopper_sensor: {device_id: 1, port: 1}
     gpio_outputs:
-      lamp_ready: {address: 1, port: 2}
+      lamp_ready: {device_id: 1, port: 2}
 
 sensors:
   stopper:
@@ -55,7 +55,7 @@ sensors:
       min_force: 0.2
   imu:
     part: body
-    address: 2
+    device_id: 2
     type: imu
     params:
       link: imu
@@ -117,7 +117,7 @@ What the applications have on their controllers. Each node has the sections belo
 nodes:
   "*":
     actuators:
-      arm_servo: {device: sg90, address: 0, port: 0}
+      arm_servo: {device: sg90, device_id: 0, port: 0}
 ```
 
 Then leave `node` out of the actuators, sensors, outputs, switches and lamps:
@@ -132,10 +132,10 @@ Then leave `node` out of the actuators, sensors, outputs, switches and lamps:
 nodes:
   0:
     actuators:
-      arm_servo: {device: sg90, address: 0, port: 0}
+      arm_servo: {device: sg90, device_id: 0, port: 0}
   1:
     actuators:
-      belt_servo: {device: sg90, address: 0, port: 0}
+      belt_servo: {device: sg90, device_id: 0, port: 0}
 ```
 
 A node that has only sensors needs no section: write it as `1: {}`. Nodes of another application can follow the copies of `model.nodes`: write them by their numbers next to `"*"`.
@@ -147,12 +147,12 @@ The node's actuators by name (letters, digits, `_`, `-`). Use the names of the n
 | Key | Description |
 |---|---|
 | `device` | A name in [`devices`](#devices): what the actuator is |
-| `address` | The controller that the actuator is on: a PWM controller (servo, ESC, DC motor) or a stepper controller |
+| `device_id` | The controller that the actuator is on: a PWM controller (servo, ESC, DC motor) or a stepper controller |
 | `port` | The PWM channel, or the place of the motor in the stepper controller, from 0 |
 
 ### gpio_inputs
 
-The node's GPIO inputs by name (letters, digits, `_`, `-`): `address` is the GPIO controller and `port` the pin. Use the names of the nodes in the devicetree, so that the two are easy to compare. The inputs exist whatever is connected to them. A switch or a sensor refers to one by its name in `gpio_input`; a name that is not here is an error, and an input with nothing connected gives a warning in the startup log.
+The node's GPIO inputs by name (letters, digits, `_`, `-`): `device_id` is the GPIO controller and `port` the pin. Use the names of the nodes in the devicetree, so that the two are easy to compare. The inputs exist whatever is connected to them. A switch or a sensor refers to one by its name in `gpio_input`; a name that is not here is an error, and an input with nothing connected gives a warning in the startup log.
 
 ### gpio_outputs
 
@@ -169,8 +169,8 @@ The keys are the names of the sensors (letters, digits, `_`, `-`). The type deci
 | `params` | The settings that only this type takes. Left out for a type that has none |
 | `node` | The Zephyr node that has the sensor, or the input it is connected to. Left out with [`"*"`](#nodes) |
 | `gpio_input` | `contact` and `proximity`: the connected input, one of the node's [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or sensor |
-| `address` | The other types: the sensor, or for `hall` and `gpio_input` the GPIO controller. When `part` is a pattern (`*` and `?`) that matches several parts, a list in the order of the part names. A `part` that matches no part gives a warning in the startup log |
-| `port` | `hall` and `gpio_input`: the pin. A list as for `address`; then `address` may be one for all |
+| `device_id` | The other types: the sensor, or for `hall` and `gpio_input` the GPIO controller. When `part` is a pattern (`*` and `?`) that matches several parts, a list in the order of the part names. A `part` that matches no part gives a warning in the startup log |
+| `port` | `hall` and `gpio_input`: the pin. A list as for `device_id`; then `device_id` may be one for all |
 
 `contact` and `proximity` detect items with the surface of the part, which needs a collision shape. They turn the GPIO input on and off, decided by the threshold alone. `part` is the name of one part.
 
@@ -190,7 +190,7 @@ The other types:
 | `magnetometer` | `link`, `rate_hz` | Measures the magnetic field at the part (`magnetic` in `world.mujoco` of `phy_model.yaml`) |
 | `position` | `link`, `rate_hz` | Measures where the part is in the world, as cameras round the room would |
 | `encoder` | `rate_hz`, `counts_per_rev`, `positive` | Measures the angle of the joint that turns the part, in counts. It starts from 0 when the Sim Frontend connects |
-| `hall`, `gpio_input` | None | A dummy: ignores the part's position and takes the value set by the test API `POST /api/dummy_sensors/{node}/{device_id}/{port}` (the node, the address and the port) |
+| `hall`, `gpio_input` | None | A dummy: ignores the part's position and takes the value set by the test API `POST /api/dummy_sensors/{node}/{device_id}/{port}` (the node, the device id and the port) |
 
 | `params` | Description |
 |---|---|
@@ -202,13 +202,13 @@ The other types:
 
 ## outputs
 
-Outputs that act on a part, by name, with `part`, `type`, `node`, `address` and `port` as for [sensors](#sensors). The only `type` is `gpio_output`, which records the value and does not move the part.
+Outputs that act on a part, by name, with `part`, `type`, `node`, `device_id` and `port` as for [sensors](#sensors). The only `type` is `gpio_output`, which records the value and does not move the part.
 
 ```yaml
 outputs:
   valve:
     part: valve
-    address: 1
+    device_id: 1
     port: 3
     type: gpio_output
 ```

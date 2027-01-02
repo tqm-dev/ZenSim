@@ -15,7 +15,7 @@
 # <https://www.gnu.org/licenses/>.
 
 # The rover's actuators and sensors. How the physics treats the parts, and how the actuators move them, is in phy_model.yaml.
-# The keys are described in docs/io_model.md. address is the device-id in
+# The keys are described in docs/io_model.md. device_id is the device-id in
 # app/boards/mps2_an521_cpu0.overlay, and port the PWM channel.
 
 devices:
@@ -40,20 +40,20 @@ devices:
 nodes:
   "*":
     actuators:
-      steering: {device: steering_servo, address: 0, port: 0}
-      motor: {device: drive_motor, address: 0, port: 1}
+      steering: {device: steering_servo, device_id: 0, port: 0}
+      motor: {device: drive_motor, device_id: 0, port: 1}
 
 sensors:
   imu:
     part: rover
-    address: 1
+    device_id: 1
     type: imu
     params:
       link: imu
       rate_hz: 500
   encoder:
     part: drive_gear
-    address: 2
+    device_id: 2
     type: encoder
     # As with the B3RB's encoder, the count decreases when driving forward
     params:

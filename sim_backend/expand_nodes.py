@@ -83,7 +83,7 @@ def settings(where, s):
     """The `nodes` settings, checked: {template, prefix, copies (a regex with the number as a group) or
     places}."""
     if isinstance(s, dict) and "device_id_offset" in s:
-        raise ExpandError(f"{where}: device_id_offset is gone: each node has addresses of its own")
+        raise ExpandError(f"{where}: device_id_offset is gone: each node has device ids of its own")
     if not isinstance(s, dict) or set(s) not in NODE_KEYS:
         raise ExpandError(f"{where}: give template, prefix and either places (where each node stands) or copies "
                           "(the names of the links, for a design that has all the nodes)")
@@ -427,7 +427,7 @@ class Nodes:
         all the parts, or a list."""
         lists = {len(v) for v in (ids, ports) if isinstance(v, list)}
         if len(lists) > 1:
-            raise ExpandError(f"{where}: {len(ids)} addresses and {len(ports)} ports: give as many, or one address for all")
+            raise ExpandError(f"{where}: {len(ids)} device ids and {len(ports)} ports: give as many, or one device_id for all")
         values = (ids, ports)
         if lists:
             n = lists.pop()

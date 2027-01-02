@@ -61,7 +61,7 @@ Each Zephyr node has peripherals of its own, and the Backend emulates a set of t
 | | Which it is | Where it is written |
 |---|---|---|
 | **Node** | The Zephyr node, from 0, as `run_nodes.sh` starts them | `nodes` in `io_model.yaml` |
-| **Device** | A peripheral of the node. Its number counts within the node | `device-id` in the devicetree, `address` in `io_model.yaml` |
+| **Device** | A peripheral of the node. Its number counts within the node | `device-id` in the devicetree, `device_id` in `io_model.yaml` |
 | **Port** | What is connected to a controller: the PWM channel (servo, ESC, DC motor), the GPIO pin, or the motor of a stepper controller. Sensors have none | `port` in `io_model.yaml` |
 
 <p align="center">
@@ -94,7 +94,7 @@ Each Zephyr node has peripherals of its own, and the Backend emulates a set of t
    nodes:
      "*":
        actuators:
-         servo0: {device: sg90, address: 0, port: 0}
+         servo0: {device: sg90, device_id: 0, port: 0}
    ```
 
    ```yaml
