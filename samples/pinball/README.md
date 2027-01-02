@@ -5,11 +5,11 @@ The buttons are in the browser and reach the Zephyr application (one node, on Re
 The contact sensors on the bumpers arrive as GPIO inputs too, and the application keeps the score. Each time it goes up, the application lights the score lamp in the browser for 0.5 s by a GPIO output.
 
 ```
-Browser ─ switch operation → Backend [switch → GPIO input ON/OFF] → sim_frontend → GPIO (gpio-emul)
+Browser ─ switch operation → Backend [switch → GPIO input ON/OFF] → GPIO (virtio)
   → interrupt → application → PWM → servos in the Backend → flippers
 
-Ball hits a bumper → Backend [sensor decision → GPIO input ON/OFF] → sim_frontend → GPIO → interrupt → application adds the points
-  → GPIO output → sim_frontend → Backend [GPIO output → lamp] → score lamp in the browser
+Ball hits a bumper → Backend [sensor decision → GPIO input ON/OFF] → GPIO → interrupt → application adds the points
+  → GPIO output → Backend [GPIO output → lamp] → score lamp in the browser
 ```
 
 ## Starting

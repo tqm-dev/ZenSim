@@ -6,8 +6,7 @@ The devices of a machine: what its actuators (motors) are, what each Zephyr node
 - It is read by the Backend at startup. After a change, run `docker compose restart sim-backend`.
 - Unknown keys, out-of-range values and duplicate keys are errors at startup.
 - Units are SI unless the key's name has another (`_ms`, `_deg`).
-- **Each Zephyr node has peripherals of its own.** Whatever is on a device therefore says which node's it is, `node`, and then which one: by the name it has in [`nodes`](#nodes), or by its `address`.
-- `node` is the number of the Zephyr node, from 1: the last number of its IP address (`192.0.2.<node>`).
+- **Each Zephyr node has peripherals of its own.** What is on a device is found by the name it has in [`nodes`](#nodes), or by its `address`. When the nodes differ, `node` says which node's it is, from 0.
 - `address` is a peripheral of the node (a PWM, stepper or GPIO controller, or a sensor), an integer from 0. It counts within the node, so two nodes may have the same addresses. It is the `device_id` of [the interface](../sim_backend/device_emulation/sim_frontend_api.yaml): use the same number as in `device-id` of the Sim Frontend's devicetree.
 - `port` is which one on that controller: the PWM channel, the motor of the stepper controller, or the GPIO pin (the `channel` of the interface). It counts within the controller, so two controllers may have the same ports.
 - The checks and the defaults are implemented in [`sim_backend/io_config.py`](../sim_backend/io_config.py).
@@ -38,7 +37,7 @@ devices:
       speed_dps: 600
 
 nodes:
-  1:
+  "*":
     actuators:
       arm_servo: {device: sg90, address: 0, port: 0}
     gpio_inputs:
@@ -50,14 +49,12 @@ nodes:
 sensors:
   stopper:
     part: stopper_sensor
-    node: 1
     gpio_input: stopper_sensor
     type: contact
     params:
       min_force: 0.2
   imu:
     part: body
-    node: 1
     address: 2
     type: imu
     params:
@@ -65,10 +62,10 @@ sensors:
       rate_hz: 500
 
 switches:
-  start: {node: 1, gpio_input: button_start}
+  start: {gpio_input: button_start}
 
 lamps:
-  ready: {node: 1, gpio_output: lamp_ready}
+  ready: {gpio_output: lamp_ready}
 ```
 
 ## devices
@@ -112,25 +109,40 @@ The specifications of the actuators themselves, by name. Several [`actuators`](#
 
 ## nodes
 
-What the applications have on their controllers, by the number of the Zephyr node. Each node has the sections below, all optional. The names count within the node, so two nodes may have the same ones.
+What the applications have on their controllers. Each node has the sections below, all optional.
 
-For nodes that do different work, write each:
+**All nodes the same**: write them once, as `"*"` (with the quotes: YAML needs them). This is for a single node, and for the copies that [`model.nodes`](phy_model.md#modelnodes) in `phy_model.yaml` makes.
 
 ```yaml
 nodes:
-  1:
+  "*":
     actuators:
       arm_servo: {device: sg90, address: 0, port: 0}
-  2:
+```
+
+Then leave `node` out of the actuators, sensors, outputs, switches and lamps:
+
+- What is on a part is on the node of that part, for each of the copies.
+- Each node has a switch or a lamp of its own. With `node`, there is one, on that node.
+- A part of the machine as a whole (outside `model.nodes`) belongs to no node. What is on it says `node`, the number of the node that has it.
+
+**Nodes that differ**: write each by its number, from 0, in the order that `run_nodes.sh` has them. Everything on them then says its `node`. The names count within the node, so two nodes may have the same ones.
+
+```yaml
+nodes:
+  0:
+    actuators:
+      arm_servo: {device: sg90, address: 0, port: 0}
+  1:
     actuators:
       belt_servo: {device: sg90, address: 0, port: 0}
 ```
 
-With [`model.nodes`](phy_model.md#modelnodes) in `phy_model.yaml`, write node 1 only: the others have the same. A node that has only sensors needs no section: write it as `2: {}`.
+A node that has only sensors needs no section: write it as `1: {}`. Nodes of another application can follow the copies of `model.nodes`: write them by their numbers next to `"*"`.
 
 ### actuators
 
-The node's actuators by name (letters, digits, `_`, `-`). Use the names of the nodes in the devicetree, so that the two are easy to compare. An [`actuator`](phy_model.md#actuator) in `phy_model.yaml` refers to one by `node` and `name`; a name that is not here is an error, and an actuator that no part has gives a warning in the startup log.
+The node's actuators by name (letters, digits, `_`, `-`). Use the names of the nodes in the devicetree, so that the two are easy to compare. An [`actuator`](phy_model.md#actuator) in `phy_model.yaml` refers to one by `name`; a name that is not here is an error, and an actuator that no part has gives a warning in the startup log.
 
 | Key | Description |
 |---|---|
@@ -140,11 +152,11 @@ The node's actuators by name (letters, digits, `_`, `-`). Use the names of the n
 
 ### gpio_inputs
 
-The node's GPIO inputs by name (letters, digits, `_`, `-`): `address` is the GPIO controller and `port` the pin. Use the names of the nodes in the devicetree, so that the two are easy to compare. The inputs exist whatever is connected to them. A switch or a sensor refers to one by `node` and its name in `gpio_input`; a name that is not here is an error, and an input with nothing connected gives a warning in the startup log.
+The node's GPIO inputs by name (letters, digits, `_`, `-`): `address` is the GPIO controller and `port` the pin. Use the names of the nodes in the devicetree, so that the two are easy to compare. The inputs exist whatever is connected to them. A switch or a sensor refers to one by its name in `gpio_input`; a name that is not here is an error, and an input with nothing connected gives a warning in the startup log.
 
 ### gpio_outputs
 
-The node's GPIO outputs by name, likewise, on the same controller as inputs or on another. A [lamp](#lamps) refers to one by `node` and its name in `gpio_output`. An output that acts on a part goes in [`outputs`](#outputs).
+The node's GPIO outputs by name, likewise, on the same controller as inputs or on another. A [lamp](#lamps) refers to one by its name in `gpio_output`. An output that acts on a part goes in [`outputs`](#outputs).
 
 ## sensors
 
@@ -155,7 +167,7 @@ The keys are the names of the sensors (letters, digits, `_`, `-`). The type deci
 | `part` | Name of the part the sensor is on |
 | `type` | The type of the sensor (tables below) |
 | `params` | The settings that only this type takes. Left out for a type that has none |
-| `node` | The Zephyr node that has the sensor, or the input it is connected to |
+| `node` | The Zephyr node that has the sensor, or the input it is connected to. Left out with [`"*"`](#nodes) |
 | `gpio_input` | `contact` and `proximity`: the connected input, one of the node's [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or sensor |
 | `address` | The other types: the sensor, or for `hall` and `gpio_input` the GPIO controller. When `part` is a pattern (`*` and `?`) that matches several parts, a list in the order of the part names. A `part` that matches no part gives a warning in the startup log |
 | `port` | `hall` and `gpio_input`: the pin. A list as for `address`; then `address` may be one for all |
@@ -196,7 +208,6 @@ Outputs that act on a part, by name, with `part`, `type`, `node`, `address` and 
 outputs:
   valve:
     part: valve
-    node: 1
     address: 1
     port: 3
     type: gpio_output
@@ -208,7 +219,7 @@ Push buttons operated in the browser, on only while pressed. The keys are the na
 
 | Key | Default | Description |
 |---|---|---|
-| `node` | Required | The Zephyr node that has the connected input |
+| `node` | Each node's own | The Zephyr node that has the connected input. Required when the [nodes](#nodes) are written by number |
 | `gpio_input` | Required | The connected input, one of the node's [`gpio_inputs`](#gpio_inputs). It cannot be shared with another switch or sensor |
 
 Their labels and keys are in the project's panel: see [Writing panel.js](panel.md).
@@ -219,7 +230,7 @@ Lamps shown in the browser, lit while the GPIO output is active. The keys are th
 
 | Key | Default | Description |
 |---|---|---|
-| `node` | Required | The Zephyr node that has the connected output |
+| `node` | Each node's own | The Zephyr node that has the connected output. Required when the [nodes](#nodes) are written by number |
 | `gpio_output` | Required | The connected output, one of the node's [`gpio_outputs`](#gpio_outputs) |
 
 Their labels are in the project's panel: see [Writing panel.js](panel.md).

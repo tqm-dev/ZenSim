@@ -29,10 +29,9 @@ devices:
       max_rpm: 10504
       time_constant_ms: 12.5
 
-# What a Zephyr node has, by the names in the overlay. Each flies one drone: node 1 is written, and the others are
-# the same
+# What a Zephyr node has, by the names in the overlay. Each flies one drone, and all are the same
 nodes:
-  1:
+  "*":
     actuators:
       esc0: {device: bldc_5010, address: 0, port: 0}
       esc1: {device: bldc_5010, address: 0, port: 1}
@@ -42,7 +41,6 @@ nodes:
 sensors:
   imu:
     part: drone
-    node: 1
     address: 1
     type: imu
     params:
@@ -50,7 +48,6 @@ sensors:
       rate_hz: 500
   position:                 # before flow, whose sample is when position_sensors.c reads both
     part: drone
-    node: 1
     address: 4
     type: position
     params:
@@ -58,7 +55,6 @@ sensors:
       rate_hz: 50
   flow:
     part: drone
-    node: 1
     address: 2
     type: optical_flow
     params:
@@ -67,7 +63,6 @@ sensors:
       max_range: 8
   magnetometer:
     part: drone
-    node: 1
     address: 3
     type: magnetometer
     params:

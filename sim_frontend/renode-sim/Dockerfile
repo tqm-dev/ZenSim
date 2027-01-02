@@ -20,7 +20,7 @@
 FROM ubuntu:24.04
 
 # The portable package brings its own .NET; libicu74: for that .NET. iproute2: the TAP port; socat: the
-# nodes' way to the simulation backend
+# nodes' UDP ports
 ARG RENODE_VERSION=1.17.1
 ARG RENODE_SHA256=ac94177678f0ad8f76f0a95bb1b8ad666b448d9a71545b1a06c80b3a847f8d9c
 RUN apt-get update \

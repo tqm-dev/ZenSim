@@ -17,11 +17,12 @@
 openapi: 3.1.0
 info:
   title: ZenSim Sim Frontend interface (abstract_device)
-  version: 2.0.0
+  version: 3.0.0
   description: |
     The interface between the Sim Frontend (each Zephyr node, on Renode's Cortex-M33) and the Sim Backend (FastAPI).
-    The Sim Frontend is the client and connects to the one WebSocket endpoint of the Sim Backend.
-    However many nodes there are, each has one connection of its own. Only the API for checking uses HTTP.
+    Each node has a virtio device (`zen,sim-virtio`), whose two queues carry the messages. Renode hands them on over one TCP
+    connection with the Sim Backend, for all nodes. This file says what the messages mean and describes the API for checking,
+    which is HTTP. Their layout is in `sim_frontend/include/zen/sim_virtio.h`.
 
     ## Principles
     - **Devices are abstract.** The BE does not assume particular driver boards, motors or sensors.
@@ -32,21 +33,21 @@ info:
       or of a sensor (`imu`, `encoder`, ...). What is connected to a controller is on a `channel` of it: a pin of a GPIO controller, a
       channel of a PWM controller (a servo, an ESC, a DC motor), a motor of a stepper controller. Channel numbers count within
       their device, and device ids within their node, so those of two devices, or of two nodes, may be the same. A sensor is one device, without channels.
-    - **Each node has peripherals of its own.** The BE emulates a set of them for each node, and a connection is one node's: its
-      `session` message says which (`node`, from 1). Every `device_id` in the connection's messages, either way, is a device of that
+    - **Each node has peripherals of its own.** The BE emulates a set of them for each node, and a session is one node's: the node's
+      virtio device says which (`node`, from 0). Every `device_id` in its messages, either way, is a device of that
       node. So nodes that run one build have the same numbers, and those of different applications need not differ either.
-      In Zephyr the node's number comes from the last octet of its IPv4 address, and the device ids from `zen,sim-backend` in
+      Renode's script gives the nodes their numbers (`renode/run_nodes.sh`), and the device ids come from `zen,sim-backend` in
       the devicetree.
     - Values a real machine cannot know (such as actual positions) are not returned from the BE to the FE. BE→FE carries only
       what the real machine's sensors and outputs can detect.
     - The completion of a move (`STEPPER_CTRL_EVENT_STEPS_COMPLETED`) is produced inside the FE, as on the real machine. The BE does not return it.
-    - This interface does not exchange time. The BE applies a message when it receives it. The time of the FE (Renode) advances
-      separately from this interface, at each physics step of the BE (`renode_clock.py`).
+    - **Messages and time go together.** For each physics step, the BE gives the nodes their messages and the time to run, and gets
+      back what they sent in that time (`virtio_link.py`). A message for a node is there before the time goes on; one from a node is
+      applied after the next physics step. So what the devices do does not depend on how fast Renode or the BE runs.
       Pulses whose width matters and fast switching are therefore not sent as GPIO edges (they are sent as abstract
       quantities, like `step` of a stepper or the PWM of a servo).
 
       ```
-      WS   /abstract_device/ws             messages between the FE and the BE (x-websocket in this file)
       GET  /abstract_device                the nodes, each with its devices (for checking)
       GET  /abstract_device/{node}/{device_id}   value and state of one device (for checking)
       ```
@@ -79,35 +80,23 @@ info:
 
       Everything but the pressure sensor is implemented. The pressure sensor is a proposal that shows the form; the details of its value will be decided later.
       Hall sensors and `dummy` GPIO inputs ignore the parts' positions. When the BE's test API
-      `POST /api/dummy_sensors/{device_id}/{channel}` `{"active": true|false}` (outside this interface) makes one detect,
+      `POST /api/dummy_sensors/{node}/{device_id}/{channel}` `{"active": true|false}` (outside this interface) makes one detect,
       the session responsible for it receives a `hall` message (`gpio_input` for a GPIO input).
       The `type` of a GPIO message is the same as the type of the channel and differs by direction: `gpio_output` for FE→BE,
       `gpio_input` for BE→FE.
 
-    ## Procedure (WebSocket `/abstract_device/ws`)
-    All messages are JSON text frames, told apart by `type` (listed in `x-websocket`).
-    The FE may send several messages to the BE together in one array (except `session`; they are applied in order).
-    An unknown `type` is skipped (more will be added).
-
-    1. After connecting, declare the devices you are responsible for, and their channels in use, in the first message, `session`. The BE returns `session`
+    ## Procedure
+    1. At start, declare the devices you are responsible for, and their channels in use, with `session`. The BE returns `session`
        and then sends the current value of each of your sensors, one by one. If the declaration does not match the BE's configuration
-       (a device or a channel that is not configured, a different type), the BE sends `error` and closes the connection (close code 1008).
-       - **One connection is one session.** When the connection is lost, the session ends and its devices no longer belong
-         to any session (the parts stay where they are). A device belongs to one session with all its channels; one that the
-         session does not declare takes no messages. A second `session` on the same connection is an `error`.
-       - When another connection declares the same device, the old connection receives `session_closed` (`replaced`) and is closed.
-    2. Right after the session starts, send all current values of the outputs (steppers, GPIO outputs). The BE starts the session's
+       (a device or a channel that is not configured, a different type), the BE sends `error` and there is no session.
+       A device belongs to the node's session with all its channels; one that the session does not declare takes no messages.
+       When the node starts again, its new session takes the place of the one before (the parts stay where they are).
+    2. Right after the session starts, send all current values of the outputs (steppers, PWM, GPIO outputs). The BE starts the session's
        devices from their default state (a stepper is not energized, `positive`, `microstep: 1`, step count 0;
        a GPIO output is not active).
     3. From then on, send a value as soon as it changes. The BE returns nothing for a message it accepts. For a message it does not
-       accept it returns `error` (the connection continues). Messages are applied in the order they were sent.
-       To know that the BE has accepted them, send `sync`. An `error` for an earlier message arrives before
-       the answer to `sync`.
-    4. Even with nothing else to send, the BE sends `keepalive` every `keepalive_ms`. If nothing arrives for 3 times as long, the FE
-       regards the connection as lost and connects again (from step 1, as a new session).
-       The BE (uvicorn) also sends WebSocket pings, so the FE returns pongs (Zephyr's WebSocket client does not
-       do so by itself).
-    5. When the connection is lost, start again from step 1. What was missed is not sent again: in the new session the current values of the
+       accept it returns `error` (the session continues). Messages are applied in the order they were sent.
+    4. When the BE starts again, the node gets `closed` and starts from step 1: in the new session the current values of the
        sensors arrive, and the FE sends all current values of the outputs. `edges` of Hall sensors and GPIO inputs count from 0 in each session.
 
     ## How steppers are handled (BE)
@@ -132,7 +121,6 @@ info:
     - Which device is which actuator is in the BE's `io_model.yaml` (`actuators`); which part an actuator moves, and how, in `phy_model.yaml` (`actuator` of each part).
 
     ## How ESCs and DC motors are handled (BE)
-    - Only the current pulse width matters, so the FE may replace an old value waiting to be sent with a new one.
     - Without a signal (`pulse_ns` 0, before the first signal of the session, after the session has ended) the motor stops.
 
     ## How IMUs, optical flow sensors, magnetometers, position sensors and encoders are handled
@@ -142,7 +130,7 @@ info:
 
     ## How GPIO outputs are handled
     - The FE sends `gpio_output` when the application changes the value of an output pin (setting the same value sends nothing).
-      In Zephyr, gpio-emul calls a callback when an output pin changes (output-wiring), which is how the FE knows.
+      The pins are those of a standard `virtio,gpio` device, which Renode turns into these messages.
     - `active` is the logical value (the FE converts the polarity, such as `GPIO_ACTIVE_LOW` in the devicetree).
     - The BE only records the value and does not move a part (it can be read with the GET for checking).
     - An output of `gpio_outputs` in the BE's `io_model.yaml` lights what it is connected to inside the BE (`lamps` = lamps shown
@@ -152,30 +140,25 @@ info:
     - The BE sends `gpio_input` (`active`, `edges`) each time the input's value changes. It also sends the current value right
       after the session starts (as with Hall sensors).
     - `active` is the logical value. The FE turns it into the pin's level by the polarity in the devicetree (such as `GPIO_ACTIVE_LOW`)
-      and, in Zephyr, sets the input pin of gpio-emul (the application learns of it from an interrupt callback, as on the real machine).
+      and sets the pin of the `virtio,gpio` device (the application learns of it from an interrupt callback, as on the real machine).
     - An input of `sensors` in the BE's `io_model.yaml` ignores the parts' positions and follows what the test API sets.
     - An input of `gpio_inputs` in the BE's `io_model.yaml` follows what it is connected to inside the BE (`switches` = switches
       operated from the browser, `sensors` of type `contact` or `proximity` = parts that detect items). The FE sees no difference.
     - If the FE sends `gpio_output` to a GPIO input, it is an `error` (the BE decides the inputs).
 servers:
-  - url: http://192.0.2.254:8000
-    description: The relay inside the renode-sim container (passes to sim-backend:8000, WebSocket included)
   - url: http://localhost:8000
-    description: For trying it from the host
 
 tags:
   - name: check
     description: For checking (not used for the FE's control)
 
-x-websocket:
-  path: /abstract_device/ws
-  description: Messages between the FE and the BE, told apart by `type`
+x-messages:
+  description: Messages between the FE and the BE, told apart by `type`. Written as JSON here; on the queues they have a layout of their own (sim_virtio.h)
   frontend-to-backend:
     session: { $ref: '#/components/schemas/SessionMessage' }
     stepper: { $ref: '#/components/schemas/StepperMessage' }
     gpio_output: { $ref: '#/components/schemas/GpioOutputMessage' }
     pwm: { $ref: '#/components/schemas/PwmMessage' }
-    sync: { $ref: '#/components/schemas/SyncMessage' }
   backend-to-frontend:
     session: { $ref: '#/components/schemas/SessionReply' }
     hall: { $ref: '#/components/schemas/HallMessage' }
@@ -187,15 +170,10 @@ x-websocket:
     encoder: { $ref: '#/components/schemas/EncoderMessage' }
     pressure: { $ref: '#/components/schemas/PressureMessage' }
     error: { $ref: '#/components/schemas/ErrorMessage' }
-    session_closed: { $ref: '#/components/schemas/SessionClosedMessage' }
-    keepalive: { $ref: '#/components/schemas/KeepaliveMessage' }
-    sync: { $ref: '#/components/schemas/SyncMessage' }
-  close-codes:
-    1000: The end of the session (after `session_closed`)
-    1008: The first message is not `session`, or the declaration does not match the BE's configuration (after `error`)
+    closed: { $ref: '#/components/schemas/ClosedMessage' }
   example: |
-    → {"type":"session","node":1,"devices":[{"device_id":0,"type":"stepper","channels":[{"channel":0,"type":"stepper"}]},{"device_id":1,"type":"gpio","channels":[{"channel":8,"type":"hall"},{"channel":9,"type":"gpio_output"},{"channel":10,"type":"gpio_input"}]},{"device_id":2,"type":"imu"}]}
-    ← {"type":"session","session":"7f3c2a91","keepalive_ms":2000}
+    → {"type":"session","node":0,"devices":[{"device_id":0,"type":"stepper","channels":[{"channel":0,"type":"stepper"}]},{"device_id":1,"type":"gpio","channels":[{"channel":8,"type":"hall"},{"channel":9,"type":"gpio_output"},{"channel":10,"type":"gpio_input"}]},{"device_id":2,"type":"imu"}]}
+    ← {"type":"session","session":"7f3c2a91"}
     ← {"type":"hall","device_id":1,"channel":8,"active":false,"edges":0}
     ← {"type":"gpio_input","device_id":1,"channel":10,"active":false,"edges":0}
     → {"type":"stepper","device_id":0,"channel":0,"enabled":false,"direction":"positive","microstep":1,"step":{"count":0,"interval_ns":0}}
@@ -204,8 +182,6 @@ x-websocket:
     → {"type":"stepper","device_id":0,"channel":0,"enabled":true,"direction":"positive","microstep":16,"step":{"count":3200,"interval_ns":0}}
     ← {"type":"hall","device_id":1,"channel":8,"active":true,"edges":1}
     ← {"type":"gpio_input","device_id":1,"channel":10,"active":true,"edges":1}
-    ← {"type":"keepalive"}
-    ← {"type":"session_closed","reason":"replaced"}
 
 paths:
   /abstract_device:
@@ -223,7 +199,7 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/NodeInfo' }
               example:
-                - node: 1
+                - node: 0
                   session: 7f3c2a91
                   devices:
                     - device_id: 0
@@ -231,7 +207,7 @@ paths:
                       channels:
                         - { channel: 0, type: stepper, held: true, part: feeder_gear, joint: feeder_gear_rotate }
                         - { channel: 1, type: stepper, held: true, part: turntable, joint: turntable_rotate }
-                - node: 2
+                - node: 1
                   session: null
                   devices:
                     - { device_id: 0, type: imu, held: false, part: body, joint: null }
@@ -286,7 +262,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
-              example: { detail: "node 1 has no device 42" }
+              example: { detail: "node 0 has no device 42" }
 
 components:
   parameters:
@@ -306,9 +282,9 @@ components:
 
   schemas:
     NodeNumber:
-      description: Number of the node. An integer from 1
+      description: Number of the node. An integer from 0
       type: integer
-      minimum: 1
+      minimum: 0
 
     DeviceId:
       description: Number of the device. An integer from 0, unique in its node
@@ -341,7 +317,7 @@ components:
     # ---- FE → BE ----
 
     SessionMessage:
-      description: The first message of a connection. Says which node it is, declares the devices that it runs and starts the session
+      description: The first message of a node. Declares the devices that it runs and starts the session
       type: object
       required: [type, node, devices]
       additionalProperties: false
@@ -451,31 +427,15 @@ components:
         period_ns: { type: integer, minimum: 1, examples: [20000000] }
         pulse_ns: { description: 0 is no signal, type: integer, minimum: 0, examples: [1500000] }
 
-    SyncMessage:
-      description: |
-        FE→BE: asks whether the BE has applied the messages so far. BE→FE: the answer (with the same `ref`).
-        An `error` for an earlier message arrives before the answer
-      type: object
-      required: [type, ref]
-      additionalProperties: false
-      properties:
-        type: { const: sync }
-        ref: { type: [integer, string] }
-
     # ---- BE → FE ----
 
     SessionReply:
       description: Start of the session
       type: object
-      required: [type, session, keepalive_ms]
+      required: [type, session]
       properties:
         type: { const: session }
         session: { description: Identifier of the session (for logs and checking), type: string }
-        keepalive_ms:
-          description: |
-            Interval at which the BE sends `keepalive`. If nothing arrives for 3 times as long, the FE regards the connection as lost and connects again
-          type: integer
-          minimum: 1
 
     HallMessage:
       description: Value of a Hall sensor. Sent right after the session starts and each time the output changes (one for each increase of `edges` by 1)
@@ -616,7 +576,8 @@ components:
     ErrorMessage:
       description: |
         A message the BE did not accept. If it is about a message for a channel, `device_id` and `channel` are included.
-        For an error at the start of a session, the BE then closes the connection (1008)
+        For an error at the start of a session, there is no session. The node gets the number of the error (as an HTTP status); its
+        text is in the log of the BE
       type: object
       required: [type, detail]
       properties:
@@ -628,25 +589,13 @@ components:
         - { type: error, device_id: 0, channel: 1, detail: "device 0 channel 1 is a stepper: send stepper, not gpio_output" }
         - { type: error, detail: "device 3: configured as stepper, declared as gpio" }
 
-    SessionClosedMessage:
-      description: The session has ended. The BE closes the connection right after this (1000)
-      type: object
-      required: [type, reason]
-      additionalProperties: false
-      properties:
-        type: { const: session_closed }
-        reason:
-          description: '`replaced` (another connection declared the same device), `shutdown` (the BE is ending)'
-          type: string
-          enum: [replaced, shutdown]
-
-    KeepaliveMessage:
-      description: Sent every `keepalive_ms` when there is nothing else to send
+    ClosedMessage:
+      description: From Renode's device. The BE is another one, or has lost the session. The FE starts again with `session`
       type: object
       required: [type]
       additionalProperties: false
       properties:
-        type: { const: keepalive }
+        type: { const: closed }
 
     # ---- GET for checking ----
 

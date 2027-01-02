@@ -30,7 +30,7 @@ world:
     # restitution of about 0.6 (typical of a steel ball on wood, not measured on PLA)
     solref: [0.003, 0.17]
 
-# node and name of an actuator say which Zephyr node's, as in nodes of io_model.yaml.
+# The name of an actuator is the one in nodes of io_model.yaml.
 # Joint value 0 is the lowered position, and positive hits upward. The left and right servos are mirrored, so
 # their positive is opposite
 parts:
@@ -47,7 +47,6 @@ parts:
   flipper_left:
     type: kinematic
     actuator:
-      node: 1
       name: servo0
       positive: increase
       params:
@@ -55,7 +54,6 @@ parts:
   flipper_right:
     type: kinematic
     actuator:
-      node: 1
       name: servo1
       positive: decrease
       params:

@@ -50,14 +50,14 @@ parts:
 
 Several Zephyr nodes can run a copy of the same part of the machine each (one drone of four, one side of a table). Below, a node is that part of the machine with the Zephyr node that runs it.
 
-The settings in this file and in `io_model.yaml` are written **for node 1 only**, and hold for each. Write `template`, `prefix` and either `places` or `copies`.
+The settings in this file and in `io_model.yaml` are written once, with the names of the parts of node 0, and hold for each. Write `template`, `prefix` and either `places` or `copies`.
 
 | Key | Description |
 |---|---|
-| `template` | The link name of node 1. For `copies`, of the one that has the joints |
+| `template` | The link name of node 0. For `copies`, of the one that has the joints |
 | `places` | For a design that has the node once: where each node stands [m], `[x, y, z]` from where the design has it, one for each node. The headings are the same. The node must be on the ground (`template` and all it carries is copied) |
 | `copies` | For a design that has all the nodes, with the joints in the first only: the form of their link names, with `{n}` as the number (e.g. `"node_{n}"`). Their number, places and headings come from the URDF |
-| `prefix` | The prefix of the names of the nodes' parts (e.g. `"u{i}_"`), `{i}` from 0 (node 2 has `u1_`). The parts of node 1 keep their names. The viewer groups the joints by it |
+| `prefix` | The prefix of the names of the nodes' parts (e.g. `"u{i}_"`), `{i}` the number of the node, from 0 (node 1 has `u1_`). The parts of node 0 keep their names. The viewer groups the joints by it |
 
 ```yaml
 model:
@@ -70,13 +70,13 @@ model:
     prefix: "u{i}_"
 ```
 
-- **Parts**: a pattern in `parts` that matches a part of node 1 is for that of each node. To change that of another node only, add its own name (`u1_propeller_fr`).
-- **Devices** (`io_model.yaml`): each Zephyr node has peripherals of its own, and as all run the same build they have the same addresses. Write [node 1](io_model.md#nodes) only.
-- **Actuators**: write `node: 1`. The part of node `n` is moved by the actuator of the same name of Zephyr node `n`.
-- **Sensors, switches, lamps** (`io_model.yaml`): write `node: 1`. Each node has its own; the names of the others have the prefix (`u1_start`).
-- **The machine as a whole**: what is on a part outside the nodes is there once, on the node written. When node 1 alone has the device, mark it `master-node-only` in the devicetree.
+- **Parts**: a pattern in `parts` that matches a part of node 0 is for that of each node. To change that of another node only, add its own name (`u1_propeller_fr`).
+- **Devices** (`io_model.yaml`): each Zephyr node has peripherals of its own, and as all run the same build they have the same addresses. Write them once, as [`"*"`](io_model.md#nodes).
+- **Actuators**: leave `node` out. The part of node `n` is moved by the actuator of the same name of Zephyr node `n`.
+- **Sensors, switches, lamps** (`io_model.yaml`): leave `node` out. Each node has its own; the names of the others have the prefix (`u1_start`).
+- **The machine as a whole**: what is on a part outside the nodes is there once, and says its `node`. When node 0 alone has the device, mark it `master-node-only` in the devicetree.
 - **Nodes**: `run_nodes.sh auto` in the application's `scripts/run_nodes.sh` starts as many as `model.nodes` has. All run the same build (for nodes with an application of their own each, see the [README](../README.md#an-application-for-each-node)): a change of the number needs no build, only a restart of `sim-backend` and `renode-sim`. Set `CONFIG_ZEN_SIM_FRONTEND_IPV4_FROM_MAC=y`, for each node to know its number.
-- **UDP**: when the nodes have a UDP port (`run_nodes.sh auto <port>`), node 1 is at `127.0.0.1:5010` of this computer, node 2 at 5011 and so on, up to eight (`NODE_UDP_PORTS`, default `5010-5017`).
+- **UDP**: when the nodes have a UDP port (`run_nodes.sh auto <port>`), node 0 is at `127.0.0.1:5010` of this computer, node 1 at 5011 and so on, up to eight (`NODE_UDP_PORTS`, default `5010-5017`).
 
 ## world
 
@@ -206,14 +206,14 @@ The forces act on the `dynamic` part that carries the propeller (for a `jointed`
 
 What moves a `kinematic` or `jointed` part. A part can have only one.
 
-Only how the actuator moves the joint is written here. What the actuator is (its type, speed and so on) and where it is on its Zephyr node (the `address` and the `port`) are in `io_model.yaml`; `node` and `name` say which one it is.
+Only how the actuator moves the joint is written here. What the actuator is (its type, speed and so on) and where it is on its Zephyr node (the `address` and the `port`) are in `io_model.yaml`; `name` says which one it is.
 
 The Zephyr application does not read this file: its devicetree has the motor's values (pulse widths, angles, ranges in steps) of its own. When you change a motor, its fitting or a joint's range, change them there too.
 
 | Key | Description |
 |---|---|
-| `node` | The number of the Zephyr node that has the actuator, from 1 |
-| `name` | A name in [`actuators`](io_model.md#actuators) of that node in `io_model.yaml`: which actuator it is. The type of its device decides what `params` takes. When the pattern matches several parts, a list in the order of the part names, of actuators of one type. An actuator moves one part |
+| `node` | The number of the Zephyr node that has the actuator, from 0. Left out when the nodes are written as [`"*"`](io_model.md#nodes), except on a part of the machine as a whole |
+| `name` | A name in [`actuators`](io_model.md#actuators) of the node in `io_model.yaml`: which actuator it is. The type of its device decides what `params` takes. When the pattern matches several parts, a list in the order of the part names, of actuators of one type. An actuator moves one part |
 | `positive` | `increase` or `decrease`: whether a step in the positive direction (for a servo a larger angle, for an ESC or DC motor its rotation) increases or decreases the joint's value. Left out for a servo with `angle_at_lower_deg` and `angle_at_upper_deg` |
 | `params` | What only that type of device takes (table below). None for an ESC and a DC motor |
 

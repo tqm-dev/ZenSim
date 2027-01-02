@@ -14,8 +14,8 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-# sim_frontend: links the devices of a Zephyr application (the fake stepper and
-# PWM drivers, gpio-emul, its own simulated motion sensors) to the simulation backend (sim_backend). A library of its own: add
+# sim_frontend: links the devices of a Zephyr application (simulated PWM and stepper
+# controllers, GPIO and motion sensors) to the simulation backend (sim_backend). A library of its own: add
 # this folder to ZEPHYR_EXTRA_MODULES.
 name: sim_frontend
 build:

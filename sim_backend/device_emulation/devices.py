@@ -18,10 +18,9 @@
 their inputs and the messages back.
 
 Each node (on Renode) has peripherals of its own, and the backend emulates a set of them for each (`Node`): controllers
-(GPIO, PWM, stepper), with what is connected to them on their channels, and motion sensors. A node connects to the
-backend's WebSocket and starts its session: it says which node it is and which of its devices it runs. The session
-lasts as long as the connection, and what the connection says is about that node's devices only: device ids count
-within the node. `DeviceHub` has the nodes, and is where the rest of the backend gets at them, by Address (node, device
+(GPIO, PWM, stepper), with what is connected to them on their channels, and motion sensors. A node starts its
+session over its virtio device (virtio_link.py): it says which of its devices it runs. The session lasts until the node
+or Renode starts again, and its messages are about that node's devices only: device ids count within the node. `DeviceHub` has the nodes, and is where the rest of the backend gets at them, by Address (node, device
 and channel: address.py): the physics moves and reads the parts that are on them.
 
 While a session holds a device, what is on it moves its part (`drive`, called by the simulation each tick) and the part
@@ -43,10 +42,10 @@ position, an encoder: motion_sensors.py) samples at its rate: each sample goes t
 Outputs: a GPIO output is active or not, as the frontend says. The hub only keeps it.
 
 Messages to a frontend go through the session's `outbox` (a function that takes a message, a
-dict, and must not block: the connection's handler sends them in order).
+dict, and must not block: virtio_link.py gives them to the node with the next step, in order).
 
-Threads: the requests (FastAPI's thread pool and event loop) and the simulation thread share
-the hub under its lock. The simulation thread calls `drive` with the simulation's lock held;
+Threads: the requests (FastAPI's thread pool and event loop) and the simulation thread, which also has the nodes'
+messages, share the hub under its lock. The simulation thread calls `drive` with the simulation's lock held;
 the hub never takes that lock.
 """
 
@@ -470,7 +469,7 @@ class GpioOutput:
 
 
 class Session:
-    """A node's connection: `declared` are the (device id, channel) that it runs."""
+    """A node's session: `declared` are the (device id, channel) that it runs."""
 
     def __init__(self, sid, declared, outbox):
         self.id = sid
@@ -480,7 +479,7 @@ class Session:
 
 class Node:
     """The peripherals of one Zephyr node: `on` {(device id, channel): what is there}, the channel -1 for a motion
-    sensor; `types` {device id: its type}. `session`: that of its connection, or None."""
+    sensor; `types` {device id: its type}. `session`: the current one, or None."""
 
     def __init__(self, number):
         self.number = number
@@ -493,11 +492,11 @@ class Node:
         self.types[at.device_id] = CONTROLLERS.get(dev.type, dev.type)
 
     def holds(self, key):
-        """Whether the node's connection runs what is at `key`."""
+        """Whether the node's session runs what is at `key`."""
         return self.session is not None and key in self.session.declared
 
     def send(self, key):
-        """What is at `key`, as a message to the node, when its connection has it."""
+        """What is at `key`, as a message to the node, when its session has it."""
         if self.holds(key):
             self.session.outbox(self.on[key].message())
 
@@ -532,24 +531,22 @@ class Node:
             raise DeviceError(409, f"node {self.number}: " + "; ".join(problems))
         return kinds
 
-    def start(self, session, keepalive_ms):
-        """A new connection of the node: it takes the place of the one before."""
-        self.close("replaced")
+    def start(self, session):
+        """A new session of the node: it takes the place of the one before."""
+        self.close()
         self.session = session
         for key in session.declared:
             self.on[key].reset()
-        session.outbox({"type": "session", "session": session.id, "keepalive_ms": keepalive_ms})
+        session.outbox({"type": "session", "session": session.id})
         for key in sorted(session.declared):
             if isinstance(self.on[key], BinaryInput):
                 self.send(key)
 
-    def close(self, reason):
-        """End the node's session; its frontend gets session_closed when the reason is the backend's."""
+    def close(self):
+        """End the node's session: its parts stay where they are."""
         s, self.session = self.session, None
         if s is None:
             return
-        if reason != "disconnected":
-            s.outbox({"type": "session_closed", "reason": reason})
         for key in s.declared:
             if isinstance(self.on[key], (Esc, Motor)):
                 self.on[key].reset()  # no signal any more
@@ -571,7 +568,7 @@ class Node:
 
     # ---- for checking ----
     def info(self):
-        """Its devices: each with its channels, or (a motion sensor) the part it is on. held: its connection runs it."""
+        """Its devices: each with its channels, or (a motion sensor) the part it is on. held: its session runs it."""
         out = {}
         for (did, channel), dev in self.on.items():
             d = out.setdefault(did, {"device_id": did, "type": self.types[did]})
@@ -601,10 +598,10 @@ class Node:
 
 
 class DeviceHub:
-    def __init__(self, actuators, sensors=None, outputs=None, nodes=(), keepalive_ms=2000):
+    def __init__(self, actuators, sensors=None, outputs=None, nodes=()):
         """`actuators`, `sensors`, `outputs`: {Address: spec} (physics_config.PhysicsConfig, io_config.IoConfig);
         `nodes`: the numbers of the Zephyr nodes, also of those with nothing on them."""
-        # The devices' time (s): the simulated time given to `drive`, which is the frontend's too (renode_clock.py)
+        # The devices' time (s): the simulated time given to `drive`, which is the frontend's too (virtio_link.py)
         self.now = 0.0
         self.lag = {}  # joint -> where the device is less where its part is
         made = {at: {"servo": Servo, "stepper": Stepper, "esc": Esc, "motor": Motor}[a["type"]](a)
@@ -620,7 +617,6 @@ class DeviceHub:
                        if isinstance(dev, (Stepper, Servo))]
         self.escs = [d for d in made.values() if isinstance(d, Esc)]
         self.motors = [d for d in made.values() if isinstance(d, Motor)]
-        self.keepalive_ms = keepalive_ms
         self.lock = threading.Lock()
 
     def _at(self, at):
@@ -636,14 +632,14 @@ class DeviceHub:
 
     # ---- sessions ----
     def start_session(self, number, declared, outbox):
-        """A connection of node `number`. `declared`: [(device_id, type, [(channel, type)], or None for a device that
+        """A session of node `number`. `declared`: [(device_id, type, [(channel, type)], or None for a device that
         has none)]; `outbox`: where its messages go. Sends the session message, then the current value of each of its
-        on/off inputs, and returns the new session's id. The node's session before it closes (replaced)."""
+        on/off inputs, and returns the new session's id. It takes the place of the node's session before."""
         node = self._node(number)
         kinds = node.check(declared)
         with self.lock:
             sid = secrets.token_hex(4)
-            node.start(Session(sid, [key for key, _ in kinds], outbox), self.keepalive_ms)
+            node.start(Session(sid, [key for key, _ in kinds], outbox))
             return sid
 
     def _of(self, number, sid):
@@ -652,15 +648,10 @@ class DeviceHub:
         return node if node.session is not None and node.session.id == sid else None
 
     def end_session(self, number, sid):
-        """The connection is gone: the node's devices are free (their parts stay where they are)."""
+        """The node, or its link, is gone: its devices are free (their parts stay where they are)."""
         with self.lock:
             if node := self._of(number, sid):
-                node.close("disconnected")
-
-    def close_all(self, reason="shutdown"):
-        with self.lock:
-            for node in self.nodes.values():
-                node.close(reason)
+                node.close()
 
     # ---- outputs of the nodes ----
     def apply(self, number, sid, did, channel, kind, inputs):

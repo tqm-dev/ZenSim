@@ -47,25 +47,25 @@ The 3D models are created with 3D CAD software such as [SolidCraft](https://soli
 The application layer (App) and the common API layer (API) are the same code on the real device and in the simulator. The two differ from the device drivers down.
 
 <p align="center">
-  <img src="docs/zensim_architecture_overview.svg" alt="Architecture overview: below the shared App and API, the real device is on the left and the simulator on the right. The real device is Zephyr on MCU ×N (device drivers) and the parts. The simulator has three blocks side by side: Zephyr on Renode ×N (Cortex-M33, with sim_frontend and the fake drivers), the Backend (sim_backend, MuJoCo physics, URDF+STL 3D model) and the Viewer (Node.js). sim_frontend (WS client) and sim_backend (FastAPI) are connected by a WebSocket, and the Backend's simulation time advances Renode's virtual time (Clock). sim_backend and the browser are connected by HTTP / WebSocket, and the 3D model is exported from Solid Craft. The same 3D model is 3D-printed to build the real machine">
+  <img src="docs/zensim_architecture_overview.svg" alt="Architecture overview: below the shared App and API, the real device is on the left and the simulator on the right. The real device is Zephyr on MCU ×N (device drivers) and the parts. The simulator has three blocks side by side: Zephyr on Renode ×N (Cortex-M33, with sim_frontend and the simulated drivers), the Backend (sim_backend, MuJoCo physics, URDF+STL 3D model) and the Viewer (Node.js). The drivers and sim_backend (FastAPI) are connected by virtio, which also carries the Backend's simulation time to Renode (Clock). sim_backend and the browser are connected by HTTP / WebSocket, and the 3D model is exported from Solid Craft. The same 3D model is 3D-printed to build the real machine">
 </p>
 
 - Real device: device drivers (step-dir, PWM, sensors, ...) operate the real parts (motors, servos, sensors). The project decides the type and number of boards.
-- Simulator: Zephyr runs on Renode's Cortex-M33 (mps2-an521); the project decides the number of nodes. Fake drivers sit below the API, and `sim_frontend` sends their values to the Backend (`sim_backend`, FastAPI) over a WebSocket. The Backend moves the parts with a physics engine (MuJoCo) and the 3D model (URDF+STL). Zephyr's time follows the Backend's simulation time: for each physics step, Renode's External Control API advances the virtual time by the same amount. The 3D models are exported from SolidCraft.
+- Simulator: Zephyr runs on Renode's Cortex-M33 (mps2-an521); the project decides the number of nodes. The simulated drivers of `sim_frontend` sit below the API and exchange their values with the Backend (`sim_backend`, FastAPI) over virtio, and GPIO uses Zephyr's own `virtio,gpio` driver. The Backend moves the parts with a physics engine (MuJoCo) and the 3D model (URDF+STL). Zephyr's time follows the Backend's simulation time: for each physics step, the Backend gives the nodes their inputs, lets Renode run them for the same time and takes their outputs, so the devices act the same however fast Renode runs. The 3D models are exported from SolidCraft.
 - The browser (WebGL) gets its page from the Viewer (Node.js) and talks to the Backend over HTTP / WebSocket.
 
 ### Binding devices to nodes
 
-Each Zephyr node has peripherals of its own, and the Backend emulates a set of them for each: PWM, GPIO and stepper controllers, and sensors. A connection to the Backend is one node's. To the Backend, a device is always *this device of this node*:
+Each Zephyr node has peripherals of its own, and the Backend emulates a set of them for each: PWM, GPIO and stepper controllers, and sensors. To the Backend, a device is always *this device of this node*:
 
 | | Which it is | Where it is written |
 |---|---|---|
-| **Node** | The Zephyr node, from 1: the last number `n` of its IP address, `192.0.2.<n>` | `node` in the machine's files |
+| **Node** | The Zephyr node, from 0, as `run_nodes.sh` starts them | `nodes` in `io_model.yaml` |
 | **Device** | A peripheral of the node. Its number counts within the node | `device-id` in the devicetree, `address` in `io_model.yaml` |
 | **Channel** | What is connected to a controller: the PWM channel (servo, ESC, DC motor), the GPIO pin, or the motor of a stepper controller. Sensors have none | `port` in `io_model.yaml` |
 
 <p align="center">
-  <img src="docs/nodes_and_devices.svg" alt="Binding devices to nodes: nodes 1 to N, with the IP addresses 192.0.2.1 to 192.0.2.N, each open a WebSocket of their own and say which node they are. The Backend has the peripherals of each node apart, with the same device numbers 0, 1, 2 in each, and the parts of the physics are bound to a device of a node">
+  <img src="docs/nodes_and_devices.svg" alt="Binding devices to nodes: nodes 0 to N each have a virtio device of their own, which says which node they are. The Backend has the peripherals of each node apart, with the same device numbers 0, 1, 2 in each, and the parts of the physics are bound to a device of a node">
 </p>
 
 1. **The devicetree numbers the peripherals**, in the `zen,sim-backend` node. The channels follow from the `pwms`, `gpios` and `stepper-ctrl` of the application's nodes:
@@ -75,7 +75,7 @@ Each Zephyr node has peripherals of its own, and the Backend emulates a set of t
        compatible = "zen,sim-backend";
 
        pwm {
-           device = <&fake_pwm>;
+           device = <&sim_pwm>;
            device-id = <0>;
        };
 
@@ -86,13 +86,13 @@ Each Zephyr node has peripherals of its own, and the Backend emulates a set of t
    };
    ```
 
-2. **The node connects** to the Backend's WebSocket (`/abstract_device/ws`). Its first message, `session`, says which node it is and lists its devices with their channels. The Backend checks them against the machine's files. From then on, everything on this connection is about this node's devices only. When another connection comes for the same node, it takes the place of the first.
-3. **The machine's files bind the devices to the physics.** `io_model.yaml` says what each node has, by name, and a part says which actuator of which node moves it:
+2. **The node starts a session** with the Backend over its virtio device. Its first message, `session`, lists its devices with their channels, and the Backend checks them against the machine's files. From then on, its messages are about this node's devices only.
+3. **The machine's files bind the devices to the physics.** `io_model.yaml` says what the nodes have, by name (`"*"`: all nodes, when they are the same), and a part says which actuator moves it:
 
    ```yaml
    # io_model.yaml
    nodes:
-     1:
+     "*":
        actuators:
          servo0: {device: sg90, address: 0, port: 0}
    ```
@@ -102,34 +102,33 @@ Each Zephyr node has peripherals of its own, and the Backend emulates a set of t
    parts:
      flipper_left:
        actuator:
-         node: 1
          name: servo0
    ```
 
-   Sensors, switches and lamps say their `node` in the same way ([`docs/io_model.md`](docs/io_model.md)).
+   Each part is on its own node. When the nodes differ, `nodes` has them by number, and an actuator, a sensor, a switch or a lamp says its `node` ([`docs/io_model.md`](docs/io_model.md#nodes)).
 
 The application and the Backend share no code or settings, only this interface ([`sim_frontend_api.yaml`](sim_backend/device_emulation/sim_frontend_api.yaml)): the build reads no file of the machine.
 
-With several nodes, set `CONFIG_ZEN_SIM_FRONTEND_IPV4_FROM_MAC=y`, which gives each the IP address of its number. What they run can be:
+Several nodes can run:
 
 #### The same application on all nodes
 
-For copies of the same part of a machine, as in the `drone` sample. All nodes run one build, so all have the same device numbers. In the machine's files, write node 1 and let [`model.nodes`](docs/phy_model.md#modelnodes) make the others. A device marked `master-node-only` in the devicetree, such as one that the whole machine shares, is on node 1 only.
+For copies of the same part of a machine, as in the `drone` sample. All nodes run one build, so all have the same device numbers. In the machine's files, write what they have once, as `"*"`, and let [`model.nodes`](docs/phy_model.md#modelnodes) make the copies of the part. A device marked `master-node-only` in the devicetree, such as one that the whole machine shares, is on node 0 only.
 
 #### An application for each node
 
-For nodes that do different work, such as one for the motors and one for the sensors. Each application numbers its own devices, from 0 if you like, and `io_model.yaml` has a section for each node under [`nodes`](docs/io_model.md#nodes).
+For nodes that do different work, such as one for the motors and one for the sensors. Each application numbers its own devices, from 0 if you like, and `io_model.yaml` has a section for each node, `0`, `1` and so on, under [`nodes`](docs/io_model.md#nodes). Nodes that use the network can set `CONFIG_ZEN_SIM_FRONTEND_IPV4_FROM_MAC=y`, which gives node `n` the address `192.0.2.<n + 1>`.
 
 The applications are folders in the project's `app/`, without a `CMakeLists.txt` above them. `--profile build` builds each one. `app/scripts/run_nodes.sh` says which node runs which:
 
 ```bash
-# Node 1 (MAC address 02:00:5e:00:53:01) runs app/motors, node 2 (...:02) app/sensors
+# Node 0 runs app/motors, node 1 app/sensors
 exec /sim_frontend/renode/run_nodes.sh motors,sensors
 ```
 
 | Path | Contents |
 |---|---|
-| `sim_frontend/` | The Sim Frontend library (a Zephyr module): hooks into the fake drivers, and the WebSocket to the Backend |
+| `sim_frontend/` | The Sim Frontend library (a Zephyr module): the simulated drivers, and their virtio link to the Backend |
 | `sim_frontend/renode-sim-builder/`, `renode-sim/` | The container that builds the Zephyr application, and the one that runs it on Renode |
 | `sim_frontend/renode/` | The Renode board definition and the scripts that build the applications and start the nodes |
 | `sim_backend/` | The Backend (FastAPI, physics): `physics/` (physics), `device_emulation/` (device emulation, with the interface specification `sim_frontend_api.yaml`), and at the top level what both of them use |

@@ -19,33 +19,33 @@
 # application's own scripts/run_nodes.sh, the entry point of the renode-sim container, calls it. "auto" for the
 # number: as many as the machine has (model.nodes of its phy_model.yaml), which the backend says.
 # The nodes all run the application in /zen_zephyr. For nodes with an application of their own each, give its folders
-# in /zen_zephyr in place of the number, with commas: with "motors,sensors", node 1 (whose MAC address ends in 01)
-# runs /zen_zephyr/motors and node 2 /zen_zephyr/sensors. A folder may come several times.
+# in /zen_zephyr in place of the number, with commas: with "motors,sensors", node 0
+# runs /zen_zephyr/motors and node 1 /zen_zephyr/sensors. A folder may come several times.
 # All nodes are in one Renode, on its switch, so they have the same virtual time. That time only goes on
-# when the simulation backend says so: it connects to Renode's external control server on CLOCK_PORT
-# (sim_backend/device_emulation/renode_clock.py). Fails when Renode or the proxy exits. Needs root and
-# its own network namespace.
+# when the simulation backend says so: for each step of the simulation it gives the nodes' virtio devices (SimVirtio.cs)
+# their messages and runs the nodes for the time of the step, over one connection to the server of these devices, on
+# CLOCK_PORT (sim_backend/device_emulation/virtio_link.py). Fails when Renode exits. Needs root and its own network
+# namespace.
 #
-# The nodes reach the simulation backend (BACKEND, host:port) at PROXY_ADDR:8000 on the switch,
-# through a proxy on a TAP port of it: nothing else outside. With the nodes' UDP port, what comes
-# to the container at UDP_PORT is passed on to that of node 1 (192.0.2.1), at UDP_PORT + 1 to node 2 and so on, and
-# their answers back (docker-compose.yaml publishes the ports on the host).
+# With the nodes' UDP port, what comes to the container at UDP_PORT is passed on to that of node 0 (192.0.2.1), at
+# UDP_PORT + 1 to node 1 and so on, and their answers back (docker-compose.yaml publishes the ports on the host),
+# through a TAP port of the switch. The nodes reach nothing else outside.
 
 set -euo pipefail
 
 NODES=$1
 NODE_PORT=${2:-}
 HERE=$(dirname "$(readlink -f "$0")")
-# As CONFIG_ZEN_SIM_FRONTEND_BACKEND_ADDR and _PORT
-PROXY_ADDR=192.0.2.254
-PROXY_PORT=8000
+# The container's own address on the switch
+TAP_ADDR=192.0.2.254
+# For "auto"
 BACKEND=${BACKEND:-sim-backend:8000}
 # As the port of the backend's RENODE_CLOCK
 CLOCK_PORT=${CLOCK_PORT:-3456}
 # As the first of the container's ports in docker-compose.yaml
 UDP_PORT=${UDP_PORT:-5010}
 
-# The build that each node runs, from node 1: one for all of them, or one each
+# The build that each node runs, from node 0: one for all of them, or one each
 elfs=()
 if [[ $NODES =~ ^([0-9]+|auto)$ ]]; then
 	elfs=(/zen_zephyr/build-docker/zephyr/zephyr.elf)
@@ -84,7 +84,7 @@ fi
 # A restarted container has a new network namespace, so there is nothing to clean up first
 ip tuntap add dev tap0 mode tap user "$NODE_UID"
 ip link set tap0 addrgenmode none up
-ip addr add "$PROXY_ADDR/24" dev tap0
+ip addr add "$TAP_ADDR/24" dev tap0
 
 as_node() {
 	exec setpriv --reuid "$NODE_UID" --regid "$NODE_GID" --clear-groups \
@@ -95,47 +95,47 @@ as_node() {
 RUN=$(as_node mktemp -d)
 
 # The nodes. The variables are global.*: those without it belong to the machine made last.
-# The last byte of the MAC address is the node id: the node may make its IPv4 address 192.0.2.<id> from it
+# The last byte of the MAC address is the number of the node + 1, as no address ends in 0: the node may make its
+# IPv4 address 192.0.2.<that> from it
 {
 	cat <<-EOF
 		include @$HERE/LAN91C111.cs
 		include @$HERE/HostTap.cs
+		include @$HERE/SimVirtio.cs
 		emulation CreateSwitch "switch"
 		emulation CreateHostTap "tap0" "tap"
 		connector Connect host.tap switch
 	EOF
-	for ((id = 1; id <= NODES; id++)); do
+	for ((id = 0; id < NODES; id++)); do
 		cat <<-EOF
 			\$global.name="node$id"
-			\$global.elf=@${elfs[id - 1]:-${elfs[0]}}
-			\$global.mac="$(printf '02:00:5e:00:53:%02x' "$id")"
+			\$global.elf=@${elfs[id]:-${elfs[0]}}
+			\$global.mac="$(printf '02:00:5e:00:53:%02x' $((id + 1)))"
 			include @$HERE/node.resc
+			sysbus.sim_virtio Node $id
+			macro reset
+			"""
+			sysbus LoadELF @${elfs[id]:-${elfs[0]}}
+			"""
 		EOF
 	done
 	# The quantum: how often the nodes wait for each other, and so the most a packet between them takes.
 	# AdvanceImmediately: Renode does not hold the virtual time back to real time itself.
-	# The log: the consoles are at INFO (1); the server would write a line for each step
+	# The log: the consoles are at INFO (1)
 	cat <<-EOF
 		emulation SetGlobalQuantum "0.001"
 		emulation SetGlobalAdvanceImmediately true
 		logLevel 1
-		emulation CreateExternalControlServer "clock" $CLOCK_PORT
-		logLevel 2 clock
+		emulation CreateSimVirtioServer "sim_virtio_server" $CLOCK_PORT
 	EOF
 } | (as_node tee "$RUN/nodes.resc") > /dev/null
 
 pids=()
 
-# One connection to the backend for each connection of a node; from the switch only. Errors only
-# (-d0): its warnings come with every connection
-(as_node socat -d0 "TCP-LISTEN:$PROXY_PORT,bind=$PROXY_ADDR,reuseaddr,fork" "TCP:$BACKEND") \
-	> >(exec sed -u "s/^/[proxy] /") 2>&1 &
-pids+=($!)
-
 # One process for each sender, for as long as it sends
 if [ -n "$NODE_PORT" ]; then
-	for ((id = 1; id <= NODES; id++)); do
-		(as_node socat -d0 -T10 "UDP4-LISTEN:$((UDP_PORT + id - 1)),reuseaddr,fork" "UDP4:192.0.2.$id:$NODE_PORT") \
+	for ((id = 0; id < NODES; id++)); do
+		(as_node socat -d0 -T10 "UDP4-LISTEN:$((UDP_PORT + id)),reuseaddr,fork" "UDP4:192.0.2.$((id + 1)):$NODE_PORT") \
 			> >(exec sed -u "s/^/[udp$id] /") 2>&1 &
 		pids+=($!)
 	done
@@ -144,13 +144,13 @@ fi
 # Renode's console, where the errors of a script come out, ends Renode at the end of its input: an input
 # that never ends
 exec 3<> <(:)
-# Of Renode's log, only the consoles, as "[node1 12.345s] text" with the node's virtual time, and what
+# Of Renode's log, only the consoles, as "[node0 12.345s] text" with the node's virtual time, and what
 # is a warning or worse
 (as_node env -C "$RUN" HOME="$RUN" renode --disable-gui --console --plain -e "include @$RUN/nodes.resc") \
 	<&3 > >(exec sed -unE -f "$HERE/log.sed") 2>&1 &
 pids+=($!)
 
-stop_node_count() {
+stop_nodes() {
 	trap - TERM INT
 	kill "${pids[@]}" 2>/dev/null || true
 	wait
@@ -171,7 +171,7 @@ done
 
 status=0
 wait -n "${pids[@]}" || status=$?
-echo "Renode or the proxy exited with status $status: stopping the other" >&2
+echo "Renode or a UDP relay exited with status $status: stopping the others" >&2
 stop_nodes
 sleep 0.5 # for the filters to write the last lines
 exit 1

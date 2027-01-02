@@ -73,12 +73,11 @@ services:
       context: ./sim_frontend/renode-sim
       args: *args
     init: true
-    # The nodes are on Renode's switch. The container is only on sim-link, to reach sim-backend through
-    # the proxy of run_nodes.sh, and for sim-backend to run the nodes' time; and on node-ports, for the
-    # port below
+    # The nodes are on Renode's switch. The container is only on sim-link, for sim-backend to run the
+    # nodes' time and to exchange their devices' messages; and on node-ports, for the port below
     networks: [sim-link, node-ports]
     # The nodes' UDP port, when the application's scripts/run_nodes.sh gives one: programs on this computer
-    # reach node 1 at the first port here, node 2 at the next and so on (eight ports; empty: any)
+    # reach node 0 at the first port here, node 1 at the next and so on (eight ports; empty: any)
     ports:
       - "127.0.0.1:${NODE_UDP_PORTS-5010-5017}:5010-5017/udp"
     environment:
@@ -98,7 +97,7 @@ services:
       renode-sim-builder:
         condition: service_completed_successfully
         required: false
-      # The nodes try again until the backend answers
+      # The nodes stand still until the backend runs their time
       sim-backend:
         condition: service_started
     volumes:
@@ -121,7 +120,7 @@ services:
       SIM_MODEL: /machine/phy_model.yaml
       # The convex pieces of the collision meshes (phy_model.yaml concavity), kept between starts
       MESH_CACHE: /mesh_cache
-      # The nodes' time: Renode runs them for the length of each physics step (renode_clock.py)
+      # The nodes' time and the messages of their devices: Renode's server of their virtio devices (virtio_link.py)
       RENODE_CLOCK: renode-sim:3456
     ports:
       - "127.0.0.1:${SIM_PORT:-8000}:8000"

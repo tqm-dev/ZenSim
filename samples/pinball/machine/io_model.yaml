@@ -29,7 +29,7 @@ devices:
 
 # What the Zephyr node has, by the names in the overlay
 nodes:
-  1:
+  "*":
     actuators:
       servo0: {device: sg90, address: 0, port: 0}
       servo1: {device: sg90, address: 0, port: 1}
@@ -43,14 +43,13 @@ nodes:
       lamp_score: {address: 1, port: 5}
 
 switches:
-  left: {node: 1, gpio_input: button_left}
-  right: {node: 1, gpio_input: button_right}
+  left: {gpio_input: button_left}
+  right: {gpio_input: button_right}
 
 # The bumpers' contact sensors
 sensors:
   bumper_top:
     part: bumper_top_sensor
-    node: 1
     gpio_input: bumper_sensor_top
     type: contact
     params:
@@ -59,7 +58,6 @@ sensors:
       hold_ms: 20             # the application does not miss short hits, and chatter counts as one
   bumper_left:
     part: bumper_left_sensor
-    node: 1
     gpio_input: bumper_sensor_left
     type: contact
     params:
@@ -68,7 +66,6 @@ sensors:
       hold_ms: 20
   bumper_right:
     part: bumper_right_sensor
-    node: 1
     gpio_input: bumper_sensor_right
     type: contact
     params:
@@ -77,7 +74,7 @@ sensors:
       hold_ms: 20
 
 lamps:
-  score: {node: 1, gpio_output: lamp_score}
+  score: {gpio_output: lamp_score}
 
 display:
   labels: {ball: Ball}

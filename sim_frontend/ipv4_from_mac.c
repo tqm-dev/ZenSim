@@ -17,14 +17,14 @@
  */
 
 /* The node's IPv4 address from its MAC address (CONFIG_ZEN_SIM_FRONTEND_IPV4_FROM_MAC): 192.0.2.x/24, x the
- * last byte of the MAC address, which renode/run_nodes.sh makes the node id
+ * last byte of the MAC address, which renode/run_nodes.sh makes the number of the node + 1
  */
 
 #include <zephyr/init.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/net/net_if.h>
 
-LOG_MODULE_DECLARE(sim_frontend, CONFIG_ZEN_SIM_FRONTEND_LOG_LEVEL);
+LOG_MODULE_REGISTER(sim_ipv4, CONFIG_ZEN_SIM_FRONTEND_LOG_LEVEL);
 
 static int ipv4_from_mac(void)
 {

@@ -38,7 +38,7 @@ devices:
 
 # What the Zephyr node has, by the names in the overlay
 nodes:
-  1:
+  "*":
     actuators:
       steering: {device: steering_servo, address: 0, port: 0}
       motor: {device: drive_motor, address: 0, port: 1}
@@ -46,7 +46,6 @@ nodes:
 sensors:
   imu:
     part: rover
-    node: 1
     address: 1
     type: imu
     params:
@@ -54,7 +53,6 @@ sensors:
       rate_hz: 500
   encoder:
     part: drive_gear
-    node: 1
     address: 2
     type: encoder
     # As with the B3RB's encoder, the count decreases when driving forward

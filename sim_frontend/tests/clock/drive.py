@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 
 import mujoco
 
-from device_emulation.renode_clock import RenodeClock
+from device_emulation.virtio_link import VirtioLink
 
 MODEL = """<mujoco><option timestep="{}"/><worldbody><geom type="plane" size="1 1 1"/>
 <body pos="0 0 1"><freejoint/><geom size=".1 .1 .1" type="box"/></body></worldbody></mujoco>"""
@@ -30,7 +30,7 @@ MODEL = """<mujoco><option timestep="{}"/><worldbody><geom type="plane" size="1 
 model = mujoco.MjModel.from_xml_string(MODEL.format(sys.argv[1]))
 data = mujoco.MjData(model)
 dt = model.opt.timestep
-clock = RenodeClock(("renode-sim", 3456))
+clock = VirtioLink(("renode-sim", 3456), None)  # the node has no session
 while not clock.stats()["connected"]:
     time.sleep(0.1)
 

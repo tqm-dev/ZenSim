@@ -23,7 +23,7 @@ description: |
   motion sensor.
 
     pwm {
-            device = <&fake_pwm>;
+            device = <&sim_pwm>;
             device-id = <0>;
     };
 
@@ -38,8 +38,8 @@ description: |
 
     zen,servo, zen,esc, zen,motor                      pwms: the channel is the PWM channel
     zen,hall-sensor, zen,gpio-input, zen,gpio-output   gpios: the channel is the pin
-    zen,stepper                                        stepper-driver and stepper-ctrl (the fake ones): the
-                                                       channel is the place of its stepper-ctrl in the
+    zen,stepper                                        stepper-driver and stepper-ctrl (the simulated ones):
+                                                       the channel is the place of its stepper-ctrl in the
                                                        zen,sim-stepper-controller, from 0
 
 compatible: "zen,sim-backend"
@@ -51,7 +51,7 @@ child-binding:
       type: phandle
       required: true
       description: |
-        The peripheral: a zephyr,fake-pwm (with a frequency), zephyr,gpio-emul or
+        The peripheral: a zen,sim-pwm, virtio,gpio (in sim_virtio_gpio0) or
         zen,sim-stepper-controller node, or a sensor of this library: zen,sim-imu,
         zen,sim-optical-flow, zen,sim-magnetometer, zen,sim-position or zen,sim-encoder
     device-id:
@@ -62,5 +62,5 @@ child-binding:
     master-node-only:
       type: boolean
       description: |
-        A device that only the master node (node 1, the first) has, such as one of the machine as a
+        A device that only the master node (node 0, the first) has, such as one of the machine as a
         whole.

@@ -14,20 +14,17 @@
 # You should have received a copy of the GNU Affero General Public License along with this program. If not, see
 # <https://www.gnu.org/licenses/>.
 
-if(CONFIG_ZEN_SIM_FRONTEND)
-  zephyr_library_named(zen_sim_frontend)
-  zephyr_library_sources(sim_frontend.c)
-  zephyr_library_sources_ifdef(CONFIG_ZEN_SIM_FRONTEND_LINK sim_link.c)
-  zephyr_library_sources_ifdef(CONFIG_ZEN_SIM_FRONTEND_IPV4_FROM_MAC ipv4_from_mac.c)
-  zephyr_library_sources_ifdef(CONFIG_ZEN_SIM_SENSORS sim_sensors.c)
-  zephyr_include_directories(include)
+zephyr_include_directories(include)
 
-  # stepper_fake.h is private to the driver directory; keep it out of the others' include path
-  set_source_files_properties(
-    sim_frontend.c
-    PROPERTIES INCLUDE_DIRECTORIES ${ZEPHYR_BASE}/drivers/stepper
-  )
-endif()
+zephyr_library_named(zen_sim_frontend)
+# For applications that use none of it
+zephyr_library_property(ALLOW_EMPTY TRUE)
+zephyr_library_sources_ifdef(CONFIG_ZEN_SIM_VIRTIO sim_virtio.c)
+zephyr_library_sources_ifdef(CONFIG_ZEN_SIM_FRONTEND_LINK sim_link.c)
+zephyr_library_sources_ifdef(CONFIG_ZEN_SIM_PWM sim_pwm.c)
+zephyr_library_sources_ifdef(CONFIG_ZEN_SIM_STEPPER sim_stepper.c)
+zephyr_library_sources_ifdef(CONFIG_ZEN_SIM_SENSORS sim_sensors.c)
+zephyr_library_sources_ifdef(CONFIG_ZEN_SIM_FRONTEND_IPV4_FROM_MAC ipv4_from_mac.c)
 
 # cmake/project_version.cmake: app_version.h, as Zephyr makes it from a VERSION in the application's folder
 if(DEFINED APP_VERSION_FILE AND NOT TARGET app_version_h)

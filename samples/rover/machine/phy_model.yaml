@@ -20,7 +20,7 @@
 model:
   urdf: urdf/rover/rover.urdf
 
-# node and name of an actuator say which Zephyr node's, as in nodes of io_model.yaml
+# The name of an actuator is the one in nodes of io_model.yaml
 parts:
   ground:
     type: fixed
@@ -35,7 +35,6 @@ parts:
   knuckle_left:
     # 1 rad of steering is 800 µs (straight ahead at 1500 µs)
     actuator:
-      node: 1
       name: steering
       params:
         angle_at_lower_deg: 57.6
@@ -46,7 +45,6 @@ parts:
       differential: [wheel_rear_left, wheel_rear_right]
     collision: none
     actuator:
-      node: 1
       name: motor
       positive: increase
   rover:

@@ -37,9 +37,9 @@ Items (phy_model.yaml `items`): the workpieces the machine handles, each kind a 
 its own (a URDF of one rigid part, items.py), copied as dynamic bodies (gravity and contacts
 move them) as many as are dropped, up to its `max`.
 
-Devices (abstract_device, sim_frontend_api.yaml): each frontend (a node on Renode) connects
-to one WebSocket endpoint, starts a session for the devices it declares by their ids and sends
-their inputs; the session lasts as long as the connection. While a session holds a device, it
+Devices (abstract_device, sim_frontend_api.yaml): each frontend (a node on Renode)
+starts a session for the devices it declares by their ids and sends their inputs, over its virtio device
+(virtio_link.py). While a session holds a device, it
 moves its part (phy_model.yaml's `actuator`s) and the part takes no targets.
 
 API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
@@ -145,12 +145,7 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
   GET  /api/trace/samples.csv, /api/trace/contacts.csv   the recording itself
 
   The Sim Frontend I/F (sim_frontend_api.yaml):
-  WS    /abstract_device/ws              one connection for each Zephyr node: JSON messages with "type"
-                                         (from the frontend also several in one, an array).
-                                         From the frontend: session (first), stepper, pwm, gpio_output,
-                                         sync;
-                                         to it: session, hall, gpio_input, imu, optical_flow, magnetometer, position, encoder, error,
-                                         session_closed, keepalive, sync
+  (The nodes themselves: virtio_link.py)
   GET   /abstract_device                 the nodes, each with its devices (for checking)
   GET   /abstract_device/{node}/{device_id}
                                          a device's state, a controller's with its channels' (for checking)
@@ -169,9 +164,8 @@ Settings (environment):
   MAX_LINEAR, MAX_ANGULAR
                   caps on the URDF joint velocity, m/s (0.05) and rad/s (3): the URDF
                   default when the model sets none (10) is too fast to watch
-  KEEPALIVE_MS    the keepalive interval of the frontends' WebSocket (2000)
-  RENODE_CLOCK    host:port of Renode's external control server, where the frontend's nodes run: their
-                  time is the simulated time (renode_clock.py). Unset: none
+  RENODE_CLOCK    host:port of Renode's server of the nodes' virtio devices: their link to the devices here, and their
+                  time, which is the simulated time (virtio_link.py). Unset: none
 Run: uvicorn main:app --host 0.0.0.0 --port 8000
 """
 
@@ -188,7 +182,7 @@ from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnec
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from physics.geometry import srt_matrix
 from device_emulation.address import Address
@@ -199,9 +193,9 @@ from machine import Machine
 from physics_config import ConfigError
 from sim import MAX_SUBSTEPS, Sim
 from device_emulation.motion_sensors import MotionSensorArray
-from device_emulation.renode_clock import RenodeClock
 from device_emulation.sensors import SensorArray
 from device_emulation.lamps import LampPanel
+from device_emulation.virtio_link import VirtioLink
 from device_emulation.switches import SwitchError, SwitchPanel
 from physics.items import ItemModel
 from physics import item_trace, magnets
@@ -211,7 +205,6 @@ RATE = float(os.environ.get("RATE", "30"))
 if not os.environ.get("SIM_MODEL"):
     sys.exit("error: set SIM_MODEL to the machine's phy_model.yaml")
 SIM_MODEL = Path(os.environ["SIM_MODEL"])
-KEEPALIVE_MS = int(os.environ.get("KEEPALIVE_MS", "2000"))
 RENODE_CLOCK = os.environ.get("RENODE_CLOCK")
 
 try:
@@ -264,7 +257,7 @@ if CONFIG.magnets:  # before Sim, which builds the model again with the items
     except ValueError as e:
         sys.exit(f"error: {SIM_MODEL.name}: {e}")
     print(physics.magnets.describe(), flush=True)
-devices = DeviceHub(CONFIG.actuators, IO.sensors, IO.outputs, IO.zephyr_nodes, keepalive_ms=KEEPALIVE_MS)
+devices = DeviceHub(CONFIG.actuators, IO.sensors, IO.outputs, IO.zephyr_nodes)
 switches = SwitchPanel(IO.switches, devices.set_gpio)
 lamps = LampPanel(IO.lamps, devices.gpio_output)
 PANEL = SIM_MODEL.parent / "panel.js"  # the project's own panel in the viewer (docs/panel.md)
@@ -277,7 +270,7 @@ if RENODE_CLOCK:
     _host, _, _port = RENODE_CLOCK.rpartition(":")
     if not _host or not _port.isdigit():
         sys.exit(f"error: RENODE_CLOCK must be host:port, not {RENODE_CLOCK!r}")
-    _clock = RenodeClock((_host, int(_port)))
+    _clock = VirtioLink((_host, int(_port)), devices)
 try:
     sim = Sim(model, physics, devices, ITEMS, CONFIG.items, _clock, switches, sensors, motion_sensors, lamps)
 except ValueError as e:
@@ -348,7 +341,6 @@ async def lifespan(app):
     print(f"serving {MACHINE.name} ({URDF_PATH}{', nodes expanded' if MACHINE.nodes.count > 1 else ''}): "
           f"{len(model.moving)} moving joints", flush=True)
     yield
-    devices.close_all("shutdown")
     stop.set()
     thread.join(timeout=1)
 
@@ -362,7 +354,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "P
 
 @app.get("/api/nodes", summary="How many nodes the machine has")
 def get_nodes():
-    return {"count": max(IO.zephyr_nodes)}
+    return {"count": max(IO.zephyr_nodes) + 1}
 
 
 def json_response(text):
@@ -655,161 +647,9 @@ async def ws_endpoint_sim_viewer(ws: WebSocket):
         switches.release_all(ws)
 
 
-# ---- The Sim Frontend I/F (abstract_device: sim_frontend_api.yaml) ----
-class Message(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-class DeclaredChannel(Message):
-    channel: int = Field(ge=0)
-    type: Literal["stepper", "servo", "esc", "motor", "hall", "gpio_input", "gpio_output"]
-
-
-class DeclaredController(Message):
-    device_id: int = Field(ge=0)
-    type: Literal["gpio", "pwm", "stepper"]
-    channels: list[DeclaredChannel] = Field(min_length=1)
-
-
-class DeclaredSensor(Message):
-    device_id: int = Field(ge=0)
-    type: Literal["pressure", "imu", "optical_flow", "magnetometer", "position", "encoder"]
-
-
-class SessionMessage(Message):
-    type: Literal["session"]
-    node: int = Field(ge=1)
-    devices: list[Annotated[DeclaredController | DeclaredSensor, Field(discriminator="type")]] = Field(min_length=1)
-
-
-class StepInput(Message):
-    count: int = Field(ge=0, le=(1 << 32) - 1)
-    interval_ns: int = Field(ge=0)
-
-
-class StepperMessage(Message):
-    type: Literal["stepper"]
-    device_id: int = Field(ge=0)
-    channel: int = Field(ge=0)
-    enabled: bool | None = None
-    direction: Literal["positive", "negative"] | None = None
-    microstep: Literal[1, 2, 4, 8, 16, 32, 64, 128, 256] | None = None
-    step: StepInput | None = None
-
-    @model_validator(mode="after")
-    def not_empty(self):
-        if not self.model_fields_set - {"type", "device_id", "channel"}:
-            raise ValueError("give at least one input")
-        return self
-
-
-class GpioOutputMessage(Message):
-    type: Literal["gpio_output"]
-    device_id: int = Field(ge=0)
-    channel: int = Field(ge=0)
-    active: bool
-
-
-class PwmMessage(Message):
-    type: Literal["pwm"]
-    device_id: int = Field(ge=0)
-    channel: int = Field(ge=0)
-    period_ns: int = Field(ge=1)
-    pulse_ns: int = Field(ge=0)
-
-
-class SyncMessage(Message):
-    type: Literal["sync"]
-    ref: int | str
-
-
-FrontendMessage = Annotated[SessionMessage | StepperMessage | GpioOutputMessage | PwmMessage | SyncMessage,
-                            Field(discriminator="type")]
-FRONTEND_MESSAGE = TypeAdapter(FrontendMessage)
-FRONTEND_MESSAGES = TypeAdapter(list[FrontendMessage])  # several in one WebSocket message
-
-
-def message_error(e):
-    """A ValidationError, short: where and what."""
-    return "; ".join(f"{'.'.join(map(str, err['loc'][1:])) or 'message'}: {err['msg']}" for err in e.errors())
-
-
+# ---- The Sim Frontend I/F (abstract_device: sim_frontend_api.yaml), for checking ----
 def device_error(e):
     return JSONResponse({"detail": e.detail}, status_code=e.status)
-
-
-@app.websocket("/abstract_device/ws")
-async def ws_endpoint_abstract_device(ws: WebSocket):
-    """One Zephyr node: its session lasts as long as the connection (sim_frontend_api.yaml)."""
-    await ws.accept()
-    loop = asyncio.get_running_loop()
-    queue = asyncio.Queue()
-
-    def outbox(msg):  # from any thread: the hub calls it under its lock
-        loop.call_soon_threadsafe(queue.put_nowait, msg)
-
-    async def send_all():
-        """The session's messages in order; a keepalive when there is nothing for a while."""
-        while True:
-            try:
-                msg = await asyncio.wait_for(queue.get(), devices.keepalive_ms / 1000)
-            except TimeoutError:
-                msg = {"type": "keepalive"}
-            await ws.send_text(json.dumps(msg, separators=(",", ":")))
-            if msg["type"] == "session_closed":
-                await ws.close(1000, msg["reason"])
-                return
-
-    async def refuse(detail):
-        await ws.send_text(json.dumps({"type": "error", "detail": detail}))
-        await ws.close(1008)
-
-    sid = None
-    sender = None
-    try:
-        try:
-            first = FRONTEND_MESSAGE.validate_json(await ws.receive_text())
-        except ValidationError as e:
-            return await refuse(message_error(e))
-        if not isinstance(first, SessionMessage):
-            return await refuse(f"start with a session message, not {first.type}")
-        try:
-            sid = devices.start_session(first.node, [(d.device_id, d.type, [(c.channel, c.type) for c in d.channels]
-                                                      if isinstance(d, DeclaredController) else None)
-                                                     for d in first.devices], outbox)
-        except DeviceError as e:
-            return await refuse(e.detail)
-        sender = asyncio.create_task(send_all())
-        while True:
-            text = await ws.receive_text()
-            try:
-                msgs = (FRONTEND_MESSAGES.validate_json(text) if text.startswith("[")
-                        else [FRONTEND_MESSAGE.validate_json(text)])
-            except ValidationError as e:
-                outbox({"type": "error", "detail": message_error(e)})
-                continue
-            for msg in msgs:
-                if isinstance(msg, SyncMessage):
-                    outbox({"type": "sync", "ref": msg.ref})
-                elif isinstance(msg, SessionMessage):
-                    outbox({"type": "error", "detail": "one session per connection: connect again"})
-                else:
-                    inputs = msg.model_dump(exclude_unset=True, exclude={"type", "device_id", "channel"})
-                    try:
-                        devices.apply(first.node, sid, msg.device_id, msg.channel, msg.type, inputs)
-                    except DeviceError as e:
-                        outbox({"type": "error", "device_id": msg.device_id, "channel": msg.channel, "detail": e.detail})
-    except (WebSocketDisconnect, RuntimeError):
-        pass  # gone, or closed by send_all (session_closed)
-    finally:
-        if sid is not None:
-            devices.end_session(first.node, sid)
-        if sender is not None:
-            if sender.done():
-                if not sender.cancelled():
-                    sender.exception()  # retrieved: a send to a connection that is gone
-            else:
-                sender.cancel()
 
 
 @app.get("/abstract_device", summary="The nodes, each with its devices (for checking)")

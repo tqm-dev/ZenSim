@@ -69,7 +69,7 @@ class Machine:
         io_data = io_config.read(io_path)
         zephyr_nodes = io_config.nodes(io_path, io_data, self.nodes)
         self.config = PhysicsConfig(self.path, self.model, self.scene, data, self.nodes,
-                                    io_config.actuators(io_path, io_data, zephyr_nodes), sorted(zephyr_nodes))
+                                    io_config.actuators(io_path, io_data, zephyr_nodes), zephyr_nodes)
         self.io = io_config.IoConfig(io_path, io_data, self.config, self.model, zephyr_nodes)
 
     def urdf_text(self):

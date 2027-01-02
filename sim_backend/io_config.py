@@ -21,16 +21,16 @@ are phy_model.yaml's (physics_config.py).
 
 Each Zephyr node has peripherals of its own. An address is one of them, a controller or a sensor, and a port is which
 one on that controller (the device_id and the channel of the interface, device_emulation/address.py): both count within
-the node. So whatever is on a device says which node's it is (node), and then which one: by the name that the node's
-section gives it, or by its address. Units are as in phy_model.yaml: SI unless a key's name has another (_ms, _deg).
+the node. So what is on a device is on one of a node: by the name that the node's section gives it, or by its
+address. Units are as in phy_model.yaml: SI unless a key's name has another (_ms, _deg).
 
     devices:                     # what the actuators are, by name (below)
       sg90:
         type: servo
         params: {min_pulse_us: 500, max_pulse_us: 2500, max_angle_deg: 180, speed_dps: 600}
     nodes:
-      1:                         # the Zephyr node's number, from 1: the last octet of its address
-        actuators:               # its actuators, by name ([A-Za-z0-9_-]): which of devices each is, the address of
+      "*":                       # all the nodes (below)
+        actuators:               # the node's actuators, by name ([A-Za-z0-9_-]): which of devices each is, the address of
           arm_servo: {device: sg90, address: 0, port: 0}   # the PWM controller (servo, esc, motor) or the stepper
                                  # controller, and the port (the channel, the motor). A part's actuator names one (phy_model.yaml)
         gpio_inputs:             # its digital inputs (GPIO) that a switch or a sensor can turn on and off, by
@@ -41,23 +41,30 @@ section gives it, or by its address. Units are as in phy_model.yaml: SI unless a
     sensors:                     # the machine's sensors, by name ([A-Za-z0-9_-])
       stopper:
         part: stopper_sensor     # the part it is on
-        node: 1                  # the node it is wired to
-        gpio_input: stopper_sensor
+        gpio_input: stopper_sensor   # what it is wired to
         type: contact
         params: {min_force: 0.2} # what only this type takes (SENSOR_PARAMS)
       imu:
         part: body
-        node: 1                  # the node that has it
         address: 2
         type: imu
         params: {link: imu, rate_hz: 500}
     outputs:                     # the nodes' outputs that act on the parts, by name
-      valve: {part: valve, node: 1, address: 1, port: 3, type: gpio_output}
+      valve: {part: valve, address: 1, port: 3, type: gpio_output}
 
-With phy_model.yaml's model.nodes, the Zephyr nodes 1 to n have a copy each of one part of the machine, and run one
-build. Node 1 is written, and the others are as it: what is on node 1 and a part of the copied one (sensors, outputs,
-the parts' actuators), or wired to node 1 only (switches, lamps), is there for each, on its own node. Nodes
-after those (another application's) are written out.
+"*" stands for all the nodes when they are the same: the only one, or those that have a copy each of one part of the
+machine and run one build (phy_model.yaml's model.nodes). Then what is on a node says no node: a sensor, an output or
+an actuator is on the node of the part it is on, and a switch or a lamp is there for each node. Only what is on a part of
+the machine as a whole (on none of model.nodes) gives node: the number of the node that has it, from 0. (A switch or a
+lamp may too: then it is there once.) Further nodes, of another application, are written by their numbers next to "*".
+
+When the nodes differ, each is written by its number, from 0, and all that is on one gives node:
+
+    nodes:
+      0:
+        actuators: {arm_servo: {device: sg90, address: 0, port: 0}}
+      1:
+        actuators: {belt_servo: {device: sg90, address: 0, port: 0}}
 
 The devices (the top-level `devices`): what each actuator is, whatever part it moves, by a name
 the actuators refer to; a type, and in params the settings of that type (DEVICE_PARAMS):
@@ -76,14 +83,14 @@ the actuators refer to; a type, and in params the settings of that type (DEVICE_
                signal: as at standstill
 
 Sensors of the items (ITEM_SENSORS; device_emulation/sensors.py): on or off, so one only knows which GPIO input it
-is wired to: node, and gpio_input, which of that node's gpio_inputs it turns on and off. The part (a component of the design) is where
+is wired to: gpio_input, which of the node's gpio_inputs it turns on and off. The part (a component of the design) is where
 the sensor is and what shape it has; it needs a collision shape. params:
   contact      an item pushes the part: min_force: N: pushed this hard or harder
   proximity    an item is near the part: range: m: from the part's surface to the item's
   both, optional: detects: the kinds of items it detects (default: all); hold_ms (default 0): it stays on this
                long after the last detection
 
-Sensors that a node has itself: each has the node and the address (or, when part is a pattern
+Sensors that a node has itself: each has the address (or, when part is a pattern
 (fnmatch: * and ?) that several parts match, a list of them in the order of the parts' names). params:
   hall, gpio_input   on a pin of a GPIO controller, so with a port too (one or a list, as address). Dummies, no
                params: the part is not watched: the sensor senses only what the backend's
@@ -101,7 +108,7 @@ Sensors that a node has itself: each has the node and the address (or, when part
                a turn, and positive: increase or decrease: whether it counts up or down as the joint turns
                positive; it counts from the start of the frontend's session
 
-Outputs: each has a part, a node, an address and a port (or lists of them) as above, and a type:
+Outputs: each has a part, an address and a port (or lists of them) as above, and a type:
   gpio_output  the backend keeps the output's level and moves nothing
 
 Switches (switches.py): the push buttons a person operates in the browser, by name; on while held down. A
@@ -109,7 +116,6 @@ switch only knows which GPIO input it is wired to:
 
     switches:
       start:                     # the switch's name (the API's, [A-Za-z0-9_-])
-        node: 1                  # the node it is wired to
         gpio_input: button_start # which of the node's gpio_inputs it turns on and off
 
 How it looks, and its key, are in the project's panel (panel.js next to this file, docs/panel.md).
@@ -119,7 +125,6 @@ only knows which GPIO output it is wired to:
 
     lamps:
       ready:                     # the lamp's name ([A-Za-z0-9_-])
-        node: 1
         gpio_output: lamp_ready  # which of the node's gpio_outputs lights it
 
 How it looks is in the project's panel too.
@@ -151,12 +156,12 @@ from pathlib import Path
 from device_emulation import address
 from device_emulation.address import Address
 from expand_nodes import ExpandError
-from physics_config import DEVICE_KEYS, DEVICE_PARAMS, ConfigError, _number, read_yaml, unfold
+from physics_config import DEVICE_KEYS, DEVICE_PARAMS, ConfigError, ZephyrNodes, _number, read_yaml, unfold
 
 FILE = "io_model.yaml"
 SECTIONS = ("devices", "nodes", "sensors", "outputs", "switches", "lamps", "trace", "display")
 NODE_SECTIONS = ("actuators", "gpio_inputs", "gpio_outputs")     # what each of `nodes` has
-GONE = {**{k: f"is now part of nodes, in that of the node that has them: nodes: {{1: {{{k}: ...}}}}" for k in NODE_SECTIONS},
+GONE = {**{k: f"is now part of nodes: nodes: {{\"*\": {{{k}: ...}}}}" for k in NODE_SECTIONS},
         "address_offset": "is gone: each node has addresses of its own",
         "detectors": "is now part of sensors: the same names, with what only the type takes (min_force, range, "
                      "detects, hold_ms) in params"}
@@ -188,25 +193,31 @@ def read(path):
 
 
 def nodes(path, data, machine):
-    """{number: {section of NODE_SECTIONS: what is written there}} of the Zephyr nodes, checked: those of the `nodes`
-    section of `data` (read(path)), and node 1. With model.nodes (`machine`: the machine's expand_nodes.Nodes), its
-    nodes are 1 to n, all as node 1."""
-    listed, where = data.get("nodes") or {}, f"{path}: nodes"
+    """The ZephyrNodes, with {section of NODE_SECTIONS: what is written there} of each, checked: those of the `nodes`
+    section of `data` (read(path)). "*" stands for the nodes of model.nodes (`machine`: the machine's expand_nodes.Nodes),
+    or for the only one."""
+    listed, where = data.get("nodes") or {"*": {}}, f"{path}: nodes"
     if not isinstance(listed, dict):
-        raise ConfigError(f"{where}: must map the nodes' numbers to what they have, not {listed!r}")
-    out = {}
+        raise ConfigError(f'{where}: must map "*" (all the nodes) or the nodes\' numbers to what they have, not {listed!r}')
+    out, same = {}, machine.count if "*" in listed else 0
     for number, sections in listed.items():
-        if isinstance(number, bool) or not isinstance(number, int) or number < 1:
-            raise ConfigError(f"{where}: {number!r} must be the number of a node, from 1")
-        if 1 < number <= machine.count:
-            raise ConfigError(f"{where}.{number}: the nodes 1 to {machine.count} are as node 1 (phy_model.yaml model.nodes): "
-                              "write node 1 only")
+        if number != "*":
+            if isinstance(number, bool) or not isinstance(number, int) or number < 0:
+                raise ConfigError(f'{where}: {number!r} must be "*", or the number of a node, from 0')
+            if number < machine.count and machine.count > 1:
+                raise ConfigError(f"{where}.{number}: the nodes 0 to {machine.count - 1} are the same (phy_model.yaml model.nodes): "
+                                  'write them as "*"')
+            if same and machine.count == 1:
+                raise ConfigError(f'{where}.{number}: "*" is for nodes that are all the same: write each by its number')
         sections = sections or {}
         if not isinstance(sections, dict) or set(sections) - set(NODE_SECTIONS):
             raise ConfigError(f"{where}.{number}: takes {', '.join(NODE_SECTIONS)}")
-        out[number] = sections
-    first = out.setdefault(1, {})
-    return dict(sorted({**out, **{n: first for n in range(2, machine.count + 1)}}.items()))
+        out.update({n: sections for n in range(same)} if number == "*" else {number: sections})
+    if list(listed) == [0]:
+        raise ConfigError(f'{where}.0: write the only node as "*", and leave node out of what is on it')
+    if machine.count > 1 and not same:
+        raise ConfigError(f'{where}: write the nodes of phy_model.yaml\'s model.nodes as "*"')
+    return ZephyrNodes(out, same)
 
 
 def actuators(path, data, zephyr_nodes):
@@ -215,7 +226,7 @@ def actuators(path, data, zephyr_nodes):
     devices = _devices(path, data.get("devices") or {})
     out = {}
     for node, sections in zephyr_nodes.items():
-        where = f"{path}: nodes.{node}.actuators"
+        where = f"{path}: nodes.{zephyr_nodes.key(node)}.actuators"
         for at, a in _channels(where, node, sections.get("actuators") or {}, "controller", device="sg90").items():
             if not isinstance(a["device"], str) or a["device"] not in devices:
                 raise ConfigError(f"{where}.{a['name']}: device must name one of devices "
@@ -251,8 +262,8 @@ class IoConfig:
         data = self._each_node(data)
         self.parts, self.items, self.actuators = config.parts, config.items, config.actuators
         self.timestep = config.world["mujoco"]["timestep"]
-        written = [n for n in zephyr_nodes if n == 1 or n > self.nodes.count]     # not those that are as node 1
-        self.warnings = [f"nodes.{n}.actuators: no part's actuator (phy_model.yaml) names {name}"
+        written = [n for n in zephyr_nodes if n == 0 or n >= zephyr_nodes.same]     # those of "*" once
+        self.warnings = [f"nodes.{zephyr_nodes.key(n)}.actuators: no part's actuator (phy_model.yaml) names {name}"
                          for (n, name), m in config.io_actuators.items() if n in written and m["at"] not in self.actuators]
         used = {m["device"] for m in config.io_actuators.values()}
         self.warnings += [f"devices: no actuator is {n}" for n in data.get("devices") or {} if str(n) not in used]
@@ -281,32 +292,36 @@ class IoConfig:
         wired = {s["gpio_input"] for s in (*self.switches.values(), *self.item_sensors.values())}
         lit = {s["gpio_output"] for s in self.lamps.values()}
         for key, ids, on in (("gpio_inputs", self.gpio_inputs, wired), ("gpio_outputs", self.gpio_outputs, lit)):
-            self.warnings += [f"nodes.{n}.{key}: nothing is wired to {name}" for (n, name), at in ids.items()
+            self.warnings += [f"nodes.{zephyr_nodes.key(n)}.{key}: nothing is wired to {name}" for (n, name), at in ids.items()
                               if n in written and at not in on]
         self.trace = self._trace(data.get("trace") or {}, self.parts)
         self.display = self._display(data.get("display") or {})
 
     def _each_node(self, data):
-        """The file's sections, with what is wired to the GPIO of node 1 written out for each of the nodes that are as it
-        (model.nodes): a switch or a lamp, and a sensor of the items on a part that each has. (_devices() does it for the
+        """The file's sections, with what is wired to the GPIO of each of the nodes written as "*" (it gives no node) written
+        out for each: a switch or a lamp, and a sensor of the items on a part that each has. (_devices() does it for the
         devices of the parts.) What is written wrong is left as it is, for the checks."""
         out = {**data}
         for key in ("switches", "lamps", "sensors"):
             listed = data.get(key)
             if not isinstance(listed, dict):
                 continue
-            out[key] = {**listed}
+            out[key] = {}
             for name, a in listed.items():
-                if not isinstance(name, str) or not isinstance(a, dict) or a.get("node") != 1 \
+                if not isinstance(name, str) or not isinstance(a, dict) or "node" in a \
                         or key == "sensors" and a.get("type") not in ITEM_SENSORS:
+                    out[key][name] = a
                     continue
-                for i in range(1, self.nodes.count):
-                    own = {**a, "node": i + 1}
-                    if key == "sensors":     # one on a part of the machine as a whole is there once
-                        if (i, a.get("part")) not in self.nodes.names:
+                for i in range(self.zephyr_nodes.same):
+                    own = {**a, "node": i}
+                    if key == "sensors":
+                        part = a.get("part")
+                        if self.nodes.count > 1 and (i, part) not in self.nodes.names:
                             continue
-                        own["part"] = self.nodes.names[i, a["part"]]
+                        own["part"] = self.nodes.names.get((i, part), part)
                     out[key][self.nodes.rename(name, i)] = own
+                if name not in out[key]:     # on no part that the nodes have, or the nodes are not "*"
+                    out[key][name] = a
         return out
 
     def _gpio(self, key, kind):
@@ -315,7 +330,7 @@ class IoConfig:
         # output lights the lamp wired to it (devices.GpioOutput)
         return {at: {**a, "type": kind, "wired": True, "part": None}
                 for node, sections in self.zephyr_nodes.items()
-                for at, a in _channels(f"{self.path}: nodes.{node}.{key}", node, sections.get(key) or {}, "GPIO controller").items()}
+                for at, a in _channels(f"{self.path}: nodes.{self.zephyr_nodes.key(node)}.{key}", node, sections.get(key) or {}, "GPIO controller").items()}
 
     def _by_name(self, data, key):
         """{name: settings} of the section `key` (`sensors` or `outputs`)."""
@@ -349,7 +364,7 @@ class IoConfig:
             if not any(self.nodes.matches(oid, pattern) for oid in self.parts):
                 self.warnings.append(f"{key}.{name}: {pattern} matches no part")
                 continue
-            node = self._node(where, a)
+            node = self.zephyr_nodes.of(where, a)
             try:
                 fitted = self.nodes.addresses(where, self.parts, pattern, node, a.pop("address", None), a.pop("port", None))
             except ExpandError as e:
@@ -443,22 +458,16 @@ class IoConfig:
             out[name] = {"gpio_output": self._wired(where, a, "gpio_output", self.gpio_outputs)}
         return out
 
-    def _node(self, where, a):
-        """The Zephyr node that has what `a` is on, checked."""
-        node = a.get("node")
-        if isinstance(node, bool) or not isinstance(node, int):
-            raise ConfigError(f"{where}: give node, the number (from 1) of the Zephyr node that has it, not {node!r}")
-        if node not in self.zephyr_nodes:
-            raise ConfigError(f"{where}: no node {node} in nodes ({', '.join(map(str, self.zephyr_nodes))})")
-        return node
-
     def _wired(self, where, a, key, ids):
         """The Address of the GPIO input or output (`key`) that `a` is wired to: of its node, named there. `ids`: {(node,
         name): Address}."""
-        node, name = self._node(where, a), a[key]
+        node, name = self.zephyr_nodes.of(where, a), a[key]
+        if node is None:     # _each_node() has written out the others
+            raise ConfigError(f"{where}: part {a['part']} is of the machine as a whole, not of each node (model.nodes): give "
+                              "node, the number of the Zephyr node that has the input")
         ids = {m: at for (n, m), at in ids.items() if n == node}
         if not isinstance(name, str) or name not in ids:
-            raise ConfigError(f"{where}: {key} must name one of the {key}s of node {node} "
+            raise ConfigError(f"{where}: {key} must name one of the {key}s of nodes.{self.zephyr_nodes.key(node)} "
                               f"({', '.join(ids) or 'there are none'}), not {name!r}")
         return ids[name]
 
@@ -473,7 +482,7 @@ class IoConfig:
             _renamed(where, a)
             limit = ITEM_SENSORS[kind]
             a = unfold(where, a, ITEM_SENSOR_KEYS, ITEM_SENSOR_OPTIONS | {limit}, f"a {kind} sensor")
-            if missing := ITEM_SENSOR_KEYS - set(a):
+            if missing := ITEM_SENSOR_KEYS - {"node"} - set(a):
                 raise ConfigError(f"{where}: give {', '.join(sorted(missing))}")
             if limit not in a:
                 raise ConfigError(f"{where}: params: give {limit}")

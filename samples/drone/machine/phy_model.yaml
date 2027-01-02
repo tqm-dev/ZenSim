@@ -34,7 +34,7 @@ world:
     # subtracts to find the heading). The default is [0, -0.5, 0]
     magnetic: [-0.0153, 0.1944, -0.49]
 
-# node and name of an actuator say which Zephyr node's, as in nodes of io_model.yaml. The propellers'
+# The name of an actuator is the one in nodes of io_model.yaml. The propellers'
 # thrust and torque are those of the airframe model of the open-source flight control (rdd2 of CogniPilot
 # Cerebri), at its highest speed: thrust coefficient 8.54858e-6 N/(rad/s)^2, torque/thrust 0.016 m, 1100 rad/s.
 # Seen from above, the front right and rear left propellers turn counterclockwise, the front left and
@@ -53,28 +53,24 @@ parts:
     propeller:
       rotation: ccw
     actuator:
-      node: 1
       name: esc0
       positive: increase
   propeller_rr:
     propeller:
       rotation: cw
     actuator:
-      node: 1
       name: esc1
       positive: decrease
   propeller_rl:
     propeller:
       rotation: ccw
     actuator:
-      node: 1
       name: esc2
       positive: increase
   propeller_fl:
     propeller:
       rotation: cw
     actuator:
-      node: 1
       name: esc3
       positive: decrease
   drone:

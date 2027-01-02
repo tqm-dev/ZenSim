@@ -31,7 +31,7 @@ CONTROLLERS = {"stepper": "stepper", "servo": "pwm", "esc": "pwm", "motor": "pwm
 
 
 class Address(NamedTuple):
-    node: int           # from 1
+    node: int           # from 0
     device_id: int
     channel: int = -1   # -1: the device itself, which has no channels
 

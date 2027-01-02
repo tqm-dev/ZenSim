@@ -127,8 +127,9 @@ Settings of types kinematic, mimic and jointed:
 Settings of type kinematic:
   actuator     what moves the part: which actuator of which Zephyr node, and
                how it is fitted to the part's joint (MOUNT_KEYS by the device's type):
-                 node: the number of the Zephyr node that has it, from 1 (model.nodes: 1, and the parts of the
-                     other nodes are on the same actuators of theirs)
+                 node: the number of the Zephyr node that has it, from 0. Left out where io_model.yaml has the
+                     nodes as "*": a part is on an actuator of its own node. Only a part of the machine as a whole
+                     (on none of model.nodes) has it there too
                  name: its name in the `actuators` of that node in io_model.yaml, which say what it is
                      (device) and where on the node (the address and the port). For a pattern several parts
                      match, a list in the order of the parts' names, all with devices of one type. An
@@ -155,12 +156,12 @@ the nodes that run a copy of the same part of it each (expand_nodes.py):
 
     model:
       urdf: urdf/machine.urdf    # relative to this file; its meshes next to it
-      nodes:                     # optional: nodes with the same part of the machine each. The other settings are those of node 1
+      nodes:                     # optional: nodes with the same part of the machine each. The other settings hold for each
         template: drone          # the link of a node's part
         places: [[0, 0, 0], [0, 1, 0]]   # m: where each stands, from where the design has it
                                  # or, for a design that has them all, with joints in the first only,
                                  # copies: node_{n}: the links of the nodes; {n} a number
-        prefix: u{i}_            # the names of its parts, {i} from 0 (node 1 keeps its own)
+        prefix: u{i}_            # the names of its parts, {i} the number of the node, from 0 (node 0 keeps its own)
 
 Items (the `items` section, optional): what the machine handles (workpieces: coins,
 balls, blocks), dynamic bodies that gravity and contacts move, by kind. Each kind is a model of its
@@ -313,13 +314,40 @@ DEFAULTS = {"collision": "mesh", "simplify": None, "friction": 0.5, "concavity":
 
 
 # What io_model.yaml has (io_config.py), by where it could be looked for here: an error says where it goes
-IN_IO = {"switches": "switches", "sensors": "sensors", "trace": "trace", "gpio_inputs": "nodes.<n>.gpio_inputs",
-         "detectors": "sensors", "gpio_outputs": "nodes.<n>.gpio_outputs", "lamps": "lamps",
-         "outputs": "outputs", "display": "display", "devices": "devices", "actuators": "nodes.<n>.actuators", "nodes": "nodes"}   # sections
+IN_IO = {"switches": "switches", "sensors": "sensors", "trace": "trace", "gpio_inputs": "nodes.\"*\".gpio_inputs",
+         "detectors": "sensors", "gpio_outputs": "nodes.\"*\".gpio_outputs", "lamps": "lamps",
+         "outputs": "outputs", "display": "display", "devices": "devices", "actuators": "nodes.\"*\".actuators", "nodes": "nodes"}   # sections
 
 
 class ConfigError(ValueError):
     pass
+
+
+class ZephyrNodes(dict):
+    """{number: what io_model.yaml's `nodes` gives the node}, of all the Zephyr nodes. same: how many, from node 0, are
+    all the same: those written as "*" (0: each is written by its number)."""
+
+    def __init__(self, nodes, same):
+        super().__init__(sorted(nodes.items()))
+        self.same = same
+
+    def key(self, number):
+        """The key that node `number` is written by."""
+        return '"*"' if number < self.same else str(number)
+
+    def of(self, where, settings):
+        """The number of the Zephyr node that `settings` (of something on a node) give as node, checked; None: none, so
+        each part's, or each node's, own."""
+        node = settings.get("node")
+        if node is None and self.same:
+            return None
+        if node == "*" and self.same:
+            raise ConfigError(f'{where}: leave node out: with "*" in nodes of io_model.yaml, each is on its own node')
+        if isinstance(node, bool) or not isinstance(node, int):
+            raise ConfigError(f"{where}: give node, the number (from 0) of the Zephyr node that has it, not {node!r}")
+        if node not in self:
+            raise ConfigError(f"{where}: no node {node} in nodes of io_model.yaml ({', '.join(map(str, self))})")
+        return node
 
 
 def _number(where, key, v, positive=False):
@@ -445,7 +473,8 @@ def read_yaml(path, sections=SECTIONS, gone=None):
     try:
         data = yaml.load(path.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader) or {}
     except (OSError, yaml.YAMLError) as e:
-        raise ConfigError(f"{path}: {e}") from None
+        quotes = '\n(a name that begins with * goes in quotes: "*":)' if "scanning an alias" in str(e) else ""
+        raise ConfigError(f"{path}: {e}{quotes}") from None
     if not isinstance(data, dict):
         raise ConfigError(f"{path}: expected a mapping at the top")
     unknown = set(data) - set(sections)
@@ -518,12 +547,13 @@ class PhysicsConfig:
     the actuators, `items`, `magnets` and `warnings`. `data`: the file's
     sections (read_yaml) when they are read already. `nodes`: the machine's expand_nodes.Nodes. `io_actuators`: {(node,
     name): actuator} of io_model.yaml (io_config.actuators), which the parts' actuators name; `zephyr_nodes`: the
-    numbers of the Zephyr nodes."""
+    ZephyrNodes."""
 
-    def __init__(self, path, model, scene, data=None, nodes=None, io_actuators=None, zephyr_nodes=(1,)):
+    def __init__(self, path, model, scene, data=None, nodes=None, io_actuators=None, zephyr_nodes=None):
         self.path = Path(path)
         self.nodes = nodes or expand_nodes.Nodes()
-        self.io_actuators, self.zephyr_nodes = io_actuators or {}, zephyr_nodes
+        self.io_actuators = io_actuators or {}
+        self.zephyr_nodes = zephyr_nodes or ZephyrNodes({n: {} for n in range(self.nodes.count)}, self.nodes.count)
         if data is None:
             data = read_yaml(self.path)
 
@@ -749,17 +779,14 @@ class PhysicsConfig:
             where = f"{self.path}: parts.{pattern}.actuator"
             if gone := sorted({"id", "channel", "address", "port", "device"} & set(a)):
                 raise ConfigError(f"{where}: {', '.join(gone)} of an actuator go in io_model.yaml, in nodes: "
-                                  "<name>: {device: <one of devices>, address: 0, port: 0}, of its node; give node: 1 and name: <name> here")
-            node, names = a.get("node"), a.get("name")
-            if isinstance(node, bool) or not isinstance(node, int):
-                raise ConfigError(f"{where}: give node, the number (from 1) of the Zephyr node that has the actuator, not {node!r}")
-            if node not in self.zephyr_nodes:
-                raise ConfigError(f"{where}: no node {node} in nodes of io_model.yaml ({', '.join(map(str, self.zephyr_nodes))})")
-            of_node = {n: m for (k, n), m in self.io_actuators.items() if k == node}
+                                  "<name>: {device: <one of devices>, address: 0, port: 0}; give name: <name> here")
+            node, names = self.zephyr_nodes.of(where, a), a.get("name")
+            first = 0 if node is None else node
+            of_node = {n: m for (k, n), m in self.io_actuators.items() if k == first}
             named = names if isinstance(names, list) else [names]
             for m in named:
                 if not isinstance(m, str) or m not in of_node:
-                    raise ConfigError(f"{where}: name must be that of one of the actuators of node {node} in io_model.yaml "
+                    raise ConfigError(f"{where}: name must be that of one of the actuators of nodes.{self.zephyr_nodes.key(first)} in io_model.yaml "
                                       f"({', '.join(of_node) or 'there are none'}), not {m!r}")
             kinds = {of_node[m]["spec"]["type"] for m in named}
             if len(kinds) != 1:
@@ -767,15 +794,14 @@ class PhysicsConfig:
             kind = kinds.pop()
             a = unfold(where, a, MOUNT_KEYS, MOUNT_PARAMS[kind], f"an actuator of type {kind}",
                        "; what the actuator is goes in devices of io_model.yaml")
-            del a["node"], a["name"]
-            which = [(node, m) for m in named]
+            a.pop("node", None)
+            del a["name"]
             try:
-                fitted = self.nodes.assign(where, self.parts, pattern, which if isinstance(names, list) else which[0], "actuators",
-                                           lambda m, i: (self.nodes.zephyr_node(where, m[0], i), m[1]))
+                fitted = self.nodes.on_nodes(where, self.parts, pattern, node, names, "actuators")
             except expand_nodes.ExpandError as e:
                 raise ConfigError(str(e)) from None
-            for oid, m in fitted:
-                at, d, name = (self.io_actuators[m][k] for k in ("at", "spec", "device"))
+            for oid, number, m in fitted:
+                at, d, name = (self.io_actuators[number, m][k] for k in ("at", "spec", "device"))
                 s = self.parts[oid]
                 if oid in owner:
                     raise ConfigError(f"{where}: part {oid} has an actuator from parts.{owner[oid]} already")

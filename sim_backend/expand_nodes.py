@@ -27,7 +27,7 @@ for each place after the first, moved by the place.
         places:                  # m, from where the design has it: one line for each node
           - [0, 0, 0]
           - [0, 1, 0]
-        prefix: u{i}_            # the names of its parts, {i} from 0: node 1 has u0_
+        prefix: u{i}_            # the names of its parts, {i} the number of the node, from 0
 
 Or a design may place one node several times as instance copies, with joints only in the first
 placement (the template): SolidCraft exports the moving parts of the other placements as
@@ -50,9 +50,9 @@ those in another order).
 Every clone is checked against the copy it replaces: the pose of each mesh, with all joints
 at 0, must agree. A mismatch (a joint not at 0 when the model was exported) is an error.
 
-The settings of the machine (phy_model.yaml, io_model.yaml) are written for the first node, and hold for each: a
-part of another node has those of its template, and is on the same devices as it, of its own Zephyr node (node n of
-the machine is Zephyr node n).
+The settings of the machine (phy_model.yaml, io_model.yaml) are written with the names of the first node's parts, and
+hold for each: a part of another node has those of its template, and is on the same devices as it, of its own Zephyr
+node (that of place or copy i, from 0, is node i).
 Nodes says which part is whose.
 
 Usage (a file of the expanded URDF, for other tools):
@@ -423,23 +423,31 @@ class Nodes:
         return [(p, value[p] if given[p] == p else other(value[given[p]], self.members[p][0])) for p in matched]
 
     def addresses(self, where, parts, pattern, node, ids, channels):
-        """assign() for the devices: [(part, (Zephyr node, device id, channel))]. `ids` and `channels` are each one, for
-        all the parts, or a list. A part of another node is on the same ones, of its own Zephyr node."""
+        """on_nodes() for the devices: [(part, (Zephyr node, device id, channel))]. `ids` and `channels` are each one, for
+        all the parts, or a list."""
         lists = {len(v) for v in (ids, channels) if isinstance(v, list)}
         if len(lists) > 1:
             raise ExpandError(f"{where}: {len(ids)} addresses and {len(channels)} ports: give as many, or one address for all")
-        values = (node, ids, channels)
+        values = (ids, channels)
         if lists:
             n = lists.pop()
             values = list(zip(*(v if isinstance(v, list) else [v] * n for v in values)))
-        return self.assign(where, parts, pattern, values, "ports", lambda at, i: (self.zephyr_node(where, at[0], i), *at[1:]))
+        return [(p, (number, *at)) for p, number, at in self.on_nodes(where, parts, pattern, node, values, "ports")]
 
-    def zephyr_node(self, where, number, node):
-        """The Zephyr node (from 1) of the part of `node` (from 0) whose template is on that with `number`."""
-        if number != 1:
-            raise ExpandError(f"{where}: node {number}: a part of model.nodes's template is on node 1 (its copies are on "
-                              "the nodes after it)")
-        return node + 1
+    def on_nodes(self, where, parts, pattern, node, values, what):
+        """assign() for what is on the Zephyr nodes: [(part, the number of its Zephyr node, its value)]. `node`: that
+        number, or None: each part's own node's (that of model.nodes that it is a part of)."""
+        fitted = self.assign(where, parts, pattern, values, what, lambda value, _: value)
+        if node is None:
+            if other := [p for p, _ in fitted if self.count > 1 and p not in self.members]:
+                raise ExpandError(f"{where}: {', '.join(other)} is of the machine as a whole, not of each node (model.nodes): "
+                                  "give node, the number of the Zephyr node that has it")
+            return [(p, self.members.get(p, (0, p))[0], value) for p, value in fitted]
+        matched = {p for p, _ in fitted}
+        if any(i and first in matched for i, first in (self.members.get(p, (0, p)) for p in matched)):
+            raise ExpandError(f"{where}: node {node}: each node (model.nodes) has a part of its own here: leave node out, "
+                              "for each to be on its own")
+        return [(p, node, value) for p, value in fitted]
 
 
 def copy_meshes(root, src_dir, out_dir):

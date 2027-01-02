@@ -21,10 +21,10 @@ s/\[[0-9]+(;[0-9]+)*m/\x1b&/g
 # (t looks at every substitution since the line was read: start anew)
 t start
 :start
-# A node's console: "[node1 12.345s] text", with its virtual time. With one node, Renode leaves out its name
+# A node's console: "[node0 12.345s] text", with its virtual time. With one node, Renode leaves out its name
 s/^\[[0-9:.]+\] +\[INFO\] (node[0-9]+)\/uart0: \[host:[^|]*\|virt: *([^ ]+) [^]]*\] ?/[\1 \2] /p
 t
-s/^\[[0-9:.]+\] +\[INFO\] uart0: \[host:[^|]*\|virt: *([^ ]+) [^]]*\] ?/[node1 \1] /p
+s/^\[[0-9:.]+\] +\[INFO\] uart0: \[host:[^|]*\|virt: *([^ ]+) [^]]*\] ?/[node0 \1] /p
 t
 # Renode's own information
 /^\[[0-9:.]+\] +\[(INFO|DEBUG|NOISY)\]/d

@@ -66,7 +66,7 @@ class Sim:
         """`devices`: a devices.DeviceHub: the joints its devices move while a session holds
         them (they take no targets meanwhile). `items`: the kinds of items {kind:
         items.ItemModel} and `item_settings` {kind: physics_config `items` settings}; none
-        when empty. `clock`: a renode_clock.RenodeClock: told of each step (the time of the frontend's nodes).
+        when empty. `clock`: a virtio_link.VirtioLink: told of each step (the link and the time of the frontend's nodes).
         `switches`: a switches.SwitchPanel, for the state message, and `lamps`: a lamps.LampPanel, likewise. `sensors`: a
         sensors.SensorArray: looks at the items after each step. `motion_sensors`: a
         motion_sensors.MotionSensorArray: samples the parts' motion."""
