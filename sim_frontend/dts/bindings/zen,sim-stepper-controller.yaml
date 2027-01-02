@@ -15,7 +15,7 @@
 # <https://www.gnu.org/licenses/>.
 description: |
   A stepper controller of several motors, as a device of the simulation backend (zen,sim-backend). Its
-  children are the motors' controllers, and their order is the channels, from 0:
+  children are the motors' controllers, and their order is the ports, from 0:
 
     steppers: stepper-controller {
             compatible = "zen,sim-stepper-controller";

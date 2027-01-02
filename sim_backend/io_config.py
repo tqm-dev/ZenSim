@@ -20,7 +20,7 @@ of the items' motion and the display. How the physics treats the parts, and whic
 are phy_model.yaml's (physics_config.py).
 
 Each Zephyr node has peripherals of its own. An address is one of them, a controller or a sensor, and a port is which
-one on that controller (the device_id and the channel of the interface, device_emulation/address.py): both count within
+one on that controller (the device_id and the port of the interface, device_emulation/address.py): both count within
 the node. So what is on a device is on one of a node: by the name that the node's section gives it, or by its
 address. Units are as in phy_model.yaml: SI unless a key's name has another (_ms, _deg).
 
@@ -32,7 +32,7 @@ address. Units are as in phy_model.yaml: SI unless a key's name has another (_ms
       "*":                       # all the nodes (below)
         actuators:               # the node's actuators, by name ([A-Za-z0-9_-]): which of devices each is, the address of
           arm_servo: {device: sg90, address: 0, port: 0}   # the PWM controller (servo, esc, motor) or the stepper
-                                 # controller, and the port (the channel, the motor). A part's actuator names one (phy_model.yaml)
+                                 # controller, and the port (the PWM channel, the motor). A part's actuator names one (phy_model.yaml)
         gpio_inputs:             # its digital inputs (GPIO) that a switch or a sensor can turn on and off, by
           button_start: {address: 1, port: 0}     # name: the address of the GPIO controller and the port (the
           stopper_sensor: {address: 1, port: 1}   # pin). The node has them whatever is wired to them
@@ -94,7 +94,7 @@ Sensors that a node has itself: each has the address (or, when part is a pattern
 (fnmatch: * and ?) that several parts match, a list of them in the order of the parts' names). params:
   hall, gpio_input   on a pin of a GPIO controller, so with a port too (one or a list, as address). Dummies, no
                params: the part is not watched: the sensor senses only what the backend's
-               test API (POST /api/dummy_sensors/{node}/{device_id}/{channel}) says it does
+               test API (POST /api/dummy_sensors/{node}/{device_id}/{port}) says it does
   imu, optical_flow, magnetometer, position (MOTION_SENSORS; device_emulation/motion_sensors.py): the part's motion,
                ideal (no noise, no bias), with link: the link of the part that is the sensor (where it
                is, and its x, y, z), and rate_hz: samples per second (a whole number of physics steps each):
@@ -227,7 +227,7 @@ def actuators(path, data, zephyr_nodes):
     out = {}
     for node, sections in zephyr_nodes.items():
         where = f"{path}: nodes.{zephyr_nodes.key(node)}.actuators"
-        for at, a in _channels(where, node, sections.get("actuators") or {}, "controller", device="sg90").items():
+        for at, a in _ports(where, node, sections.get("actuators") or {}, "controller", device="sg90").items():
             if not isinstance(a["device"], str) or a["device"] not in devices:
                 raise ConfigError(f"{where}.{a['name']}: device must name one of devices "
                                   f"({', '.join(devices) or 'there are none'}), not {a['device']!r}")
@@ -325,12 +325,12 @@ class IoConfig:
         return out
 
     def _gpio(self, key, kind):
-        """{Address: channel} of the nodes' sections `key` (`gpio_inputs` or `gpio_outputs`), checked."""
+        """{Address: what is there} of the nodes' sections `key` (`gpio_inputs` or `gpio_outputs`), checked."""
         # wired: an input is on and off as the switch or the sensor wired to it says (devices.GpioInput), and an
         # output lights the lamp wired to it (devices.GpioOutput)
         return {at: {**a, "type": kind, "wired": True, "part": None}
                 for node, sections in self.zephyr_nodes.items()
-                for at, a in _channels(f"{self.path}: nodes.{self.zephyr_nodes.key(node)}.{key}", node, sections.get(key) or {}, "GPIO controller").items()}
+                for at, a in _ports(f"{self.path}: nodes.{self.zephyr_nodes.key(node)}.{key}", node, sections.get(key) or {}, "GPIO controller").items()}
 
     def _by_name(self, data, key):
         """{name: settings} of the section `key` (`sensors` or `outputs`)."""
@@ -358,7 +358,7 @@ class IoConfig:
             where = f"{self.path}: {key}.{name}"
             a = check(where, a)
             pattern = a.get("part")
-            channels = address.CONTROLLERS.get(a["type"]) is not None   # else a sensor, which is a device itself
+            ports = address.CONTROLLERS.get(a["type"]) is not None   # else a sensor, which is a device itself
             if not isinstance(pattern, str):
                 raise ConfigError(f"{where}: part must be the name of a part, or a pattern, not {pattern!r}")
             if not any(self.nodes.matches(oid, pattern) for oid in self.parts):
@@ -369,13 +369,13 @@ class IoConfig:
                 fitted = self.nodes.addresses(where, self.parts, pattern, node, a.pop("address", None), a.pop("port", None))
             except ExpandError as e:
                 raise ConfigError(str(e)) from None
-            for oid, (node, did, channel) in fitted:
-                if channels and channel is None:
+            for oid, (node, did, port) in fitted:
+                if ports and port is None:
                     raise ConfigError(f"{where}: give port too, the pin on the GPIO controller")
-                at = _address(where, node, did, channel) if channels else _address(where, node, did)
+                at = _address(where, node, did, port) if ports else _address(where, node, did)
                 if at in out:
                     raise ConfigError(f"{where}: {at.as_written()} is that of {key}.{out[at]['name']} already")
-                out[at] = {**a, "node": node, "id": did, **({"channel": channel} if channels else {}), "part": oid, "name": name}
+                out[at] = {**a, "node": node, "id": did, **({"port": port} if ports else {}), "part": oid, "name": name}
         return dict(sorted(out.items()))
 
     def _controllers(self, types):
@@ -561,8 +561,8 @@ def _in_panel(where, a):
         raise ConfigError(f"{where}: {' and '.join(moved)} now go in the project's panel, panel.js (docs/panel.md)")
 
 
-def _channels(where, node, listed, controller, **more):
-    """{Address: {"node", "id", "channel", "name"}} of a section of a node that gives names to the ports of the frontend's controllers,
+def _ports(where, node, listed, controller, **more):
+    """{Address: {"node", "id", "port", "name"}} of a section of a node that gives names to the ports of the frontend's controllers,
     checked. `controller`: what its addresses are of; `more`: {another setting that each needs: an example of it}."""
     example = "{" + "".join(f"{k}: {v}, " for k, v in more.items()) + "address: 1, port: 0}"
     if not isinstance(listed, dict):
@@ -577,15 +577,15 @@ def _channels(where, node, listed, controller, **more):
         at = _address(f"{where}.{name}", node, a["address"], a["port"])
         if at in out:
             raise ConfigError(f"{where}.{name}: {at.as_written()} is that of {out[at]['name']} already")
-        out[at] = {**{k: a[k] for k in more}, "node": node, "id": at.device_id, "channel": at.channel, "name": name}
+        out[at] = {**{k: a[k] for k in more}, "node": node, "id": at.device_id, "port": at.port, "name": name}
     return dict(sorted(out.items()))
 
 
-def _address(where, node, did, channel=None):
-    """The Address of a channel, or (without one) of a device that has none, checked."""
-    if wrong := address.check(did, 0 if channel is None else channel):
+def _address(where, node, did, port=None):
+    """The Address of a port, or (without one) of a device that has none, checked."""
+    if wrong := address.check(did, 0 if port is None else port):
         raise ConfigError(f"{where}: {wrong}")
-    return Address(node, did) if channel is None else Address(node, did, channel)
+    return Address(node, did) if port is None else Address(node, did, port)
 
 
 def _sensor(where, a):

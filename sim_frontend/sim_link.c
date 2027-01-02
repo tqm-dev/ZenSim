@@ -25,7 +25,7 @@
  *
  * A device is one of Zephyr's peripherals, which the devicetree gives a device id: a GPIO, PWM or stepper
  * controller, or a sensor. What the application has on a controller (its zen,servo, zen,gpio-input ... nodes)
- * is on its channels (a PWM channel, a GPIO pin, a motor), and each message says which.
+ * is on its ports (a PWM channel, a GPIO pin, a motor), and each message says which.
  *
  * - PWM and steppers: their drivers (sim_pwm.c, sim_stepper.c) send each change, when it is made.
  * - GPIO: the pins are on a virtio,gpio device, with Zephyr's own driver of it. It sends and takes their messages
@@ -52,9 +52,9 @@ LOG_MODULE_REGISTER(sim_link, CONFIG_ZEN_SIM_FRONTEND_LOG_LEVEL);
 
 #define LINK_NODE DT_COMPAT_GET_ANY_STATUS_OKAY(zen_sim_backend)
 
-#define NO_CHANNEL (-1)
+#define NO_PORT (-1)
 
-/* What the node has: each on a channel of a controller, or a sensor */
+/* What the node has: each on a port of a controller, or a sensor */
 struct link_dev {
 	const char *name;
 	enum sim_virtio_kind kind;
@@ -65,18 +65,18 @@ struct link_dev {
 	bool active_low;
 	/* The peripheral it is on (a sensor: is), as the ordinal of its devicetree node */
 	uint32_t ord;
-	/* On a controller: which of its channels; NO_CHANNEL: a sensor */
-	int32_t channel;
+	/* On a controller: which of its ports; NO_PORT: a sensor */
+	int32_t port;
 };
 
-/* n: the devicetree node of what is on a channel, or of a sensor */
+/* n: the devicetree node of what is on a port, or of a sensor */
 
 #define ON_PWM(n, k)                                                                               \
 	{.name = DT_NODE_FULL_NAME(n),                                                             \
 	 .kind = (k),                                                                              \
 	 .dev = DEVICE_DT_GET(DT_PWMS_CTLR(n)),                                                    \
 	 .ord = DT_DEP_ORD(DT_PWMS_CTLR(n)),                                                       \
-	 .channel = DT_PWMS_CHANNEL(n)},
+	 .port = DT_PWMS_CHANNEL(n)},
 #define ON_GPIO(n, k)                                                                              \
 	{.name = DT_NODE_FULL_NAME(n),                                                             \
 	 .kind = (k),                                                                              \
@@ -85,20 +85,20 @@ struct link_dev {
 				    (DT_REG_ADDR(DT_PARENT(DT_GPIO_CTLR(n, gpios)))), (0)),        \
 	 .active_low = (DT_GPIO_FLAGS(n, gpios) & GPIO_ACTIVE_LOW) != 0,                           \
 	 .ord = DT_DEP_ORD(DT_GPIO_CTLR(n, gpios)),                                                \
-	 .channel = DT_GPIO_PIN(n, gpios)},
+	 .port = DT_GPIO_PIN(n, gpios)},
 /* The motors of a stepper controller are the nodes in it */
 #define ON_STEPPER(n)                                                                              \
 	{.name = DT_NODE_FULL_NAME(n),                                                             \
 	 .kind = SIM_VIRTIO_KIND_STEPPER,                                                          \
 	 .dev = DEVICE_DT_GET(DT_PHANDLE(n, stepper_ctrl)),                                        \
 	 .ord = DT_DEP_ORD(DT_PARENT(DT_PHANDLE(n, stepper_ctrl))),                                \
-	 .channel = DT_NODE_CHILD_IDX(DT_PHANDLE(n, stepper_ctrl))},
+	 .port = DT_NODE_CHILD_IDX(DT_PHANDLE(n, stepper_ctrl))},
 #define SENSOR(n, k)                                                                               \
 	{.name = DT_NODE_FULL_NAME(n),                                                             \
 	 .kind = (k),                                                                              \
 	 .dev = DEVICE_DT_GET(n),                                                                  \
 	 .ord = DT_DEP_ORD(n),                                                                     \
-	 .channel = NO_CHANNEL},
+	 .port = NO_PORT},
 
 static const struct link_dev devs[] = {
 	DT_FOREACH_STATUS_OKAY(zen_stepper, ON_STEPPER)
@@ -161,19 +161,19 @@ static struct sim_virtio_msg message(size_t i, enum sim_virtio_type type)
 	return (struct sim_virtio_msg){.type = type,
 				       .kind = devs[i].kind,
 				       .device_id = (uint16_t)on[i]->id,
-				       .channel = (int16_t)devs[i].channel};
+				       .port = (int16_t)devs[i].port};
 }
 
-int sim_link_send(const struct device *dev, uint32_t channel, struct sim_virtio_msg *m)
+int sim_link_send(const struct device *dev, uint32_t port, struct sim_virtio_msg *m)
 {
 	if (atomic_get(&in_session) == 0) {
 		return 0;
 	}
 	ARRAY_FOR_EACH(devs, i) {
-		if ((devs[i].dev == dev) && (on[i] != NULL) && (devs[i].channel == (int32_t)channel)) {
+		if ((devs[i].dev == dev) && (on[i] != NULL) && (devs[i].port == (int32_t)port)) {
 			m->kind = devs[i].kind;
 			m->device_id = (uint16_t)on[i]->id;
-			m->channel = (int16_t)channel;
+			m->port = (int16_t)port;
 			return sim_virtio_send(m, K_NO_WAIT);
 		}
 	}
@@ -198,7 +198,7 @@ static void send_outputs(void)
 				   ((devs[i].kind == SIM_VIRTIO_KIND_SERVO) ||
 				    (devs[i].kind == SIM_VIRTIO_KIND_ESC) ||
 				    (devs[i].kind == SIM_VIRTIO_KIND_MOTOR))) {
-				err = sim_pwm_send(devs[i].dev, (uint32_t)devs[i].channel);
+				err = sim_pwm_send(devs[i].dev, (uint32_t)devs[i].port);
 			}
 			if (err == -EBUSY) {
 				k_sleep(K_TICKS(1));
@@ -290,11 +290,11 @@ static int init_devices(void)
 			LOG_INF("node %d: %s is not on this node", node, devs[i].name);
 		} else {
 			on[i] = is_on;
-			if (devs[i].channel == NO_CHANNEL) {
+			if (devs[i].port == NO_PORT) {
 				LOG_INF("node %d: %s is device %u", node, devs[i].name, is_on->id);
 			} else {
-				LOG_INF("node %d: %s is device %u channel %d", node, devs[i].name, is_on->id,
-					devs[i].channel);
+				LOG_INF("node %d: %s is device %u port %d", node, devs[i].name, is_on->id,
+					devs[i].port);
 			}
 		}
 	}
@@ -330,7 +330,7 @@ static void link_thread(void *p1, void *p2, void *p3)
 			break;
 		case SIM_VIRTIO_ERROR:
 			/* Of a session that it refuses, too: that is so until the build or the machine is another */
-			LOG_ERR("backend: device %u channel %d: refused (%u), see its log", m.device_id, m.channel,
+			LOG_ERR("backend: device %u port %d: refused (%u), see its log", m.device_id, m.port,
 				m.w[0]);
 			break;
 		case SIM_VIRTIO_CLOSED:

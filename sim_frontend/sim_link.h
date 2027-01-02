@@ -26,25 +26,25 @@
 #include <zephyr/device.h>
 
 /*
- * Send what is on a channel of the controller dev: m has the type, the flags and the values, and gets the rest here. Does
+ * Send what is on a port of the controller dev: m has the type, the flags and the values, and gets the rest here. Does
  * not wait, and may be called from an interrupt or with a spinlock: the driver keeps its own across the change of its
  * state and this call, so that the messages go in the order of the changes. 0 too when nothing is sent: outside a
- * session (each session starts with the state of all channels, sim_*_send()), or with nothing of the backend's on
- * the channel. -EBUSY: no room
+ * session (each session starts with the state of all ports, sim_*_send()), or with nothing of the backend's on
+ * the port. -EBUSY: no room
  */
 #ifdef CONFIG_ZEN_SIM_FRONTEND_LINK
-int sim_link_send(const struct device *dev, uint32_t channel, struct sim_virtio_msg *m);
+int sim_link_send(const struct device *dev, uint32_t port, struct sim_virtio_msg *m);
 #else
-static inline int sim_link_send(const struct device *dev, uint32_t channel, struct sim_virtio_msg *m)
+static inline int sim_link_send(const struct device *dev, uint32_t port, struct sim_virtio_msg *m)
 {
 	ARG_UNUSED(dev);
-	ARG_UNUSED(channel);
+	ARG_UNUSED(port);
 	ARG_UNUSED(m);
 	return 0;
 }
 #endif
 
-/* For the link, at the start of a session: send the state of a channel as it is now */
+/* For the link, at the start of a session: send the state of a port as it is now */
 int sim_pwm_send(const struct device *dev, uint32_t channel);
 int sim_stepper_send(const struct device *ctrl);
 

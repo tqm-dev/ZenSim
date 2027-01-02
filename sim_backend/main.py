@@ -148,10 +148,10 @@ API (JSON, metres / radians, model frame: Z up; OpenAPI docs at /docs):
   (The nodes themselves: virtio_link.py)
   GET   /abstract_device                 the nodes, each with its devices (for checking)
   GET   /abstract_device/{node}/{device_id}
-                                         a device's state, a controller's with its channels' (for checking)
+                                         a device's state, a controller's with its ports' (for checking)
 
   The backend's test API for the dummy sensors (io_model.yaml `sensors` of type hall or gpio_input):
-  POST /api/dummy_sensors/{node}/{device_id}/{channel}
+  POST /api/dummy_sensors/{node}/{device_id}/{port}
                                          {"active": true | false}: the sensor on that pin senses (or
                                          not); its node gets a hall message (a GPIO
                                          input: a gpio_input message)
@@ -670,9 +670,9 @@ class DummySensor(BaseModel):
     active: bool
 
 
-@app.post("/api/dummy_sensors/{node}/{device_id}/{channel}", summary="Make a dummy sensor sense (the backend's test API)")
-def set_dummy_sensor(node: int, device_id: int, channel: int, req: DummySensor):
+@app.post("/api/dummy_sensors/{node}/{device_id}/{port}", summary="Make a dummy sensor sense (the backend's test API)")
+def set_dummy_sensor(node: int, device_id: int, port: int, req: DummySensor):
     try:
-        return devices.set_dummy(Address(node, device_id, channel), req.active)
+        return devices.set_dummy(Address(node, device_id, port), req.active)
     except DeviceError as e:
         return device_error(e)

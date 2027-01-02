@@ -36,7 +36,7 @@
 enum sim_virtio_type {
 	/* To the backend */
 	SIM_VIRTIO_SESSION = 1,    /* w[0]: SIM_VIRTIO_VERSION, w[1]: how many SIM_VIRTIO_DEVICE follow */
-	SIM_VIRTIO_DEVICE = 2,     /* kind, device_id, channel; w[0]: 0, or for a GPIO line on a virtio,gpio device
+	SIM_VIRTIO_DEVICE = 2,     /* kind, device_id, port; w[0]: 0, or for a GPIO line on a virtio,gpio device
 				    * the address of that: it takes and sends the messages of the line (flags: ACTIVE_LOW)
 				    */
 	SIM_VIRTIO_STEPPER = 3,    /* flags: ENABLED, POSITIVE; w[0]: count, w[1]: microstep, d[1]: interval ns */
@@ -45,7 +45,7 @@ enum sim_virtio_type {
 	/* To the node */
 	SIM_VIRTIO_SESSION_OK = 16,
 	SIM_VIRTIO_CLOSED = 17,    /* start again with a session message */
-	SIM_VIRTIO_ERROR = 18,     /* w[0]: as an HTTP status; device_id, channel: of what was refused. Its text is in the
+	SIM_VIRTIO_ERROR = 18,     /* w[0]: as an HTTP status; device_id, port: of what was refused. Its text is in the
 				    * backend's log
 				    */
 	SIM_VIRTIO_INPUT = 19,     /* kind (hall, gpio_input); flags: ACTIVE; w[0]: edges */
@@ -87,7 +87,7 @@ struct sim_virtio_msg {
 	uint8_t flags;
 	uint16_t device_id;
 	/* -1: none (a motion sensor) */
-	int16_t channel;
+	int16_t port;
 	union {
 		uint32_t w[8];
 		uint64_t d[4];

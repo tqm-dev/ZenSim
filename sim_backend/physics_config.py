@@ -272,12 +272,12 @@ MOUNT_PARAMS = {
     "esc": set(),
     "motor": set(),
 }
-# All of these together, unfolded, as an actuator is checked (`device`: its type), with its id and channel
-ACTUATOR_KEYS = {k: DEVICE_PARAMS[k] | MOUNT_KEYS - {"node", "name"} | {"device", "id", "channel"} | MOUNT_PARAMS[k] for k in DEVICE_PARAMS}
+# All of these together, unfolded, as an actuator is checked (`device`: its type), with its id and port
+ACTUATOR_KEYS = {k: DEVICE_PARAMS[k] | MOUNT_KEYS - {"node", "name"} | {"device", "id", "port"} | MOUNT_PARAMS[k] for k in DEVICE_PARAMS}
 ACTUATOR_TYPES = tuple(ACTUATOR_KEYS)
 # Settings that had another name
 RENAMED = {**{k: f"{k}_deg" for k in ("max_angle", "angle_at_zero", "angle_at_lower", "angle_at_upper")},
-           "id": "address", "channel": "port"}
+           "id": "address"}
 PROPELLER = ("thrust", "torque", "rpm", "rotation")  # a part's propeller: what it needs
 PART_DEFAULT_KEYS = {"collision", "simplify", "friction", "concavity"}  # parts.defaults
 SECTIONS = ("model", "world", "parts", "items", "magnets")
@@ -777,7 +777,7 @@ class PhysicsConfig:
             if not any(self.nodes.matches(oid, pattern) for oid in self.parts):
                 continue  # warned about already
             where = f"{self.path}: parts.{pattern}.actuator"
-            if gone := sorted({"id", "channel", "address", "port", "device"} & set(a)):
+            if gone := sorted({"id", "address", "port", "device"} & set(a)):
                 raise ConfigError(f"{where}: {', '.join(gone)} of an actuator go in io_model.yaml, in nodes: "
                                   "<name>: {device: <one of devices>, address: 0, port: 0}; give name: <name> here")
             node, names = self.zephyr_nodes.of(where, a), a.get("name")
@@ -813,7 +813,7 @@ class PhysicsConfig:
                     raise ConfigError(f"{where}: part {oid} is {s['type']}: a {d['type']} does not move it")
                 joint = model.by_name[s["joint"]]
                 merged = {**{k: v for k, v in d.items() if k != "type"}, **a, "id": at.device_id,
-                          "channel": at.channel, "device": d["type"]}
+                          "port": at.port, "device": d["type"]}
                 spec = _actuator(f"{where} ({oid}, devices.{name} of io_model.yaml)", merged, joint)
                 if at in out:
                     raise ConfigError(f"{where}: its actuator ({at.as_written()}) moves {out[at]['part']} already")
