@@ -102,7 +102,7 @@ BUILD_ASSERT(sizeof(struct sim_virtio_msg) == 40);
 /* Set the device up. Once, from a thread */
 int sim_virtio_init(void);
 
-/* The number of this node, from 1 */
+/* The number of this node, from 0 */
 int sim_virtio_node(void);
 
 /* Send a message: -EAGAIN or -EBUSY when there is no room in time. From an interrupt: with K_NO_WAIT */

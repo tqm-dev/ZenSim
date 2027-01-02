@@ -35,7 +35,7 @@
 // Renode's own VirtIOMMIO is not its base: its virtqueue compares the 16-bit index of the available ring with a
 // counter that does not wrap, and stops after 65535 buffers.
 //
-// Compiled by Renode when a script includes it (run_nodes.sh); sim_virtio.repl has the device.
+// Compiled by Renode when a script includes it (run_nodes.sh); mps2_an521.repl has the devices.
 //
 using System;
 using System.Collections.Generic;
