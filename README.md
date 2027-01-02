@@ -109,6 +109,15 @@ Each Zephyr node has peripherals of its own, and the Backend emulates a set of t
 
 The application and the Backend share no code or settings, only this interface ([`sim_frontend_api.yaml`](sim_backend/device_emulation/sim_frontend_api.yaml)): the build reads no file of the machine.
 
+On the node, these virtio devices are memory-mapped (virtio-mmio). Their addresses exist only on the simulated board, not on a real one, and are the same on every node, as each node has a bus of its own:
+
+| Address | Interrupt | Device | Carries |
+|---|---|---|---|
+| `0x53000000` | 90 | `zen,sim-virtio` | The session, PWM, steppers and sensors |
+| `0x53001000` | 91 | `virtio,gpio` | The GPIO pins. Off until the application enables `&sim_virtio_gpio0` in its overlay |
+
+They are set in [`mps2_an521.repl`](sim_frontend/renode/mps2_an521.repl) (Renode) and [`renode_mps2_an521.dtsi`](sim_frontend/dts/renode_mps2_an521.dtsi) (Zephyr, as offsets from `0x50000000`), which must agree.
+
 Several nodes can run:
 
 #### The same application on all nodes
