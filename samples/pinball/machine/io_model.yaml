@@ -15,7 +15,7 @@
 # <https://www.gnu.org/licenses/>.
 
 # The pinball machine's actuators, buttons, bumper sensors and score lamp. How the physics treats the parts, and how the
-# actuators move them, is in phy_model.yaml. The keys are described in docs/io_model.md. address is the controller's device-id in
+# actuators move them, is in phy_model.yaml. The keys are described in docs/io_model.md. device_id is the controller's device-id in
 # app/boards/mps2_an521_cpu0.overlay, and port the PWM channel or the pin.
 
 devices:
@@ -31,16 +31,16 @@ devices:
 nodes:
   "*":
     actuators:
-      servo0: {device: sg90, address: 0, port: 0}
-      servo1: {device: sg90, address: 0, port: 1}
+      servo0: {device: sg90, device_id: 0, port: 0}
+      servo1: {device: sg90, device_id: 0, port: 1}
     gpio_inputs:
-      button_left: {address: 1, port: 0}
-      button_right: {address: 1, port: 1}
-      bumper_sensor_top: {address: 1, port: 2}
-      bumper_sensor_left: {address: 1, port: 3}
-      bumper_sensor_right: {address: 1, port: 4}
+      button_left: {device_id: 1, port: 0}
+      button_right: {device_id: 1, port: 1}
+      bumper_sensor_top: {device_id: 1, port: 2}
+      bumper_sensor_left: {device_id: 1, port: 3}
+      bumper_sensor_right: {device_id: 1, port: 4}
     gpio_outputs:
-      lamp_score: {address: 1, port: 5}
+      lamp_score: {device_id: 1, port: 5}
 
 switches:
   left: {gpio_input: button_left}

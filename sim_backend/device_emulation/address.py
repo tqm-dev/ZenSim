@@ -21,7 +21,7 @@ sensor. It counts within the node, so those of two nodes may be the same. What i
 port of it: a GPIO pin, a PWM channel, a motor of a stepper controller, counted within the device. A motion sensor
 has no ports. So the three together say which one it is, in the whole machine.
 
-io_model.yaml calls them node, address (the device_id) and port."""
+io_model.yaml has them by the same names."""
 
 from typing import NamedTuple
 
@@ -40,7 +40,7 @@ class Address(NamedTuple):
 
     def as_written(self):
         """As io_model.yaml has it."""
-        return f"node {self.node} address {self.device_id}" + (f" port {self.port}" if self.port >= 0 else "")
+        return f"node {self.node} device_id {self.device_id}" + (f" port {self.port}" if self.port >= 0 else "")
 
 
 def place(device_id, port=-1):
@@ -49,8 +49,8 @@ def place(device_id, port=-1):
 
 
 def check(device_id, port):
-    """What is wrong with the two, as io_model.yaml's address and port, or None."""
-    for name, v, what in (("address", device_id, "that of a device"), ("port", port, "one of the device")):
+    """What is wrong with the two, as io_model.yaml's device_id and port, or None."""
+    for name, v, what in (("device_id", device_id, "that of a device"), ("port", port, "one of the device")):
         if isinstance(v, bool) or not isinstance(v, int) or v < 0:
             return f"{name} must be {what}, an integer from 0, not {v!r}"
     return None

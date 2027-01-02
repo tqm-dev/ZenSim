@@ -19,10 +19,10 @@ Zephyr node has on its controllers, and what the machine's sensors, switches and
 of the items' motion and the display. How the physics treats the parts, and which actuator moves which part and how,
 are phy_model.yaml's (physics_config.py).
 
-Each Zephyr node has peripherals of its own. An address is one of them, a controller or a sensor, and a port is which
-one on that controller (the device_id and the port of the interface, device_emulation/address.py): both count within
-the node. So what is on a device is on one of a node: by the name that the node's section gives it, or by its
-address. Units are as in phy_model.yaml: SI unless a key's name has another (_ms, _deg).
+Each Zephyr node has peripherals of its own. A device_id is one of them, a controller or a sensor, and a port is which
+one on that controller (as in the interface, device_emulation/address.py). Both count within the
+node. So what is on a device is on one of a node: by the name that the node's section gives it, or by its device_id.
+Units are as in phy_model.yaml: SI unless a key's name has another (_ms, _deg).
 
     devices:                     # what the actuators are, by name (below)
       sg90:
@@ -30,14 +30,14 @@ address. Units are as in phy_model.yaml: SI unless a key's name has another (_ms
         params: {min_pulse_us: 500, max_pulse_us: 2500, max_angle_deg: 180, speed_dps: 600}
     nodes:
       "*":                       # all the nodes (below)
-        actuators:               # the node's actuators, by name ([A-Za-z0-9_-]): which of devices each is, the address of
-          arm_servo: {device: sg90, address: 0, port: 0}   # the PWM controller (servo, esc, motor) or the stepper
+        actuators:               # the node's actuators, by name ([A-Za-z0-9_-]): which of devices each is, the device_id of
+          arm_servo: {device: sg90, device_id: 0, port: 0}   # the PWM controller (servo, esc, motor) or the stepper
                                  # controller, and the port (the PWM channel, the motor). A part's actuator names one (phy_model.yaml)
         gpio_inputs:             # its digital inputs (GPIO) that a switch or a sensor can turn on and off, by
-          button_start: {address: 1, port: 0}     # name: the address of the GPIO controller and the port (the
-          stopper_sensor: {address: 1, port: 1}   # pin). The node has them whatever is wired to them
+          button_start: {device_id: 1, port: 0}     # name: the device_id of the GPIO controller and the port (the
+          stopper_sensor: {device_id: 1, port: 1}   # pin). The node has them whatever is wired to them
         gpio_outputs:            # its digital outputs (GPIO) that a lamp can show, likewise
-          lamp_ready: {address: 1, port: 2}
+          lamp_ready: {device_id: 1, port: 2}
     sensors:                     # the machine's sensors, by name ([A-Za-z0-9_-])
       stopper:
         part: stopper_sensor     # the part it is on
@@ -46,11 +46,11 @@ address. Units are as in phy_model.yaml: SI unless a key's name has another (_ms
         params: {min_force: 0.2} # what only this type takes (SENSOR_PARAMS)
       imu:
         part: body
-        address: 2
+        device_id: 2
         type: imu
         params: {link: imu, rate_hz: 500}
     outputs:                     # the nodes' outputs that act on the parts, by name
-      valve: {part: valve, address: 1, port: 3, type: gpio_output}
+      valve: {part: valve, device_id: 1, port: 3, type: gpio_output}
 
 "*" stands for all the nodes when they are the same: the only one, or those that have a copy each of one part of the
 machine and run one build (phy_model.yaml's model.nodes). Then what is on a node says no node: a sensor, an output or
@@ -62,9 +62,9 @@ When the nodes differ, each is written by its number, from 0, and all that is on
 
     nodes:
       0:
-        actuators: {arm_servo: {device: sg90, address: 0, port: 0}}
+        actuators: {arm_servo: {device: sg90, device_id: 0, port: 0}}
       1:
-        actuators: {belt_servo: {device: sg90, address: 0, port: 0}}
+        actuators: {belt_servo: {device: sg90, device_id: 0, port: 0}}
 
 The devices (the top-level `devices`): what each actuator is, whatever part it moves, by a name
 the actuators refer to; a type, and in params the settings of that type (DEVICE_PARAMS):
@@ -90,9 +90,9 @@ the sensor is and what shape it has; it needs a collision shape. params:
   both, optional: detects: the kinds of items it detects (default: all); hold_ms (default 0): it stays on this
                long after the last detection
 
-Sensors that a node has itself: each has the address (or, when part is a pattern
+Sensors that a node has itself: each has the device_id (or, when part is a pattern
 (fnmatch: * and ?) that several parts match, a list of them in the order of the parts' names). params:
-  hall, gpio_input   on a pin of a GPIO controller, so with a port too (one or a list, as address). Dummies, no
+  hall, gpio_input   on a pin of a GPIO controller, so with a port too (one or a list, as device_id). Dummies, no
                params: the part is not watched: the sensor senses only what the backend's
                test API (POST /api/dummy_sensors/{node}/{device_id}/{port}) says it does
   imu, optical_flow, magnetometer, position (MOTION_SENSORS; device_emulation/motion_sensors.py): the part's motion,
@@ -108,7 +108,7 @@ Sensors that a node has itself: each has the address (or, when part is a pattern
                a turn, and positive: increase or decrease: whether it counts up or down as the joint turns
                positive; it counts from the start of the frontend's session
 
-Outputs: each has a part, an address and a port (or lists of them) as above, and a type:
+Outputs: each has a part, a device_id and a port (or lists of them) as above, and a type:
   gpio_output  the backend keeps the output's level and moves nothing
 
 Switches (switches.py): the push buttons a person operates in the browser, by name; on while held down. A
@@ -162,10 +162,10 @@ FILE = "io_model.yaml"
 SECTIONS = ("devices", "nodes", "sensors", "outputs", "switches", "lamps", "trace", "display")
 NODE_SECTIONS = ("actuators", "gpio_inputs", "gpio_outputs")     # what each of `nodes` has
 GONE = {**{k: f"is now part of nodes: nodes: {{\"*\": {{{k}: ...}}}}" for k in NODE_SECTIONS},
-        "address_offset": "is gone: each node has addresses of its own",
+        "address_offset": "is gone: each node has device ids of its own",
         "detectors": "is now part of sensors: the same names, with what only the type takes (min_force, range, "
                      "detects, hold_ms) in params"}
-SENSOR_KEYS = {"part", "type", "node", "address"}     # a sensor that the frontend has (one on a GPIO pin has a port too), and what
+SENSOR_KEYS = {"part", "type", "node", "device_id"}     # a sensor that the frontend has (one on a GPIO pin has a port too), and what
                                          # its params need, by its type
 MOTION_SENSORS = {"imu": {"link", "rate_hz"},   # those of a part's motion
                   "optical_flow": {"link", "rate_hz", "max_range"},
@@ -179,7 +179,7 @@ ITEM_SENSOR_OPTIONS = {"detects", "hold_ms"}                      # and what bot
 SWITCH_KEYS = {"node", "gpio_input"}
 LAMP_KEYS = {"node", "gpio_output"}
 IN_PANEL = {"label", "key"}     # of a switch or a lamp: now in the project's panel
-OUTPUT_KEYS = {"part", "type", "node", "address", "port"}
+OUTPUT_KEYS = {"part", "type", "node", "device_id", "port"}
 OUTPUT_TYPES = ("gpio_output",)
 # the trace of the items' motion (item_trace.py), with its defaults
 TRACE = {"parts": [], "rate": 100.0, "turn_deg": 20.0, "lift": None}
@@ -366,7 +366,7 @@ class IoConfig:
                 continue
             node = self.zephyr_nodes.of(where, a)
             try:
-                fitted = self.nodes.addresses(where, self.parts, pattern, node, a.pop("address", None), a.pop("port", None))
+                fitted = self.nodes.addresses(where, self.parts, pattern, node, a.pop("device_id", None), a.pop("port", None))
             except ExpandError as e:
                 raise ConfigError(str(e)) from None
             for oid, (node, did, port) in fitted:
@@ -385,8 +385,8 @@ class IoConfig:
             device = address.CONTROLLERS.get(kind, kind)
             other, first = devices.setdefault((at.node, at.device_id), (device, at))
             if other != device:
-                raise ConfigError(f"{self.path}: node {at.node} address {at.device_id} is a {other} ({first.as_written()}: {types[first]}), so {at.as_written()} cannot "
-                                  f"be a {kind}: give it an address of its own")
+                raise ConfigError(f"{self.path}: node {at.node} device_id {at.device_id} is a {other} ({first.as_written()}: {types[first]}), so {at.as_written()} cannot "
+                                  f"be a {kind}: give it a device_id of its own")
 
     def _motion_sensors(self, sensors, model):
         """The motion sensors (MOTION_SENSORS) and encoders among `sensors`, checked against the parts: each gets
@@ -563,18 +563,18 @@ def _in_panel(where, a):
 
 def _ports(where, node, listed, controller, **more):
     """{Address: {"node", "id", "port", "name"}} of a section of a node that gives names to the ports of the frontend's controllers,
-    checked. `controller`: what its addresses are of; `more`: {another setting that each needs: an example of it}."""
-    example = "{" + "".join(f"{k}: {v}, " for k, v in more.items()) + "address: 1, port: 0}"
+    checked. `controller`: what its device ids are of; `more`: {another setting that each needs: an example of it}."""
+    example = "{" + "".join(f"{k}: {v}, " for k, v in more.items()) + "device_id: 1, port: 0}"
     if not isinstance(listed, dict):
-        raise ConfigError(f"{where}: must map names to addresses and ports, as <name>: {example}, not {listed!r}")
+        raise ConfigError(f"{where}: must map names to device ids and ports, as <name>: {example}, not {listed!r}")
     out = {}
     for name, a in listed.items():
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", name):
             raise ConfigError(f"{where}.{name}: a name must be of A-Z, a-z, 0-9, _ and -")
-        if not isinstance(a, dict) or set(a) != {"address", "port", *more}:
-            raise ConfigError(f"{where}.{name}: give {''.join(f'{k}, ' for k in more)}the {controller}'s address and "
+        if not isinstance(a, dict) or set(a) != {"device_id", "port", *more}:
+            raise ConfigError(f"{where}.{name}: give {''.join(f'{k}, ' for k in more)}the {controller}'s device_id and "
                               f"the port on it, as {example}, not {a!r}")
-        at = _address(f"{where}.{name}", node, a["address"], a["port"])
+        at = _address(f"{where}.{name}", node, a["device_id"], a["port"])
         if at in out:
             raise ConfigError(f"{where}.{name}: {at.as_written()} is that of {out[at]['name']} already")
         out[at] = {**{k: a[k] for k in more}, "node": node, "id": at.device_id, "port": at.port, "name": name}
