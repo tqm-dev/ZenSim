@@ -81,10 +81,12 @@ if [ "$NODES" = auto ]; then
 	echo "$NODES node(s)"
 fi
 
-# A restarted container has a new network namespace, so there is nothing to clean up first
-ip tuntap add dev tap0 mode tap user "$NODE_UID"
-ip link set tap0 addrgenmode none up
-ip addr add "$TAP_ADDR/24" dev tap0
+# Only for the nodes' UDP port. A restarted container has a new network namespace, so there is nothing to clean up first
+if [ -n "$NODE_PORT" ]; then
+	ip tuntap add dev tap0 mode tap user "$NODE_UID"
+	ip link set tap0 addrgenmode none up
+	ip addr add "$TAP_ADDR/24" dev tap0
+fi
 
 as_node() {
 	exec setpriv --reuid "$NODE_UID" --regid "$NODE_GID" --clear-groups \
@@ -100,12 +102,16 @@ RUN=$(as_node mktemp -d)
 {
 	cat <<-EOF
 		include @$HERE/LAN91C111.cs
-		include @$HERE/HostTap.cs
 		include @$HERE/SimVirtio.cs
 		emulation CreateSwitch "switch"
-		emulation CreateHostTap "tap0" "tap"
-		connector Connect host.tap switch
 	EOF
+	if [ -n "$NODE_PORT" ]; then
+		cat <<-EOF
+			include @$HERE/HostTap.cs
+			emulation CreateHostTap "tap0" "tap"
+			connector Connect host.tap switch
+		EOF
+	fi
 	for ((id = 0; id < NODES; id++)); do
 		cat <<-EOF
 			\$global.name="node$id"
